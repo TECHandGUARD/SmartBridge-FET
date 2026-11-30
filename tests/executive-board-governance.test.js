@@ -64,3 +64,14 @@ test('Every executive has competency scenarios, missing-guidance preparation, an
  assert.match(records,/status:'draft'/);
  assert.match(records,/None were automatically approved/);
 });
+
+
+test('Admin board starts with a short guided workflow and keeps advanced tools out of the way',()=>{
+ const boardroom=readFileSync(new URL('../src/pages/AIExecutiveBoardroom.jsx',import.meta.url),'utf8');
+ assert.match(boardroom,/Your next admin action/);
+ assert.match(boardroom,/Run safe profile check/);
+ assert.match(boardroom,/does not contact tutors, change accounts or send emails/);
+ assert.match(boardroom,/<details id="advanced-board-tools"/);
+ assert.match(boardroom,/Daily COO report/);
+ assert.match(boardroom,/Financial changes remain locked behind founder approval/);
+});
