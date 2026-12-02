@@ -115,7 +115,10 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
   if(url.pathname==='/rest/v1/rpc/archive_study_post') {roomPosts=roomPosts.filter(post=>post.id!==req.postDataJSON().target);data=true;}
   if(url.pathname==='/rest/v1/rpc/study_moderation_queue') data={posts:[],replies:[],reports:[]};
 
-  if(url.pathname==='/auth/v1/user' && req.method()==='PUT') data=authUser;
+  if(url.pathname==='/auth/v1/user' && req.method()==='PUT') {
+    Object.assign(authUser.user_metadata, req.postDataJSON().data || {});
+    data=authUser;
+  }
   await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
  });
  await page.goto('http://127.0.0.1:5173/login');
@@ -127,10 +130,30 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByText('Tell us who you are').waitFor();
  await page.getByRole('radio',{name:'Student',exact:true}).check();
  await page.getByRole('button',{name:'Continue',exact:true}).click();
+ const nextStep = page.getByRole('button',{name:'Continue',exact:true});
+ assert.equal(await nextStep.isDisabled(),true);
+ await page.getByLabel('School grade').selectOption('Grade 11');
+ assert.equal(await nextStep.isDisabled(),true);
+ await page.getByLabel('Mathematics',{exact:true}).check();
+ await nextStep.click();
  await page.getByRole('checkbox').check();
  await page.getByRole('button',{name:'Complete Setup',exact:true}).click();
  await page.waitForURL('http://127.0.0.1:5173/student-dashboard');
  assert.equal(writes[0].requested_role,'student');
+ await page.getByRole('button',{name:'My Subjects',exact:true}).click();
+ await page.getByRole('link',{name:/Mathematics/}).filter({has:page.locator('p')}).first().waitFor();
+ assert.equal(await page.locator('main a[href^="/subjects/phsc"]').count(),0);
+ await page.getByRole('button',{name:'Edit study profile'}).click();
+ await page.getByLabel('School grade').selectOption('Grade 12');
+ await page.getByLabel('Physical Sciences',{exact:true}).check();
+ await page.getByRole('button',{name:'Save study profile'}).click();
+ await page.locator('a[href^="/subjects/phsc"]').first().waitFor();
+ await page.reload();
+ await page.getByRole('region',{name:'Study profile'}).getByText(/Grade 12.*Physical Sciences/).waitFor();
+ await page.locator('a[href^="/subjects/phsc"]').first().click();
+ await page.waitForURL(url => url.pathname === '/subjects/phsc' && url.searchParams.get('grade') === 'Grade 12');
+ await page.getByRole('combobox').filter({hasText:'Grade 12'}).first().waitFor();
+ assert.deepEqual(authUser.user_metadata.learner_study_profile,{grade:'Grade 12',subjects:['math','phsc']});
  console.log('PASS: login -> guided onboarding -> learner dashboard');
  await page.goto('http://127.0.0.1:5173/quiz');
  const selectors=page.getByRole('combobox');
