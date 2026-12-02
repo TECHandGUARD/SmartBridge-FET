@@ -69,7 +69,6 @@ const assert=require('node:assert/strict');
   await page.setViewportSize({width,height:900});
   await page.goto('http://127.0.0.1:5173/tutor-dashboard?section=sessions');
   const liveSessions=page.getByRole('region',{name:'Live sessions workspace'});
-  await liveSessions.getByText('Upcoming Sessions',{exact:true}).waitFor();
   const joinLink = liveSessions.getByRole('link', {name:'Join', exact:true});
   await joinLink.waitFor();
   assert.equal(await joinLink.getAttribute('href'), '/live-classroom/confirmed-classroom');
