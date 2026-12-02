@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { bookingSessionLink, hasBookingEnded } from '@/lib/booking-session';
 import { supabase } from '@/lib/supabase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -81,8 +82,10 @@ export default function UpcomingSessionsWidget({ user }) {
         .from('tutor_bookings')
         .select('*')
         .eq('tutor_email', user.email)
+        .in('status', ['pending', 'confirmed'])
         .gte('date', todayStr)
         .order('date', { ascending: true })
+        .order('time', { ascending: true })
         .limit(50);
       
       if (queryError) throw queryError;
@@ -145,15 +148,11 @@ export default function UpcomingSessionsWidget({ user }) {
   const todayStr = getTodayStr();
   const tomorrowStr = getTomorrowStr();
 
-  const upcoming = useMemo(() => {
-    return bookings
-      .filter(b => b.date >= todayStr && (b.status === 'confirmed' || b.status === 'pending'))
-      .slice(0, 5);
-  }, [bookings, todayStr]);
-
-  const todaySessions = useMemo(() => {
-    return upcoming.filter(b => b.date === todayStr);
-  }, [upcoming, todayStr]);
+  const eligible = bookings
+    .filter(b => b.date >= todayStr && ['confirmed', 'pending'].includes(b.status) && !hasBookingEnded(b))
+    .sort((a, b) => a.date.localeCompare(b.date) || String(a.time).localeCompare(String(b.time)));
+  const upcoming = eligible.slice(0, 5);
+  const todaySessions = eligible.filter(b => b.date === todayStr);
 
   // ============================================================
   // Loading State
@@ -243,7 +242,7 @@ export default function UpcomingSessionsWidget({ user }) {
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          {upcoming.length} upcoming session{upcoming.length !== 1 ? 's' : ''}
+          Showing {upcoming.length} upcoming session{upcoming.length !== 1 ? 's' : ''}
         </p>
       </CardHeader>
       
@@ -251,6 +250,7 @@ export default function UpcomingSessionsWidget({ user }) {
         {upcoming.map(b => {
           const isToday = b.date === todayStr;
           const isTomorrow = b.date === tomorrowStr;
+          const sessionLink = bookingSessionLink(b);
           const displayDate = getDateDisplay(b.date);
 
           return (
@@ -289,25 +289,21 @@ export default function UpcomingSessionsWidget({ user }) {
                     <span>{b.duration_hours}h</span>
                   </div>
                 </div>
-                {b.session_link && isToday && (
-                  <a href={b.session_link} target="_blank" rel="noopener noreferrer">
-                    <Button 
-                      type="button"
-                      size="sm" 
-                      className="h-7 text-xs gap-1 bg-green-600 hover:bg-green-700"
-                    >
+                {sessionLink && isToday && (
+                  <Button asChild size="sm" className="h-7 text-xs gap-1 bg-green-600 hover:bg-green-700">
+                    <a href={sessionLink} target="_blank" rel="noopener noreferrer">
                       <ExternalLink className="w-3 h-3" /> Join
-                    </Button>
-                  </a>
+                    </a>
+                  </Button>
                 )}
               </div>
             </div>
           );
         })}
         
-        {bookings.length > 5 && (
+        {eligible.length > 5 && (
           <p className="text-center text-[10px] text-muted-foreground pt-1">
-            +{bookings.length - 5} more upcoming sessions
+            +{eligible.length - 5} more upcoming sessions
           </p>
         )}
       </CardContent>

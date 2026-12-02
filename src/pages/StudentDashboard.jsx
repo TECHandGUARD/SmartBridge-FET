@@ -47,7 +47,6 @@ export default function StudentDashboard() {
   const priceLabel = Number.isFinite(studentPrice) ? `R${studentPrice}/month` : 'View current price';
   const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading } = usePremiumAccess(user);
   const [resources, setResources] = useState([]);
-  const [tutors, setTutors] = useState([]);
   const [counselorInfo, setCounselorInfo] = useState(null);
   const [counselorChat, setCounselorChat] = useState(false);
   const [activeSection, toggleSection] = useDashboardSection('student');
@@ -73,16 +72,6 @@ export default function StudentDashboard() {
         .limit(6);
 
       if (resourcesError) throw resourcesError;
-
-      // Load tutors
-      const { data: tutorsData, error: tutorsError } = await supabase
-        .from('tutor_directory')
-        .select('*')
-        .eq('is_verified', true)
-        .order('rating', { ascending: false })
-        .limit(10);
-
-      if (tutorsError) throw tutorsError;
 
       // Load announcements
       const { data: announcementsData, error: announcementsError } = await supabase
@@ -122,7 +111,6 @@ export default function StudentDashboard() {
       }
 
       setResources(resourcesData || []);
-      setTutors(tutorsData || []);
     } catch (err) {
       console.error('Error loading dashboard data:', err);
       setError('Failed to load dashboard data');
@@ -359,6 +347,12 @@ export default function StudentDashboard() {
         {/* Default overview when nothing selected */}
         {!activeSection && (
           <div className="space-y-6">
+            <nav aria-label="Learning activities" className="flex flex-wrap gap-2">
+              <Button asChild><Link to="/assessments">My assessments</Link></Button>
+              <Button asChild variant="outline"><Link to="/quiz">Practise a quiz</Link></Button>
+              <Button asChild variant="outline"><Link to="/bookings">My bookings</Link></Button>
+            </nav>
+
             {/* Stats */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[

@@ -60,11 +60,19 @@ const assert=require('node:assert/strict');
  await page.getByPlaceholder('Password',{exact:true}).fill('TestPassword123');
  await page.getByRole('button',{name:'Sign In',exact:true}).click();
  await page.waitForURL('**/tutor-dashboard');
+ const today = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
+ bookingRows = [
+   {id:'confirmed-classroom', date:today, time:'12:00', end_time:'2099-01-01T13:00:00Z', status:'confirmed'},
+   {id:'pending-classroom', date:today, time:'13:00', end_time:'2099-01-01T14:00:00Z', status:'pending', session_link:'https://example.test/pending'},
+ ];
  for(const width of [375,1280]) {
   await page.setViewportSize({width,height:900});
   await page.goto('http://127.0.0.1:5173/tutor-dashboard?section=sessions');
   const liveSessions=page.getByRole('region',{name:'Live sessions workspace'});
   await liveSessions.getByText('Upcoming Sessions',{exact:true}).waitFor();
+  const joinLink = liveSessions.getByRole('link', {name:'Join', exact:true});
+  await joinLink.waitFor();
+  assert.equal(await joinLink.getAttribute('href'), '/live-classroom/confirmed-classroom');
   assert.equal(await liveSessions.getByText(/Lesson Planner|Quiz Builder/).count(),0);
   await page.getByRole('button',{name:'Teaching Toolkit',exact:true}).click();
   await page.waitForURL('**/tutor-dashboard?section=teaching-toolkit');
@@ -128,7 +136,14 @@ const assert=require('node:assert/strict');
 
  console.log('PASS: allowed tutor sees Opportunities on mobile and desktop, revoked tutor is blocked from the route, and a refreshed grant restores route access');
 
+ bookingRows = [];
  profile={...profile,role:'student'};
+ await page.goto('http://127.0.0.1:5173/student-dashboard');
+ const activities = page.getByRole('navigation', {name:'Learning activities'});
+ await activities.waitFor();
+ for (const [name, path] of [['My assessments','/assessments'], ['Practise a quiz','/quiz'], ['My bookings','/bookings']]) {
+   assert.equal(await activities.getByRole('link',{name,exact:true}).getAttribute('href'), path);
+ }
  await page.goto('http://127.0.0.1:5173/tutors');
  await page.getByRole('button',{name:'Book',exact:true}).click();
  const modal=page.getByRole('dialog');
