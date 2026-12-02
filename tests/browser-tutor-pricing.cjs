@@ -140,9 +140,21 @@ const assert=require('node:assert/strict');
  await page.goto('http://127.0.0.1:5173/student-dashboard');
  const activities = page.getByRole('navigation', {name:'Learning activities'});
  await activities.waitFor();
- for (const [name, path] of [['My assessments','/assessments'], ['Practise a quiz','/quiz'], ['My bookings','/bookings']]) {
-   assert.equal(await activities.getByRole('link',{name,exact:true}).getAttribute('href'), path);
+ for (const width of [375, 1280]) {
+   await page.setViewportSize({width, height:900});
+   for (const [name, path, heading] of [
+     ['My assessments', '/assessments', 'Assessment Centre'],
+     ['Practise a quiz', '/quiz', 'Practice Quiz'],
+     ['My bookings', '/bookings', 'My Lesson Registrations'],
+   ]) {
+     await activities.getByRole('link', {name, exact:true}).click();
+     await page.waitForURL('**' + path);
+     await page.getByRole('heading', {level:1, name:heading, exact:true}).waitFor();
+     await page.goBack();
+     await activities.waitFor();
+   }
  }
+ console.log('PASS: learner opens assessments, quiz practice and bookings and returns to the dashboard on phone and desktop');
  await page.goto('http://127.0.0.1:5173/tutors');
  await page.getByRole('button',{name:'Book',exact:true}).click();
  const modal=page.getByRole('dialog');
