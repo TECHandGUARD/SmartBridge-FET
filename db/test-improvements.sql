@@ -16,7 +16,7 @@ do $$begin
  if not exists(select 1 from public.users where id='00000000-0000-4000-8000-000000002012' and is_verified) then raise exception 'Approval flags inconsistent';end if;
 end;$$;
 reset role;
-update public.tutor_profiles set subjects=array['Mathematics'],hourly_rate=100 where user_id='00000000-0000-4000-8000-000000002012';
+update public.tutor_profiles set subjects=array['Mathematics'],bio='I teach mathematics.',avatar_url='https://example.invalid/tutor.jpg',hourly_rate=100 where user_id='00000000-0000-4000-8000-000000002012';
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002011","role":"authenticated"}',true);
 select public.complete_onboarding('student','','','',true,false);

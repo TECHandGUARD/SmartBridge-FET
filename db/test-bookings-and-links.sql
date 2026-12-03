@@ -1,7 +1,7 @@
 -- Run both migrations and the core fixtures before this test, in one rollback transaction.
 reset role;
 select set_config('request.jwt.claims','{}',true);
-update public.tutor_profiles set is_verified=true,is_active=true,hourly_rate=100,subjects=array['Mathematics'] where user_id='00000000-0000-4000-8000-000000000102';
+update public.tutor_profiles set is_verified=true,is_active=true,bio='I teach mathematics.',avatar_url='https://example.invalid/tutor.jpg',hourly_rate=100,subjects=array['Mathematics'] where user_id='00000000-0000-4000-8000-000000000102';
 insert into auth.users(id,email,raw_user_meta_data) values
  ('00000000-0000-4000-8000-000000000103','repair-parent@example.invalid','{}'),
  ('00000000-0000-4000-8000-000000000104','repair-other@example.invalid','{}');
