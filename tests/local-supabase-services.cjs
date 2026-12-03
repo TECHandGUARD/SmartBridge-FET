@@ -355,6 +355,30 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  assert.equal(charges.filter(r=>r.state==='reserved').length,1);assert.equal(charges.filter(r=>r.state==='released').length,1);
  assert.deepEqual(ok(await other.client.from('sponsorship_allocations').select('id').eq('id',allocation)),[]);
  console.log('PASS: real concurrent sponsorship cap, rollback, cancellation release and parallel retry');
+ const moderator=await account('student');
+ ok(await admin.from('users').update({role:'admin'}).eq('id',moderator.id));
+ const {circuitInstructions,circuitPrompts}=await import('../src/lib/series-circuit.js');
+ const investigation=ok(await tutor.client.from('tutor_assessments').insert({
+  tutor_id:tutor.id,student_id:student.id,title:'Series circuit investigation',subject:'Physical Sciences',
+  grade:10,kind:'quiz',instructions:circuitInstructions,max_marks:9,status:'draft',
+  opens_at:new Date(Date.now()-60000).toISOString(),due_at:new Date(Date.now()+86400000).toISOString(),
+  questions:circuitPrompts.map(prompt=>({type:'written',marks:3,prompt}))
+ }).select('id').single());
+ ok(await moderator.client.rpc('admin_moderate_tutor_assessment',{p_assessment:investigation.id,p_decision:'approved'}));
+ ok(await tutor.client.from('tutor_assessments').update({status:'published'}).eq('id',investigation.id).select('id').single());
+ const circuitSubmission=ok(await student.client.rpc('start_tutor_assessment',{p_assessment:investigation.id}));
+ const circuitAnswers={0:'6 V and 10 ohms each: 0.6 A then 0.3 A.',1:'Both carry 0.3 A. Each drops 3 V.',2:'At constant voltage, doubling resistance halves current.'};
+ ok(await student.client.rpc('submit_tutor_assessment',{p_assessment:investigation.id,p_answers:circuitAnswers,p_attachment:null}));
+ const submittedCircuit=ok(await tutor.client.from('tutor_assessment_submissions').select('answers,status').eq('id',circuitSubmission).single());
+ assert.deepEqual(submittedCircuit.answers,circuitAnswers);
+ assert.equal(submittedCircuit.status,'submitted');
+ const feedback='Your meter readings support your explanation.';
+ ok(await tutor.client.rpc('mark_tutor_assessment',{p_submission:circuitSubmission,p_score:9,p_feedback:feedback}));
+ const result=ok(await student.client.rpc('my_tutor_assessments')).find(row=>row.id===investigation.id);
+ assert.equal(Number(result.score),9);
+ assert.equal(result.feedback,feedback);
+ assert.ok(!ok(await other.client.rpc('my_tutor_assessments')).some(row=>row.id===investigation.id));
+ console.log('PASS: Grade 10 circuit quiz, moderation, publication, submission and private tutor feedback');
  ok(await admin.from('users').update({is_active:false}).eq('id',tutor.id));
  assert.deepEqual(ok(await student.client.from('tutor_directory').select('id').eq('user_id',tutor.id)),[]);
  assert.equal(ok(await tutor.client.rpc('is_tutor',{user_id:tutor.id})),false);
@@ -388,30 +412,7 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  assert.ok((await student.client.storage.from('application_documents').download(file)).error);
  console.log('PASS: real private binary upload/download/replacement/deletion and cross-account denial');
  // This approval exercises the actual administrator RPC, not a service-role impersonation.
- const moderator=await account('student'),newTutor=await account('student');
- ok(await admin.from('users').update({role:'admin'}).eq('id',moderator.id));
- const {circuitInstructions,circuitPrompts}=await import('../src/lib/series-circuit.js');
- const investigation=ok(await tutor.client.from('tutor_assessments').insert({
-  tutor_id:tutor.id,student_id:student.id,title:'Series circuit investigation',subject:'Physical Sciences',
-  grade:10,kind:'quiz',instructions:circuitInstructions,max_marks:9,status:'draft',
-  opens_at:new Date(Date.now()-60000).toISOString(),due_at:new Date(Date.now()+86400000).toISOString(),
-  questions:circuitPrompts.map(prompt=>({type:'written',marks:3,prompt}))
- }).select('id').single());
- ok(await moderator.client.rpc('admin_moderate_tutor_assessment',{p_assessment:investigation.id,p_decision:'approved'}));
- ok(await tutor.client.from('tutor_assessments').update({status:'published'}).eq('id',investigation.id).select('id').single());
- const circuitSubmission=ok(await student.client.rpc('start_tutor_assessment',{p_assessment:investigation.id}));
- const circuitAnswers={0:'6 V and 10 ohms each: 0.6 A then 0.3 A.',1:'Both carry 0.3 A. Each drops 3 V.',2:'At constant voltage, doubling resistance halves current.'};
- ok(await student.client.rpc('submit_tutor_assessment',{p_assessment:investigation.id,p_answers:circuitAnswers,p_attachment:null}));
- const submittedCircuit=ok(await tutor.client.from('tutor_assessment_submissions').select('answers,status').eq('id',circuitSubmission).single());
- assert.deepEqual(submittedCircuit.answers,circuitAnswers);
- assert.equal(submittedCircuit.status,'submitted');
- const feedback='Your meter readings support your explanation.';
- ok(await tutor.client.rpc('mark_tutor_assessment',{p_submission:circuitSubmission,p_score:9,p_feedback:feedback}));
- const result=ok(await student.client.rpc('my_tutor_assessments')).find(row=>row.id===investigation.id);
- assert.equal(Number(result.score),9);
- assert.equal(result.feedback,feedback);
- assert.ok(!ok(await other.client.rpc('my_tutor_assessments')).some(row=>row.id===investigation.id));
- console.log('PASS: Grade 10 circuit quiz, moderation, publication, submission and private tutor feedback');
+ const newTutor=await account('student');
  const approval=ok(await moderator.client.rpc('approve_account',{target_id:newTutor.id,approved_role:'student_tutor'}));
  assert.equal(ok(await moderator.client.rpc('approve_account',{target_id:newTutor.id,approved_role:'student_tutor'})).notification_id,approval.notification_id);
  assert.equal(ok(await newTutor.client.from('tutor_profiles').select('user_id,is_verified').eq('user_id',newTutor.id).single()).is_verified,true);

@@ -20,6 +20,11 @@ const assert = require('node:assert/strict');
     const session = { access_token: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test', refresh_token: 'test-refresh', expires_at: 4102444800, expires_in: 3600, token_type: 'bearer', user: authUser };
     let externalRequests = 0;
     let assessmentDraft;
+    const scores = [];
+    const practiceQuestions = [
+      {question:'Current after doubling resistance?',options:['Half','Double'],correct:0},
+      {question:'Voltage drop across each identical resistor on a 6 V battery?',options:['3 V','6 V'],correct:0}
+    ];
     await context.route('**/*', route => {
       const host = new URL(route.request().url()).hostname;
       if (host === '127.0.0.1' || host === 'smartbridge-test.supabase.co') return route.continue();
@@ -34,6 +39,9 @@ const assert = require('node:assert/strict');
       if (url.pathname === '/rest/v1/tutor_profiles') data = req.headers().accept?.includes('vnd.pgrst.object') ? {is_verified:true} : [{is_verified:true}];
       if (url.pathname === '/rest/v1/tutor_bookings') data = [{student_id:'fixture-learner',student_name:'Test Learner'}];
       if (url.pathname === '/rest/v1/tutor_assessments' && req.method() === 'POST') assessmentDraft = req.postDataJSON();
+      if (url.pathname === '/rest/v1/subscriptions') data = [{status:'active'}];
+      if (url.pathname === '/rest/v1/quizzes') data = [{id:'practice',title:'Circuit practice',subject:'Physical Sciences',grade:'Grade 10',questions:practiceQuestions}];
+      if (url.pathname === '/rest/v1/quiz_results' && req.method()==='POST') scores.push(req.postDataJSON());
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
     });
     await page.goto(base + '/stem-lab');
@@ -115,6 +123,19 @@ const assert = require('node:assert/strict');
     assert.equal(assessmentDraft.questions.length, 3);
     assert.equal(assessmentDraft.student_id, 'fixture-learner');
     assert.equal(assessmentDraft.max_marks, 9);
+    await page.goto(base + '/tutor-dashboard/quiz-builder');
+    for (const [secondAnswer,expected] of [['3 V',2],['6 V',1]]) {
+      await page.getByRole('button',{name:'Start',exact:true}).click();
+      await page.getByLabel('Half',{exact:true}).check();
+      await page.getByLabel(secondAnswer,{exact:true}).check();
+      await page.getByRole('button',{name:'Submit Quiz'}).click();
+      await page.getByText(expected+'/2',{exact:true}).waitFor();
+      await page.getByText('Quiz result saved!',{exact:true}).first().waitFor();
+      await page.waitForFunction(()=>!document.querySelector('.animate-spin'));
+      assert.equal(scores.at(-1).score,expected);
+      assert.equal(scores.at(-1).percentage,expected*50);
+      await page.getByRole('button',{name:'Close Quiz'}).click();
+    }
     console.log('STEM lab: auth redirect, non-tutor classroom mode, three grades, filters, worksheet download, notes, explanations, dashboard access and mobile/desktop verified.');
   } finally { if (browser) await browser.close(); server.kill('SIGTERM'); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
