@@ -229,6 +229,7 @@ const AuthenticatedApp = () => {
 
           {/* Shared learning tool: no tutor role or learner-data permissions required. */}
           <Route path="/stem-lab/series-circuits" element={<RequireAuthAndOnboarding><SeriesCircuit /></RequireAuthAndOnboarding>} />
+          <Route path="/stem-lab/series-circuits/challenge" element={<RequireAuthAndOnboarding><SeriesCircuit challenge /></RequireAuthAndOnboarding>} />
           <Route path="/stem-lab" element={<RequireAuthAndOnboarding><StemLab /></RequireAuthAndOnboarding>} />
 
           <Route path="/assessments" element={<RequireAuthAndOnboarding><ProtectedRoute allowedRoles={['student','sace_tutor','student_tutor','tutor']}><AssessmentCentre /></ProtectedRoute></RequireAuthAndOnboarding>} />

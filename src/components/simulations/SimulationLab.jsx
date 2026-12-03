@@ -60,7 +60,8 @@ function SimulationLabImplementation() {
     {(grade === 'all' || grade === '10') && 'series circuits electric current voltage resistance physical sciences'.includes(query.trim().toLowerCase()) &&
       <section className="rounded-xl border bg-card p-4"><p className="text-sm text-muted-foreground">SmartBridge original · Grade 10</p>
         <h3 className="mt-1 text-xl font-bold">Series circuit lab</h3><p className="my-2">Predict the current, connect a second resistor and compare your meter readings.</p>
-        <Link className="inline-flex min-h-11 items-center font-semibold text-primary underline" to={circuitPath}>Open circuit bench</Link></section>}
+        <Link className="inline-flex min-h-11 items-center font-semibold text-primary underline" to={circuitPath}>Open circuit bench</Link>
+        <Link className="inline-flex min-h-11 items-center px-3 font-semibold text-primary underline" to={circuitPath + '/challenge'}>Try the target current challenge</Link></section>}
     <p role="status" className="text-sm text-muted-foreground">{activities.length} activit{activities.length === 1 ? 'y' : 'ies'} available from PhET</p>
     <div className="flex flex-wrap gap-2">{activities.map(activity => <Button key={activity.id} type="button" variant={active?.id === activity.id ? 'default' : 'outline'} aria-pressed={active?.id === activity.id} onClick={() => setSelected(activity.id)} className="h-auto whitespace-normal text-left py-3">Grade {activity.grade}: {activity.title}</Button>)}</div>
     {active ? <Activity key={active.id} activity={active} classroom={classroom} /> : <div className="border rounded-lg p-6"><p>No PhET activities match these filters.</p><Button className="mt-3" variant="outline" onClick={() => { setGrade('all'); setQuery(''); }}>Clear filters</Button></div>}

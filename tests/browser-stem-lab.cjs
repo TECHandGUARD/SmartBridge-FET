@@ -54,6 +54,22 @@ const assert = require('node:assert/strict');
     await page.getByRole('heading', { name: 'Virtual STEM Lab', exact: true }).waitFor({ timeout: 15000 }).catch(error => { console.error('STEM route:', page.url()); throw error; });
     for (const width of [375, 1280]) {
       await page.setViewportSize({ width, height: 900 });
+      await page.getByRole('link', {name:'Try the target current challenge'}).click();
+      assert.equal(await page.getByRole('button', {name:'Test my circuit'}).isDisabled(), true);
+      for (const [resistance, hint] of [[5, 'larger'], [30, 'smaller']]) {
+        await page.getByRole('radio', {name:resistance + ' Ω', exact:true}).check();
+        await page.getByRole('button', {name:'Test my circuit'}).click();
+        await page.getByRole('status').filter({hasText:hint}).waitFor();
+      }
+      for (const resistance of [20, 10, 30]) {
+        await page.getByRole('radio', {name:resistance + ' Ω', exact:true}).check();
+        await page.getByRole('button', {name:'Test my circuit'}).click();
+        await page.getByRole('status').filter({hasText:'Target reached'}).waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.getByRole('button', {name:resistance === 30 ? 'Play again' : 'Next challenge'}).click();
+      }
+      await page.getByText('Awaiting test', {exact:true}).waitFor();
+      await page.getByRole('link', {name:'Virtual STEM Lab', exact:true}).click();
       await page.getByRole('link', {name:'Open circuit bench'}).click();
       await page.waitForURL('**/stem-lab/series-circuits');
       assert.equal(await page.getByRole('button', {name:'Add second resistor'}).isDisabled(), true);

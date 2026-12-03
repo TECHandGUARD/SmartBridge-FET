@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import ReleaseGate from '@/components/operations/ReleaseGate';
 import { useAuth } from '@/lib/AuthContext';
-import { seriesReadings } from '@/lib/series-circuit';
+import { circuitPath, seriesReadings } from '@/lib/series-circuit';
 import { CAPS_PHYSICAL_SCIENCES_URL } from '@/lib/stem-lab';
 
 const predictions = ['It will halve', 'It will double', 'It will stay the same'];
@@ -89,6 +89,50 @@ function Experiment() {
   </main>;
 }
 
-export default function SeriesCircuit() {
-  return <ReleaseGate feature="simulations"><Experiment /></ReleaseGate>;
+const missions = [
+  { volts: 6, target: 0.15 },
+  { volts: 9, target: 0.45 },
+  { volts: 12, target: 0.2 },
+];
+
+function CurrentChallenge() {
+  const [round, setRound] = useState(0);
+  const [choice, setChoice] = useState(null);
+  const [attempt, setAttempt] = useState(null);
+  const { volts, target } = missions[round];
+  const reading = attempt === null ? null : seriesReadings(volts, attempt, 2);
+  const solved = reading?.current === target;
+  function advance() {
+    setChoice(null);
+    setAttempt(null);
+    setRound((round + 1) % missions.length);
+  }
+  return <main className="mx-auto max-w-2xl space-y-5 px-4 py-6 pb-24">
+    <Link to="/stem-lab" className="text-primary underline">Virtual STEM Lab</Link>
+    <header><p className="text-sm text-muted-foreground">Grade 10 · Physical Sciences · Challenge {round + 1} of {missions.length}</p>
+      <h1 className="mt-1 text-3xl font-bold">Can you hit the target current?</h1>
+      <p className="mt-2">Your battery supplies {volts} V. Connect two identical resistors in series so the ammeter reads {target} A.</p>
+    </header>
+    <section className="rounded-2xl bg-slate-900 p-5 text-white">
+      <h2 className="text-sm">Ammeter reading</h2>
+      <p className="my-2 text-3xl font-semibold">{reading ? number(reading.current) + ' A' : 'Awaiting test'}</p>
+      <p>Target · {target} A</p>
+    </section>
+    <fieldset disabled={solved}><legend className="mb-2 font-semibold">Choose the resistance of each resistor</legend>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[5, 10, 20, 30].map(r =>
+        <label key={r} className="flex min-h-11 items-center gap-2 rounded-lg border px-3">
+          <input type="radio" name="resistance" checked={choice === r} onChange={() => { setChoice(r); setAttempt(null); }} />{r} Ω
+        </label>)}</div>
+    </fieldset>
+    {!solved && <Button disabled={choice === null} onClick={() => setAttempt(choice)}>Test my circuit</Button>}
+    <p role="status">{reading && (solved
+      ? `Target reached. The two resistors add up to ${reading.totalResistance} Ω. Dividing ${volts} V by that resistance gives ${target} A.`
+      : `You measured ${number(reading.current)} A. Try a ${reading.current > target ? 'larger' : 'smaller'} resistance to move the current ${reading.current > target ? 'down' : 'up'} towards the target.`)}</p>
+    {solved && <Button onClick={advance}>{round === missions.length - 1 ? 'Play again' : 'Next challenge'}</Button>}
+    <Link className="block text-primary underline" to={circuitPath}>Explore the circuit bench</Link>
+  </main>;
+}
+
+export default function SeriesCircuit({ challenge = false }) {
+  return <ReleaseGate feature="simulations">{challenge ? <CurrentChallenge /> : <Experiment />}</ReleaseGate>;
 }
