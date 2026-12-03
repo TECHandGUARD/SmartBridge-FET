@@ -1,3 +1,4 @@
+import { circuitPath, circuitInstructions, circuitPrompts } from '@/lib/series-circuit';
 import useAssessmentDraft from '@/hooks/useAssessmentDraft';
 import {useState,useEffect,useCallback} from 'react';
 import {useAuth} from '@/lib/AuthContext';
@@ -11,7 +12,9 @@ const emptyQuestion=()=>({type:'written',prompt:'',marks:5,options:['','','','']
 const fresh=()=>({title:'',subject:'Mathematics',grade:10,kind:'assignment',student_id:'',instructions:'',opens_at:'',due_at:'',time_limit_minutes:'',questions:[emptyQuestion()]});
 const err=e=>toast.error(e?.message||'Request failed');
 function TutorCentre({user}){
- const [students,setStudents]=useState([]),[items,setItems]=useState([]),[subs,setSubs]=useState([]),[form,setForm]=useState(fresh),[busy,setBusy]=useState(false),[marking,setMarking]=useState({});
+ const [students,setStudents]=useState([]),[items,setItems]=useState([]),[subs,setSubs]=useState([]),[form,setForm]=useState(() => new URLSearchParams(window.location.search).get('template') === 'series-circuit'
+   ? {...fresh(), title:'Series circuit investigation', subject:'Physical Sciences', kind:'quiz', instructions:circuitInstructions,
+      questions:circuitPrompts.map(prompt=>({...emptyQuestion(),prompt,marks:3}))} : fresh()),[busy,setBusy]=useState(false),[marking,setMarking]=useState({});
  const load=useCallback(async()=>{
   const [a,b]=await Promise.all([supabase.from('tutor_assessments').select('*').eq('tutor_id',user.id).order('created_at',{ascending:false}),supabase.from('tutor_bookings').select('student_id,student_name').eq('tutor_id',user.id).in('status',['confirmed','completed'])]);
   if(a.error)err(a.error);else setItems(a.data||[]);
@@ -86,7 +89,7 @@ function StudentCentre(){
   toast.success('Submitted');draft.close();setCurrent(null);load();
  }catch(e){err(e);}finally{setBusy(false);}};
  return <div className="space-y-4">{current?<Card><CardHeader><CardTitle>{current.title}</CardTitle></CardHeader><CardContent className="space-y-4">
- <p>{current.instructions}</p><div className="rounded-lg border bg-muted/30 p-3"><p className="text-sm" role="status">{draft.status}</p><p className="text-sm">{draft.remaining===null?'':draft.remaining===0?'Time has ended — saved work is preserved.':`Time remaining: ${Math.floor(draft.remaining/60)}m ${draft.remaining%60}s`}</p>{draft.status.startsWith('Not saved')&&<Button variant="outline" disabled={busy} onClick={()=>draft.persist().catch(err)}>Retry saving</Button>}<p className="mt-1 text-xs text-muted-foreground">Text answers save automatically. Attachments must be selected again after reopening. Keep this page open until it says Saved.</p></div><p className="text-sm">Due {new Date(current.due_at).toLocaleString()}{current.time_limit_minutes?' · Time limit: '+current.time_limit_minutes+' minutes from start':''}</p>
+ <p>{current.instructions}</p>{current.instructions?.includes(circuitPath) && <a href={circuitPath} target="_blank" rel="noreferrer" className="inline-block py-2 text-primary underline">Open circuit bench in a new tab</a>}<div className="rounded-lg border bg-muted/30 p-3"><p className="text-sm" role="status">{draft.status}</p><p className="text-sm">{draft.remaining===null?'':draft.remaining===0?'Time has ended — saved work is preserved.':`Time remaining: ${Math.floor(draft.remaining/60)}m ${draft.remaining%60}s`}</p>{draft.status.startsWith('Not saved')&&<Button variant="outline" disabled={busy} onClick={()=>draft.persist().catch(err)}>Retry saving</Button>}<p className="mt-1 text-xs text-muted-foreground">Text answers save automatically. Attachments must be selected again after reopening. Keep this page open until it says Saved.</p></div><p className="text-sm">Due {new Date(current.due_at).toLocaleString()}{current.time_limit_minutes?' · Time limit: '+current.time_limit_minutes+' minutes from start':''}</p>
  {current.questions.map((q,i)=><div key={i} className="space-y-2"><strong>{i+1}. {q.prompt} ({q.marks} marks)</strong>{q.type==='mcq'?q.options.map((v,j)=><label key={j} className="flex gap-2"><input disabled={busy||draft.remaining===0} type="radio" name={'q'+i} checked={answers[i]===String(j)} onChange={()=>setAnswers(a=>({...a,[i]:String(j)}))}/>{v}</label>):<Textarea disabled={busy||draft.remaining===0} maxLength={10000} value={answers[i]||''} onChange={e=>setAnswers(a=>({...a,[i]:e.target.value}))}/>}</div>)}
  <label>Optional handwritten work (PDF/JPEG/PNG, 10 MB maximum)<Input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
  <Button disabled={busy||draft.remaining===0} onClick={submit}>Submit assessment</Button> <Button disabled={busy} variant="outline" onClick={back}>Save and back</Button>

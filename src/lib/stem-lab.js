@@ -41,10 +41,14 @@ export const STEM_ACTIVITIES = Object.freeze([
   },
 ]);
 
+export function matchesLabTopic(query, description) {
+  const text = description.toLowerCase();
+  return query.trim().toLowerCase().split(/\s+/).every(term => text.includes(term));
+}
+
 export function filterStemActivities(grade, query = '', activities = STEM_ACTIVITIES) {
-  const needle = query.trim().toLowerCase();
   return activities.filter(activity => (grade === 'all' || activity.grade === Number(grade)) &&
-    `${activity.title} ${activity.topic} ${activity.subject}`.toLowerCase().includes(needle));
+    matchesLabTopic(query, `${activity.title} ${activity.topic} ${activity.subject}`));
 }
 
 export function isPilotSimulationUrl(url) {

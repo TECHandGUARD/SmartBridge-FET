@@ -23,6 +23,7 @@ const PublicTutors=lazy(()=>import('./pages/PublicTutors'));
 const MarketingNews=lazy(()=>import('./pages/MarketingNews'));
 const ReferFriend=lazy(()=>import('./pages/ReferFriend'));
 function MarketingAttribution(){const location=useLocation();const {user}=useAuth();useEffect(()=>{captureAttribution(location.search);if(user){const a=readAttribution();if(a)Promise.resolve(supabase.rpc('record_marketing_attribution',{p_ref:a.ref,p_campaign:a.campaign})).then(({error})=>{if(!error)try{window.sessionStorage.removeItem('smartbridge-attribution');}catch{/* optional */}}).catch(()=>{});}},[location.search,user?.id]);return null;}
+const SeriesCircuit = lazy(() => import('./pages/SeriesCircuit'));
 const StemLab = lazy(() => import('./pages/StemLab'));
 const StudyPacks = lazy(() => import('./pages/StudyPacks'));
 const FeatureHub = lazy(() => import('./pages/FeatureHub'));
@@ -227,6 +228,8 @@ const AuthenticatedApp = () => {
           />
 
           {/* Shared learning tool: no tutor role or learner-data permissions required. */}
+          <Route path="/stem-lab/series-circuits" element={<RequireAuthAndOnboarding><SeriesCircuit /></RequireAuthAndOnboarding>} />
+          <Route path="/stem-lab/series-circuits/challenge" element={<RequireAuthAndOnboarding><SeriesCircuit challenge /></RequireAuthAndOnboarding>} />
           <Route path="/stem-lab" element={<RequireAuthAndOnboarding><StemLab /></RequireAuthAndOnboarding>} />
 
           <Route path="/assessments" element={<RequireAuthAndOnboarding><ProtectedRoute allowedRoles={['student','sace_tutor','student_tutor','tutor']}><AssessmentCentre /></ProtectedRoute></RequireAuthAndOnboarding>} />
