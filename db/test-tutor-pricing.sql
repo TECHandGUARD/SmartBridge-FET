@@ -31,11 +31,13 @@ do $$ begin
 end $$;
 reset role;
 select set_config('request.jwt.claims','{}',true);
+select set_config('test.unpriced_tutor',id::text,true) from public.tutor_profiles where user_id='00000000-0000-4000-8000-000000000102';
 update public.tutor_profiles set subject_rates='{}',hourly_rate=null where user_id='00000000-0000-4000-8000-000000000102';
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000101","role":"authenticated","email":"repair-student@example.invalid"}',true);
 do $$ declare tutor uuid;begin
- select id into tutor from public.tutor_directory where user_id='00000000-0000-4000-8000-000000000102';
+ tutor := current_setting('test.unpriced_tutor')::uuid;
+ if exists(select 1 from public.tutor_directory where id=tutor) then raise exception 'Unpriced tutor listed'; end if;
  begin perform public.create_booking(tutor,'Mathematics',current_date+33,'10:00',1,'Unset','00000000-0000-4000-8000-000000005006');raise exception 'Missing price treated as free';
  exception when raise_exception then if sqlerrm='Missing price treated as free' then raise;end if;end;
 end $$;

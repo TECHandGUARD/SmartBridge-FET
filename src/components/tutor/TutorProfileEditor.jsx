@@ -561,9 +561,9 @@ export default function TutorProfileEditor({
             width: `${profileCompletion}%`
           }} />
           </div>
-          {profileCompletion < 100 && <p className="text-[10px] text-muted-foreground mt-2">
-              Complete your profile to attract more students
-            </p>}
+          <p className="text-xs text-muted-foreground mt-2">
+            To appear in the tutor list after approval, save a profile photo, a bio, at least one subject and your hourly rate. Enter R0 if your sessions are free.
+          </p>
         </div>
 
         {}
