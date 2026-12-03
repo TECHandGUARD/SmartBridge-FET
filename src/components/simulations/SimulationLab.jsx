@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { circuitPath } from '@/lib/series-circuit';
 import PropTypes from 'prop-types';
 import { Download, ExternalLink, FlaskConical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -55,9 +57,13 @@ function SimulationLabImplementation() {
     </header>
     <div className="flex flex-wrap gap-4"><div><label className="text-sm font-semibold" htmlFor="lab-grade">Grade</label><select id="lab-grade" aria-label="Grade" value={grade} onChange={event => setGrade(event.target.value)} className="block mt-1 rounded-lg border bg-background p-2"><option value="all">All grades</option>{[10, 11, 12].map(value => <option key={value} value={value}>Grade {value}</option>)}</select></div>
       <label className="text-sm font-semibold flex-1 min-w-0" htmlFor="lab-search">Search topic<input id="lab-search" type="search" value={query} onChange={event => setQuery(event.target.value)} className="block w-full mt-1 rounded-lg border bg-background p-2" placeholder="Waves, circuits, acids…" /></label></div>
-    <p role="status" className="text-sm text-muted-foreground">{activities.length} activit{activities.length === 1 ? 'y' : 'ies'} available</p>
+    {(grade === 'all' || grade === '10') && 'series circuits electric current voltage resistance physical sciences'.includes(query.trim().toLowerCase()) &&
+      <section className="rounded-xl border bg-card p-4"><p className="text-sm text-muted-foreground">SmartBridge original · Grade 10</p>
+        <h3 className="mt-1 text-xl font-bold">Series circuit lab</h3><p className="my-2">Predict the current, connect a second resistor and compare your meter readings.</p>
+        <Link className="inline-flex min-h-11 items-center font-semibold text-primary underline" to={circuitPath}>Open circuit bench</Link></section>}
+    <p role="status" className="text-sm text-muted-foreground">{activities.length} activit{activities.length === 1 ? 'y' : 'ies'} available from PhET</p>
     <div className="flex flex-wrap gap-2">{activities.map(activity => <Button key={activity.id} type="button" variant={active?.id === activity.id ? 'default' : 'outline'} aria-pressed={active?.id === activity.id} onClick={() => setSelected(activity.id)} className="h-auto whitespace-normal text-left py-3">Grade {activity.grade}: {activity.title}</Button>)}</div>
-    {active ? <Activity key={active.id} activity={active} classroom={classroom} /> : <div className="border rounded-lg p-6"><p>No activities match these filters.</p><Button className="mt-3" variant="outline" onClick={() => { setGrade('all'); setQuery(''); }}>Clear filters</Button></div>}
+    {active ? <Activity key={active.id} activity={active} classroom={classroom} /> : <div className="border rounded-lg p-6"><p>No PhET activities match these filters.</p><Button className="mt-3" variant="outline" onClick={() => { setGrade('all'); setQuery(''); }}>Clear filters</Button></div>}
     <footer className="text-xs text-muted-foreground space-y-3 border-t pt-4"><p>{LAB_LIMITATION}</p><p>Original SmartBridge worksheets. Simulation names and content belong to their providers. Linking does not imply DBE or PhET endorsement.</p>
       <div className="flex flex-wrap gap-4"><a className="underline" href={CAPS_PHYSICAL_SCIENCES_URL} target="_blank" rel="noopener noreferrer">DBE Physical Sciences CAPS (PDF)</a><a className="underline" href={PHET_LICENSE_URL} target="_blank" rel="noopener noreferrer">PhET licensing and attribution</a><a className="underline" href="https://phet.colorado.edu/en/help-center/running-sims" target="_blank" rel="noopener noreferrer">PhET device help</a></div></footer>
   </div>;
