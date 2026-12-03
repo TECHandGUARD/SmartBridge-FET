@@ -1,6 +1,8 @@
 import WorkspaceHeader from '@/components/dashboard/WorkspaceHeader';
 import FileLink from '@/components/operations/FileLink';
 import { removePrivate } from '@/lib/private-storage';
+import { parseTutorRate } from '@/lib/tutor-pricing';
+import { safePublicUrl } from '@/lib/marketing';
 import { Link } from 'react-router-dom';
 import useSubscriptionPrices from '@/hooks/useSubscriptionPrices';
 import { useDashboardSection } from '@/lib/useDashboardSection';
@@ -221,12 +223,20 @@ export default function TutorDashboard() {
     );
   }
 
+  const hourlyRate = parseTutorRate(profile?.session_price_per_hour ?? profile?.hourly_rate);
+  const missingFields = [
+    !safePublicUrl(profile?.avatar_url) && 'profile photo',
+    !profile?.bio?.trim() && 'bio',
+    !profile?.subjects?.some(subject => subject?.trim()) && 'teaching subject',
+    !Number.isFinite(hourlyRate) && 'hourly rate',
+  ].filter(Boolean);
+
   return (
     <div className="min-h-screen min-w-0 bg-background py-4 sm:py-8">
-      <div className="mx-auto w-full max-w-6xl min-w-0 px-3 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl min-w-0 px-3 sm:px-6 lg:px-8">
         <WorkspaceHeader
           title={<>Welcome back, {user.full_name?.split(' ')[0] || 'Tutor'}</>}
-          description="Plan lessons, manage bookings, and stay in touch with learners."
+          description="Your teaching workspace for bookings, lesson preparation and learner support."
           actions={<>
             {/* Verification Badge - Different for SACE vs Student Tutors */}
             {profile?.is_verified && (
@@ -272,12 +282,13 @@ export default function TutorDashboard() {
             <span className="text-sm font-semibold text-primary">Explore →</span>
           </Link>
         )}
-        {/* Navigation Hub — sticky */}
+        <div className="grid min-w-0 gap-x-6 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start">
         <div data-tour="dashboard-navigation" className="mb-6">
+          <a href="#tutor-workspace-content" className="sr-only focus:not-sr-only focus:inline-block focus:p-3">Skip to workspace content</a>
           <TutorQuickActions onAction={toggleSection} activeSection={activeSection} />
         </div>
 
-        {/* ===== SECTIONS — only active section is shown ===== */}
+        <div id="tutor-workspace-content" tabIndex={-1} className="min-w-0 scroll-mt-20">
 
         {/* Free lesson design workspace — independent of tutor Pro subscription */}
         {activeSection === 'lesson-studio' && <div id="tutor-panel-lesson-studio" role="region" aria-label="Lesson Studio" className="mb-6 scroll-mt-24"><TutorLessonStudio /></div>}
@@ -342,9 +353,9 @@ export default function TutorDashboard() {
         {/* My Reviews + Profile Editor */}
         {activeSection === 'reviews' && (
           <div className="mb-6 space-y-4">
-            <TutorEmailPreferences user={user} />
-            <TutorReviews tutorEmail={user?.email} />
             {profile && <TutorProfileEditor profile={profile} user={user} onProfileUpdate={setProfile} />}
+            <TutorReviews tutorEmail={user?.email} />
+            <TutorEmailPreferences user={user} />
           </div>
         )}
 
@@ -384,9 +395,16 @@ export default function TutorDashboard() {
         {/* Default overview when nothing is selected */}
         {!activeSection && (
           <div className="space-y-6">
+            {profile?.is_verified && missingFields.length > 0 && (
+              <section className="rounded-xl border border-primary/25 bg-primary/5 p-5">
+                <h2 className="font-playfair text-xl font-bold">Complete your tutor listing</h2>
+                <p className="mt-1 text-sm">Still to add: {missingFields.join(', ')}.</p>
+                <Button className="mt-3" onClick={() => toggleSection('reviews')}>Edit my profile</Button>
+              </section>
+            )}
             <UpcomingSessionsWidget user={user} />
 
-            {/* Stats */}
+            <h2 className="font-playfair text-xl font-bold">Resource activity</h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
                 { label: 'Total Uploads', value: resources.length },
@@ -420,6 +438,8 @@ export default function TutorDashboard() {
             )}
           </div>
         )}
+        </div>
+        </div>
       </div>
     </div>
   );

@@ -1,108 +1,53 @@
-import { Card, CardContent } from '@/components/ui/card';
 import { isDashboardSectionEnabled } from '@/lib/release-scope';
-import { Badge } from '@/components/ui/badge';
-import { Upload, Calendar, Users, Wallet, MessageCircle, BookOpen, Star, Video, ClipboardList, BookOpenCheck } from 'lucide-react';
-import PropTypes from 'prop-types';
-const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
-const actions = [{
-  key: 'lesson-studio',
-  label: 'Lesson Studio',
-  icon: ClipboardList,
-  color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300',
-  activeColor: 'bg-emerald-600 text-white dark:bg-emerald-700'
-}, {
-  key: 'teaching-toolkit',
-  label: 'Teaching Toolkit',
-  icon: BookOpenCheck,
-  color: 'bg-violet-100 text-violet-700 dark:bg-violet-950/30 dark:text-violet-300',
-  activeColor: 'bg-violet-600 text-white dark:bg-violet-700'
-}, {
-  key: 'upload',
-  label: 'Upload Resource',
-  icon: Upload,
-  color: 'bg-blue-100 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300',
-  activeColor: 'bg-blue-600 text-white dark:bg-blue-700'
-}, {
-  key: 'availability',
-  label: 'Set Availability',
-  icon: Calendar,
-  color: 'bg-green-100 text-green-700 dark:bg-green-950/30 dark:text-green-300',
-  activeColor: 'bg-green-600 text-white dark:bg-green-700'
-}, {
-  key: 'students',
-  label: 'My Students',
-  icon: Users,
-  color: 'bg-purple-100 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300',
-  activeColor: 'bg-purple-600 text-white dark:bg-purple-700'
-}, {
-  key: 'earnings',
-  label: 'View Earnings',
-  icon: Wallet,
-  color: 'bg-amber-100 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300',
-  activeColor: 'bg-amber-600 text-white dark:bg-amber-700'
-}, {
-  key: 'messages',
-  label: 'Messages',
-  icon: MessageCircle,
-  color: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950/30 dark:text-cyan-300',
-  activeColor: 'bg-cyan-600 text-white dark:bg-cyan-700'
-}, {
-  key: 'bookings',
-  label: 'Booking Requests',
-  icon: BookOpen,
-  color: 'bg-rose-100 text-rose-700 dark:bg-rose-950/30 dark:text-rose-300',
-  activeColor: 'bg-rose-600 text-white dark:bg-rose-700'
-}, {
-  key: 'reviews',
-  label: 'My Profile & Reviews',
-  icon: Star,
-  color: 'bg-orange-100 text-orange-700 dark:bg-orange-950/30 dark:text-orange-300',
-  activeColor: 'bg-orange-600 text-white dark:bg-orange-700'
-}, {
-  key: 'sessions',
-  label: 'Live Sessions',
-  icon: Video,
-  color: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/30 dark:text-indigo-300',
-  activeColor: 'bg-indigo-600 text-white dark:bg-indigo-700'
-}];
-const propTypes = {
-  onAction: PropTypes.func.isRequired,
-  activeSection: PropTypes.string,
-  stats: PropTypes.shape({
-    upload: PropTypes.number,
-    availability: PropTypes.number,
-    students: PropTypes.number,
-    earnings: PropTypes.number,
-    messages: PropTypes.number,
-    bookings: PropTypes.number,
-    reviews: PropTypes.number,
-    'lesson-studio': PropTypes.number,
-    'teaching-toolkit': PropTypes.number,
-    sessions: PropTypes.number
-  })
-};
-export default function TutorQuickActions({
-  onAction,
-  activeSection,
-  stats = {}
-}) {
-  return <Card className="min-w-0 border-border bg-card/95 backdrop-blur-sm">
-      <CardContent className="px-3 pt-4 pb-3 sm:px-6">
-        <div className="grid grid-cols-2 min-[400px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-8 gap-2">
-          {actions.filter(a => isDashboardSectionEnabled('tutor',a.key)).map(a => {
-          const isActive = activeSection === a.key;
-          return <button type="button" key={a.key} aria-pressed={isActive} aria-controls={a.key === 'lesson-studio' ? 'tutor-panel-lesson-studio' : undefined} onClick={() => onAction(a.key)} className={`flex flex-col items-center justify-center min-h-24 min-w-0 gap-1.5 p-3 rounded-xl border transition-colors relative group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${isActive ? 'bg-primary/10 border-primary shadow-sm text-foreground' : 'border-transparent bg-muted/20 hover:bg-muted/60 hover:border-border'}`}>
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105 ${isActive ? a.activeColor : a.color}`}>
-                  <a.icon className="w-5 h-5" />
-                </div>
-                <span className={`text-xs font-medium text-center leading-tight ${isActive ? 'text-foreground' : 'text-muted-foreground'}`}>{a.label}</span>
-                {stats?.[a.key] > 0 && <Badge className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[9px] h-4 min-w-4 px-1 flex items-center justify-center">
-                    {stats[a.key]}
-                  </Badge>}
-              </button>;
-        })}
-        </div>
-      </CardContent>
-    </Card>;
+import { BookOpen, BookOpenCheck, Calendar, ClipboardList, LayoutDashboard, MessageCircle, Star, Upload, Users, Video, Wallet } from 'lucide-react';
+
+const groups = [
+  { title: 'Schedule & sessions', actions: [
+    { key: 'bookings', label: 'Booking Requests', icon: BookOpen },
+    { key: 'availability', label: 'Set Availability', icon: Calendar },
+    { key: 'sessions', label: 'Live Sessions', icon: Video },
+  ] },
+  { title: 'Lesson preparation', actions: [
+    { key: 'lesson-studio', label: 'Lesson Studio', icon: ClipboardList },
+    { key: 'teaching-toolkit', label: 'Teaching Toolkit', icon: BookOpenCheck },
+    { key: 'upload', label: 'Upload Resource', icon: Upload },
+  ] },
+  { title: 'Learners & practice', actions: [
+    { key: 'messages', label: 'Messages', icon: MessageCircle },
+    { key: 'students', label: 'My Students', icon: Users },
+    { key: 'reviews', label: 'My Profile & Reviews', icon: Star },
+    { key: 'earnings', label: 'View Earnings', icon: Wallet },
+  ] },
+];
+
+export default function TutorQuickActions({ onAction, activeSection, stats = {} }) {
+  const row = 'flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
+  const selected = 'bg-primary/10 text-primary';
+  return (
+    <nav aria-label="Tutor workspace sections" className="rounded-xl border bg-card p-3">
+      <button type="button" aria-pressed={!activeSection} onClick={() => activeSection && onAction(activeSection)}
+        className={`${row} w-full ${activeSection ? 'hover:bg-muted' : selected}`}>
+        <LayoutDashboard aria-hidden="true" size={18} /> Workspace overview
+      </button>
+      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
+        {groups.map(group => (
+          <section key={group.title} className="border-t pt-3">
+            <h2 className="mb-1 px-3 text-xs font-semibold text-muted-foreground">{group.title}</h2>
+            <div className="grid grid-cols-2 sm:grid-cols-1">
+              {group.actions.filter(a => isDashboardSectionEnabled('tutor', a.key)).map(a => (
+                <button type="button" key={a.key} aria-pressed={activeSection === a.key}
+                  aria-controls={activeSection === a.key ? 'tutor-workspace-content' : undefined}
+                  onClick={() => onAction(a.key)}
+                  className={`${row} ${activeSection === a.key ? selected : 'hover:bg-muted'}`}>
+                  <a.icon aria-hidden="true" size={17} className="shrink-0" />
+                  <span>{a.label}</span>
+                  {stats[a.key] > 0 && <span className="ml-auto text-xs">{stats[a.key]}</span>}
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </nav>
+  );
 }
-TutorQuickActions.propTypes = propTypes;
