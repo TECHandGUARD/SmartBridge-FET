@@ -15,7 +15,7 @@ const {randomUUID}=require('node:crypto');
   async function open(user,width){
    const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage();
    page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));
-   const authUser={...user,user_metadata:{full_name:user.full_name},aud:'authenticated',role:'authenticated'};
+   const authUser={...user,user_metadata:{learner_study_profile:{grade:'Grade 11',subjects:['math']},full_name:user.full_name},aud:'authenticated',role:'authenticated'};
    const session={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:user.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:authUser};
    await context.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return host==='127.0.0.1'||host==='smartbridge-test.supabase.co'?route.continue():route.abort();});
    await context.route('https://smartbridge-test.supabase.co/**',async route=>{

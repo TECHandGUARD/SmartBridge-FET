@@ -145,6 +145,26 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('button',{name:'Complete Setup',exact:true}).click();
  await page.waitForURL('http://127.0.0.1:5173/student-dashboard');
  assert.equal(writes[0].requested_role,'student');
+ // Simulate an account registered before study profiles existed.
+ delete authUser.user_metadata.learner_study_profile;
+ await page.evaluate(() => {
+   for (const key of Object.keys(localStorage).filter(k => k.endsWith('-auth-token'))) {
+     const saved = JSON.parse(localStorage.getItem(key));
+     if (saved.user?.user_metadata) {
+       delete saved.user.user_metadata.learner_study_profile;
+       localStorage.setItem(key, JSON.stringify(saved));
+     }
+   }
+ });
+ await page.goto('http://127.0.0.1:5173/quiz');
+ await page.getByRole('heading',{name:'Complete your study profile'}).waitFor();
+ await page.getByLabel('School grade').selectOption('Grade 11');
+ const saveProfile = page.getByRole('button',{name:'Save study profile'});
+ assert.equal(await saveProfile.isDisabled(),true);
+ await page.getByLabel('Mathematics',{exact:true}).check();
+ await saveProfile.click();
+ await page.getByRole('button',{name:'Start Quiz'}).waitFor();
+ await page.goto('http://127.0.0.1:5173/student-dashboard');
  await page.getByRole('button',{name:'My Subjects',exact:true}).click();
  await page.getByRole('link',{name:/Mathematics/}).filter({has:page.locator('p')}).first().waitFor();
  assert.equal(await page.locator('main a[href^="/subjects/phsc"]').count(),0);

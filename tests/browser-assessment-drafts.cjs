@@ -3,7 +3,7 @@ const {chromium}=require('playwright');const {spawn}=require('node:child_process
 try{for(let i=0;i<100;i++){try{await fetch('http://127.0.0.1:5189');break;}catch{await new Promise(r=>setTimeout(r,100));}}
 browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});const context=await browser.newContext({viewport:{width:390,height:844}});
 const person={id:'00000000-0000-4000-8000-000000000101',email:'learner@example.invalid',role:'student',is_active:true,onboarding_complete:true,full_name:'Test Learner'};
-const user={id:person.id,email:person.email,user_metadata:{},aud:'authenticated',role:'authenticated'};
+const user={id:person.id,email:person.email,user_metadata:{learner_study_profile:{grade:'Grade 11',subjects:['math']},},aud:'authenticated',role:'authenticated'};
 const session={access_token:'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user};
 let saved={},revision=0,started=false,fail=false;const deadline=new Date(Date.now()+1800000).toISOString();
 const item={id:'draft-assessment',title:'Saved reasoning',subject:'Mathematics',grade:10,kind:'test',instructions:'Show your reasoning.',opens_at:new Date(Date.now()-60000).toISOString(),due_at:deadline,time_limit_minutes:30,max_marks:5,status:'published',questions:[{type:'written',prompt:'Explain your factorisation',marks:5}],score:null};

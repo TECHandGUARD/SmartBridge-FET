@@ -14,7 +14,7 @@ const assert=require('node:assert/strict');
   page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message);});
   page.on('console',msg=>{if(msg.type()==='error')console.error('BROWSER ERROR',msg.text());});
   let profile={id:'00000000-0000-4000-8000-000000000101',email:'tutor@example.test',full_name:'Test Tutor',role:'tutor',onboarding_complete:true,is_active:true};
- const authUser={id:profile.id,email:profile.email,user_metadata:{full_name:profile.full_name},aud:'authenticated',role:'authenticated'};
+ const authUser={id:profile.id,email:profile.email,user_metadata:{learner_study_profile:{grade:'Grade 11',subjects:['math']},full_name:profile.full_name},aud:'authenticated',role:'authenticated'};
  const session={access_token:'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:authUser};
 
  let tutorProfile={id:'tutor-1',user_id:profile.id,user_email:profile.email,full_name:profile.full_name,session_price_per_hour:100,hourly_rate:100,subjects:['Mathematics'],grades:['Grade 12'],is_verified:true,is_active:true,subject_rates:{},offers_free_intro:false,metadata:{}};

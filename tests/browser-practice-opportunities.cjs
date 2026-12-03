@@ -24,7 +24,7 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       const errors = [], writes = [], queries = [];
       page.on('pageerror', e => errors.push(e.message));
       const profile = { id: '00000000-0000-4000-8000-000000000101', email: 'learner@example.test', full_name: 'Test Learner', role: 'student', onboarding_complete: true, is_active: true, trial_started_at: new Date().toISOString() };
-      const authUser = { id: profile.id, email: profile.email, user_metadata: { full_name: profile.full_name }, role: 'authenticated', aud: 'authenticated' };
+      const authUser = { id: profile.id, email: profile.email, user_metadata:{learner_study_profile:{grade:'Grade 11',subjects:['math']},full_name: profile.full_name }, role: 'authenticated', aud: 'authenticated' };
       const session = { access_token: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test', refresh_token: 'fixture-only', expires_at: 4102444800, expires_in: 3600, token_type: 'bearer', user: authUser };
       await context.addInitScript(({ session, key }) => localStorage.setItem(key, JSON.stringify(session)), { session, key: `sb-${project}-auth-token` });
       let savedDates = [];
