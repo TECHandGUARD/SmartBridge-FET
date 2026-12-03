@@ -69,11 +69,11 @@ const assert=require('node:assert/strict');
   await workspace.getByRole('heading',{name:'Lesson preparation'}).waitFor();
   await workspace.getByRole('heading',{name:'Learners & practice'}).waitFor();
   await page.getByText('Still to add: profile photo, bio.').waitFor();
-  await page.getByRole('button',{name:'Edit my profile',exact:true}).click();
+  await page.getByRole('link',{name:'Edit my profile',exact:true}).click();
   await page.getByText('Edit My Profile',{exact:true}).waitFor();
-  await workspace.getByRole('button',{name:'Workspace overview'}).click();
+  await page.getByRole('link',{name:'← Tutor Hub'}).click();
   await page.getByRole('heading',{name:'Complete your tutor listing'}).waitFor();
-  assert.equal(await workspace.getByRole('button',{name:'View Earnings'}).count(),0);
+  assert.equal(await workspace.getByRole('link',{name:'View Earnings'}).count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  }
  const today = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
@@ -89,24 +89,34 @@ const assert=require('node:assert/strict');
   await joinLink.waitFor();
   assert.equal(await joinLink.getAttribute('href'), '/live-classroom/confirmed-classroom');
   assert.equal(await liveSessions.getByText(/Lesson Planner|Quiz Builder/).count(),0);
-  await page.getByRole('button',{name:'Teaching Toolkit',exact:true}).click();
-  await page.waitForURL('**/tutor-dashboard?section=teaching-toolkit');
-  const toolkit=page.getByRole('region',{name:'Teaching Toolkit'});
-  await toolkit.waitFor();
-  await toolkit.getByText('Lesson Planner — Premium',{exact:true}).waitFor();
-  await toolkit.getByText('Quiz Builder — Premium',{exact:true}).waitFor();
-  assert.equal(await toolkit.getByText('Upcoming Sessions',{exact:true}).count(),0);
-  for(const [name,anchor] of [['Quiz Builder','tutor-quiz-builder'],['STEM simulations','tutor-stem-simulations'],['Lesson Planner','tutor-lesson-planner']]) {
-   const link=toolkit.getByRole('link',{name,exact:true});
-   await link.focus();
-   await link.press('Enter');
-   await page.waitForURL(url=>url.searchParams.get('section')==='teaching-toolkit'&&url.hash==='#'+anchor);
-   assert.equal(await toolkit.getByRole('region',{name,exact:true}).evaluate(node=>document.activeElement===node),true);
+  await page.waitForURL('**/tutor-dashboard/sessions');
+  assert.equal(await page.getByRole('navigation',{name:'Tutor workspace sections'}).count(),0);
+  await page.getByRole('link',{name:'← Tutor Hub'}).click();
+  const menu=page.getByRole('navigation',{name:'Tutor workspace sections'});
+  await menu.waitFor();
+  const destinations=await menu.getByRole('link').evaluateAll(links=>links.map(link=>[link.textContent.trim(),link.pathname]));
+  assert.equal(destinations.length,8);
+  for(const [label,path] of destinations){
+   await menu.getByRole('link',{name:label,exact:true}).click();
+   await page.waitForURL(url=>url.pathname===path);
+   await page.getByRole('heading',{name:label,level:1,exact:true}).first().waitFor();
+   assert.equal(await menu.count(),0);
+   await page.goBack();
+   await menu.waitFor();
   }
-  await page.reload();
-  await toolkit.waitFor();
-  await page.getByRole('button',{name:'My Profile & Reviews',exact:true}).click();
+  await menu.getByRole('link',{name:'Teaching Toolkit',exact:true}).click();
+  await page.waitForURL('**/tutor-dashboard/teaching-toolkit');
+  for(const [label,path] of [['Lesson Planner','lesson-planner'],['STEM simulations','stem-simulations'],['Quiz Builder','quiz-builder']]){
+   await page.getByRole('navigation',{name:'Teaching tools'}).getByRole('link',{name:label,exact:true}).press('Enter');
+   await page.waitForURL('**/tutor-dashboard/'+path);
+   await page.reload();
+   await page.getByRole('heading',{name:label,level:1,exact:true}).first().waitFor();
+   if(path!=='stem-simulations')await page.getByText(label+' — Premium',{exact:true}).waitFor();
+   await page.goBack();
+  }
+  await page.getByRole('link',{name:'← Tutor Hub'}).click();
   await page.getByRole('main').getByRole('link',{name:/Student Opportunities/}).waitFor();
+  await menu.getByRole('link',{name:'My Profile & Reviews',exact:true}).click();
   await page.getByText('Edit My Profile',{exact:true}).waitFor();
   await page.getByLabel('One-on-One Rate (ZAR / Hour)').fill('1200.50');
   await page.getByLabel('Mathematics (R/hour)').fill('20');
@@ -152,7 +162,7 @@ const assert=require('node:assert/strict');
  await page.getByRole('heading',{name:'Premium Feature',exact:true}).waitFor();
  assert.equal(await page.getByRole('tab',{name:'My Applications',exact:true}).count(),0);
  await page.getByRole('link',{name:'Message a learner',exact:true}).click();
- await page.waitForURL('**/tutor-dashboard?section=messages');
+ await page.waitForURL('**/tutor-dashboard/messages');
  await page.getByLabel('Conversation',{exact:true}).selectOption(learnerId);
  await page.getByLabel('Your message',{exact:true}).waitFor();
 

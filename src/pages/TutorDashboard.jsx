@@ -3,9 +3,9 @@ import FileLink from '@/components/operations/FileLink';
 import { removePrivate } from '@/lib/private-storage';
 import { parseTutorRate } from '@/lib/tutor-pricing';
 import { safePublicUrl } from '@/lib/marketing';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import useSubscriptionPrices from '@/hooks/useSubscriptionPrices';
-import { useDashboardSection } from '@/lib/useDashboardSection';
+import { isDashboardSectionEnabled } from '@/lib/release-scope';
 import { useAuth } from '@/lib/AuthContext';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { useState, useEffect, useCallback } from 'react';
@@ -18,7 +18,7 @@ import usePremiumAccess from '@/hooks/usePremiumAccess';
 import DashboardPremiumGate from '@/components/ui/DashboardPremiumGate';
 import { toast } from 'sonner';
 
-import TutorQuickActions from '@/components/tutor/TutorQuickActions';
+import TutorQuickActions, { teachingTools, tutorPages } from '@/components/tutor/TutorQuickActions';
 import UpcomingSessionsWidget from '@/components/tutor/UpcomingSessionsWidget';
 import ResourceTemplateUploader from '@/components/tutor/ResourceTemplateUploader';
 import TutorAvailabilityManager from '@/components/tutor/TutorAvailabilityManager';
@@ -49,9 +49,18 @@ export default function TutorDashboard() {
   const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading } = usePremiumAccess(user);
   const [profile, setProfile] = useState(null);
   const [resources, setResources] = useState([]);
-  const [activeSection, toggleSection] = useDashboardSection('tutor');
-  const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
+  const { feature: activeSection } = useParams();
+  const location = useLocation();
+  const page = tutorPages.find(item => item.key === activeSection);
+  useEffect(() => {
+    if (page && !loading) {
+      document.getElementById('tutor-page-title')?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+  }, [page, loading]);
+  const [announcements, setAnnouncements] = useState([]);
+
 
   const loadData = useCallback(async () => {
     if (!user?.id) {
@@ -223,6 +232,16 @@ export default function TutorDashboard() {
     );
   }
 
+  const params = new URLSearchParams(location.search);
+  const legacy = params.get('section');
+  if (legacy || (activeSection && (!page || !isDashboardSectionEnabled('tutor', activeSection)))) {
+    params.delete('section');
+    const anchorTool = teachingTools.find(tool => location.hash === '#tutor-' + tool.key);
+    const key = activeSection || (legacy === 'teaching-toolkit' && anchorTool ? anchorTool.key : legacy);
+    const allowed = tutorPages.some(item => item.key === key) && isDashboardSectionEnabled('tutor', key);
+    return <Navigate replace to={{ pathname: allowed ? '/tutor-dashboard/' + key : '/tutor-dashboard', search: params.toString() }} />;
+  }
+
   const hourlyRate = parseTutorRate(profile?.session_price_per_hour ?? profile?.hourly_rate);
   const missingFields = [
     !safePublicUrl(profile?.avatar_url) && 'profile photo',
@@ -234,6 +253,10 @@ export default function TutorDashboard() {
   return (
     <div className="min-h-screen min-w-0 bg-background py-4 sm:py-8">
       <div className="mx-auto w-full max-w-7xl min-w-0 px-3 sm:px-6 lg:px-8">
+        {page ? <header className="mb-5">
+          <Link to="/tutor-dashboard" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">← Tutor Hub</Link>
+          <h1 id="tutor-page-title" tabIndex={-1} className="font-playfair text-3xl font-bold">{page.label}</h1>
+        </header> : <>
         <WorkspaceHeader
           title={<>Welcome back, {user.full_name?.split(' ')[0] || 'Tutor'}</>}
           description="Your teaching workspace for bookings, lesson preparation and learner support."
@@ -282,11 +305,12 @@ export default function TutorDashboard() {
             <span className="text-sm font-semibold text-primary">Explore →</span>
           </Link>
         )}
-        <div className="grid min-w-0 gap-x-6 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start">
-        <div data-tour="dashboard-navigation" className="mb-6">
+        </>}
+        <div className={page ? "min-w-0" : "grid min-w-0 gap-x-6 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start"}>
+        {!page && <div data-tour="dashboard-navigation" className="mb-6">
           <a href="#tutor-workspace-content" className="sr-only focus:not-sr-only focus:inline-block focus:p-3">Skip to workspace content</a>
-          <TutorQuickActions onAction={toggleSection} activeSection={activeSection} />
-        </div>
+          <TutorQuickActions />
+        </div>}
 
         <div id="tutor-workspace-content" tabIndex={-1} className="min-w-0 scroll-mt-20">
 
@@ -366,30 +390,29 @@ export default function TutorDashboard() {
         )}
 
         {activeSection === 'teaching-toolkit' && (
-          <section aria-labelledby="teaching-toolkit-heading" className="mb-6 space-y-4">
-            <div className="rounded-xl border bg-card p-4 sm:p-5">
-              <h2 id="teaching-toolkit-heading" className="font-playfair text-xl font-bold">Teaching Toolkit</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Prepare session plans, explore STEM simulations, and build quizzes for your learners.</p>
-              <nav aria-label="Jump to a teaching tool" className="mt-2 flex flex-wrap gap-x-5">
-                <a href="#tutor-lesson-planner" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Lesson Planner</a>
-                <a href="#tutor-stem-simulations" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">STEM simulations</a>
-                <a href="#tutor-quiz-builder" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Quiz Builder</a>
-              </nav>
-            </div>
+          <nav aria-label="Teaching tools" className="grid gap-3 sm:grid-cols-3">
+            {teachingTools.map(tool => <Link key={tool.key} to={'/tutor-dashboard/' + tool.key}
+              className="rounded-xl border bg-card p-5 font-semibold text-primary hover:bg-muted">{tool.label}</Link>)}
+          </nav>
+        )}
+        {activeSection === 'lesson-planner' && (
             <section id="tutor-lesson-planner" aria-label="Lesson Planner" tabIndex={-1} className="scroll-mt-24">
               <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="Lesson Planner">
                 <LessonPlanner user={user} />
               </DashboardPremiumGate>
             </section>
+        )}
+        {activeSection === 'stem-simulations' && (
             <section id="tutor-stem-simulations" aria-label="STEM simulations" tabIndex={-1} className="scroll-mt-24">
               <SimulationLab isTutor={true} />
             </section>
+        )}
+        {activeSection === 'quiz-builder' && (
             <section id="tutor-quiz-builder" aria-label="Quiz Builder" tabIndex={-1} className="scroll-mt-24">
               <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="Quiz Builder">
                 <QuizBuilder user={user} />
               </DashboardPremiumGate>
             </section>
-          </section>
         )}
 
         {/* Default overview when nothing is selected */}
@@ -399,7 +422,7 @@ export default function TutorDashboard() {
               <section className="rounded-xl border border-primary/25 bg-primary/5 p-5">
                 <h2 className="font-playfair text-xl font-bold">Complete your tutor listing</h2>
                 <p className="mt-1 text-sm">Still to add: {missingFields.join(', ')}.</p>
-                <Button className="mt-3" onClick={() => toggleSection('reviews')}>Edit my profile</Button>
+                <Button asChild className="mt-3"><Link to="/tutor-dashboard/reviews">Edit my profile</Link></Button>
               </section>
             )}
             <UpcomingSessionsWidget user={user} />

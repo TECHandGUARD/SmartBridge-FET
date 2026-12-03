@@ -256,7 +256,7 @@ const AuthenticatedApp = () => {
 
           {/* 🎓 TUTOR DASHBOARD */}
           <Route
-            path="/tutor-dashboard"
+            path="/tutor-dashboard/:feature?"
             element={
               <RequireAuthAndOnboarding>
                 <ProtectedRoute allowedRoles={['sace_tutor', 'student_tutor', 'tutor', 'admin']}>
