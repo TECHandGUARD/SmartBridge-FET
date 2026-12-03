@@ -38,7 +38,7 @@ export function getNavigation(user) {
   };
   if (TUTOR_ROLES.includes(user?.role)) return {
     primary: [dashboard, practice, resources, communication],
-    secondary: [subjects, item('My bookings', '/tutor-dashboard?section=bookings', 'users'), ...common],
+    secondary: [subjects, item('My bookings', '/tutor-dashboard/bookings', 'users'), ...common],
   };
   return {
     primary: [dashboard, resources, practice, tutors],

@@ -5,12 +5,12 @@ import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
 test('Tutor Lesson Studio is registered as a navigable dashboard section', () => {
-  const sections = read('src/lib/useDashboardSection.js');
+  const sections = read('src/App.jsx');
   const nav = read('src/components/tutor/TutorQuickActions.jsx');
   const dashboard = read('src/pages/TutorDashboard.jsx');
-  assert.match(sections, /tutor:\s*\[['"]lesson-studio['"]/);
-  assert.match(nav, /key:\s*['"]lesson-studio['"]/);
-  assert.match(nav, /onClick=\{\(\) => onAction\(a\.key\)\}/);
+  assert.ok(sections.includes('path="/tutor-dashboard/:feature?"'));
+  assert.ok(nav.includes("key: 'lesson-studio'"));
+  assert.ok(nav.includes("to={'/tutor-dashboard/' + a.key}"));
   assert.match(dashboard, /activeSection === ['"]lesson-studio['"]/);
   assert.match(dashboard, /<TutorLessonStudio\s*\/>/);
 });

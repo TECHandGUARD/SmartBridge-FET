@@ -369,12 +369,13 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  }
  profile={...profile,role:'sace_tutor',onboarding_complete:true};
  await page.goto('http://127.0.0.1:5173/tutor-dashboard?section=bookings');
- await page.getByRole('button',{name:'Booking Requests',exact:true}).waitFor();
+ await page.getByRole('heading',{level:1,name:'Booking Requests',exact:true}).waitFor();
  await page.getByRole('button',{name:'Open navigation menu',exact:true}).click();
  await page.getByRole('link',{name:'My bookings',exact:true}).waitFor();
  await page.keyboard.press('Escape');
  await page.getByRole('navigation',{name:'Mobile legal and company information'}).getByRole('link',{name:'Legal documents'}).waitFor();
  console.log('PASS: verified tutor sees relevant mobile and legal navigation');
+ await page.getByRole('link',{name:'← Tutor Hub'}).click();
  await page.getByRole('link',{name:/Student Opportunities.*Explore/}).waitFor();
  await page.getByRole('button',{name:'Open navigation menu',exact:true}).click();
  await page.getByRole('navigation',{name:'All SmartBridge pages'}).getByRole('link',{name:'Student Opportunities',exact:true}).click();
@@ -389,7 +390,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.reload();
  await page.getByRole('alert').filter({hasText:'Opportunities are currently locked.'}).waitFor();
  await page.goto('http://127.0.0.1:5173/tutor-dashboard');
- await page.getByRole('button',{name:'Booking Requests',exact:true}).waitFor();
+ await page.getByRole('link',{name:'Booking Requests',exact:true}).waitFor();
  assert.equal(await page.getByRole('link',{name:/Student Opportunities.*Explore/}).count(),0);
  opportunitiesEnabled=true;
  hasPremium=false;

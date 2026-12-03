@@ -253,7 +253,7 @@ export default function StudentOpportunities() {
               </p>
             </div>
             <Button asChild variant="outline">
-              <Link to={`${getDashboardPath(user)}?section=messages`}>
+              <Link to={isTutor ? "/tutor-dashboard/messages" : `${getDashboardPath(user)}?section=messages`}>
                 {isTutor ? 'Message a learner' : 'Message a tutor'}
               </Link>
             </Button>
