@@ -60,6 +60,22 @@ const assert=require('node:assert/strict');
  await page.getByPlaceholder('Password',{exact:true}).fill('TestPassword123');
  await page.getByRole('button',{name:'Sign In',exact:true}).click();
  await page.waitForURL('**/tutor-dashboard');
+ for (const [role, width] of [['student_tutor',375],['sace_tutor',1280],['tutor',1024]]) {
+  profile.role=role;
+  await page.setViewportSize({width,height:900});
+  await page.goto('http://127.0.0.1:5173/tutor-dashboard');
+  const workspace=page.getByRole('navigation',{name:'Tutor workspace sections'});
+  await workspace.getByRole('heading',{name:'Schedule & sessions'}).waitFor();
+  await workspace.getByRole('heading',{name:'Lesson preparation'}).waitFor();
+  await workspace.getByRole('heading',{name:'Learners & practice'}).waitFor();
+  await page.getByText('Still to add: profile photo, bio.').waitFor();
+  await page.getByRole('button',{name:'Edit my profile',exact:true}).click();
+  await page.getByText('Edit My Profile',{exact:true}).waitFor();
+  await workspace.getByRole('button',{name:'Workspace overview'}).click();
+  await page.getByRole('heading',{name:'Complete your tutor listing'}).waitFor();
+  assert.equal(await workspace.getByRole('button',{name:'View Earnings'}).count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ }
  const today = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
  bookingRows = [
    {id:'confirmed-classroom', date:today, time:'12:00', end_time:'2099-01-01T13:00:00Z', status:'confirmed'},
