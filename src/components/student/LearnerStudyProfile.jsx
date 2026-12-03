@@ -49,13 +49,13 @@ export function StudyFields({ value, onChange }) {
   </div>;
 }
 
-export function StudyProfileEditor({ profile }) {
-  const [draft, setDraft] = useState(null);
+export function StudyProfileEditor({ profile, required = false }) {
+  const [draft, setDraft] = useState(required ? profile : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function save() {
     setBusy(true); setError('');
-    try { await saveStudyProfile(draft); setDraft(null); }
+    try { await saveStudyProfile(draft); if (!required) setDraft(null); }
     catch (failure) { setError(failure.message || 'Could not save your study profile. Please retry.'); }
     finally { setBusy(false); }
   }
@@ -64,7 +64,7 @@ export function StudyProfileEditor({ profile }) {
       <StudyFields value={draft} onChange={setDraft} />
       {error && <p role="alert">{error}</p>}
       <div className="flex gap-2"><Button onClick={save} disabled={busy || !hasStudyProfile(draft)}>{busy ? 'Saving…' : 'Save study profile'}</Button>
-        <Button variant="outline" onClick={() => setDraft(null)}>Cancel</Button></div>
+        {!required && <Button variant="outline" onClick={() => setDraft(null)}>Cancel</Button>}</div>
     </fieldset> : <div className="flex flex-wrap items-center justify-between gap-3">
       <p>{profile.track === 'postschool' ? 'College or university' : profile.subjects.length ? profile.grade + ' · ' + SUBJECTS.filter(s => profile.subjects.includes(s.code)).map(s => s.name).join(', ') : 'Choose your grade and subjects to personalise your dashboard.'}</p>
       <Button variant="outline" onClick={() => { setError(''); setDraft(profile); }}>{hasStudyProfile(profile) ? 'Edit study profile' : 'Set up study profile'}</Button>

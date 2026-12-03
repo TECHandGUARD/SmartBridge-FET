@@ -29,7 +29,7 @@ const assert = require('node:assert/strict');
         navigator.mediaDevices.getDisplayMedia=async()=>{if(window.testCancelScreenShare){window.testCancelScreenShare=false;throw new DOMException('Cancelled','NotAllowedError');}const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;canvas.getContext('2d').fillRect(0,0,320,240);const stream=canvas.captureStream(10);window.testTracks.push(...stream.getTracks());return stream;};
         if(!screenSharing)navigator.mediaDevices.getDisplayMedia=undefined;
       },{screenSharing:person.role!=='student',relayServers});
-      const auth={...person,user_metadata:{full_name:person.full_name},aud:'authenticated',role:'authenticated'};
+      const auth={...person,user_metadata:{learner_study_profile:{grade:'Grade 11',subjects:['math']},full_name:person.full_name},aud:'authenticated',role:'authenticated'};
       const session={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:person.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:auth};
       // Disable WebSocket delivery deliberately: REST recovery must establish the call.
       await context.routeWebSocket('**/realtime/**', ws=>ws.close());

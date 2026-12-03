@@ -8,6 +8,7 @@ import { queryClientInstance } from '@/lib/query-client';
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as SonnerToaster } from 'sonner';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
+import { hasStudyProfile, readStudyProfile, StudyProfileEditor } from '@/components/student/LearnerStudyProfile';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import FeatureAccessGate from '@/components/FeatureAccessGate';
 import AppLayout from './components/layout/AppLayout';
@@ -96,6 +97,16 @@ const RequireAuthAndOnboarding = ({ children, publicLanding = false }) => {
     return <Navigate to="/onboarding" replace />;
   }
 
+  if (user.role === 'student') {
+    const profile = readStudyProfile(user.user_metadata?.learner_study_profile);
+    if (!hasStudyProfile(profile)) {
+      return <section className="mx-auto max-w-xl px-4 py-8">
+        <h1 className="mb-2 text-2xl font-bold">Complete your study profile</h1>
+        <p className="mb-4">Choose your study level to continue. School learners must select their grade and at least one subject. You can edit your choices later in My Subjects.</p>
+        <StudyProfileEditor key={user.id} profile={profile} required />
+      </section>;
+    }
+  }
   return children;
 };
 
