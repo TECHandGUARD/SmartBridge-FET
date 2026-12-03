@@ -18,6 +18,7 @@ function Experiment() {
   const [tested, setTested] = useState(false);
   const [answer, setAnswer] = useState('');
   const [checked, setChecked] = useState(false);
+  const [explanation, setExplanation] = useState('');
   const before = seriesReadings(volts, ohms, 1);
   const after = seriesReadings(volts, ohms, 2);
   const live = tested ? after : before;
@@ -26,7 +27,24 @@ function Experiment() {
     setTested(false);
     setPrediction('');
     setAnswer('');
+    setExplanation('');
     setChecked(false);
+  }
+  function downloadTrial() {
+    const lines = [
+      'SmartBridge FET · Grade 10 series circuit investigation',
+      'Prediction: ' + prediction,
+      'Battery: ' + volts + ' V. Each resistor: ' + ohms + ' Ω.',
+      'One resistor: ' + number(before.current) + ' A, ' + number(before.drop) + ' V across the resistor.',
+      'Two in series: ' + number(after.current) + ' A, ' + number(after.drop) + ' V across each resistor.',
+      'My explanation: ' + explanation.trim(),
+    ];
+    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'SmartBridge-series-circuit-trial.txt';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 pb-24">
     <Link to="/stem-lab" className="text-primary underline">Virtual STEM Lab</Link>
@@ -58,6 +76,11 @@ function Experiment() {
         <label className="block">Which resistor carries more current?<select className={field} value={answer} onChange={e => {setAnswer(e.target.value); setChecked(false);}}><option value="">Choose an answer</option>{['The first','The second','Both carry the same current'].map(a => <option key={a}>{a}</option>)}</select></label>
         <Button disabled={!answer} onClick={() => setChecked(true)}>Check answer</Button>
         {checked && <p>{answer === 'Both carry the same current' ? 'Correct.' : 'Trace the single path around the circuit.'} Both resistors carry {number(after.current)} A. Each has a voltage drop of {number(after.drop)} V.</p>}
+        <label className="block">Explain your result using the meter readings
+          <textarea maxLength={2000} className={field} value={explanation} onChange={e => setExplanation(e.target.value)} />
+        </label>
+        <Button variant="outline" onClick={downloadTrial}>Download my trial</Button>
+        <p className="text-sm text-muted-foreground">Keep a copy before starting another trial.</p>
         <Button variant="outline" className="block" onClick={reset}>Start another trial</Button></div>}
     </section>
     {tutor && <Link className="inline-block font-semibold text-primary underline" to="/assessments?template=series-circuit">Set this circuit quiz for a learner</Link>}

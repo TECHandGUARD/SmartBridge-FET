@@ -37,9 +37,7 @@ function QuizTaker({ quiz, onClose, user }) {
     ? quiz.questions
     : (typeof quiz.questions === 'string' ? JSON.parse(quiz.questions) : []);
 
-  const score = submitted
-    ? questions.filter((q, i) => answers[i] === q.correct).length
-    : 0;
+  const score = questions.filter((q, i) => answers[i] === q.correct).length;
 
   const percentage = questions.length > 0 ? Math.round((score / questions.length) * 100) : 0;
 
