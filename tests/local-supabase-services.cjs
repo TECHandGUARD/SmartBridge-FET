@@ -278,7 +278,8 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  console.log('PASS: real booking retries, server price, ownership, unpaid rejection, verified test receipt and tutor confirmation');
 
  // Exercise flexible tutor prices through real PostgREST, not a mocked save response.
- const edited=ok(await tutor.client.from('tutor_profiles').update({study_year:null,hourly_rate:1250.50,subject_rates:{Mathematics:20,History:0},subjects:['Mathematics','History'],offers_free_intro:true})
+ assert.deepEqual(ok(await student.client.from('tutor_directory').select('id').eq('id',profile.id)),[]);
+ const edited=ok(await tutor.client.from('tutor_profiles').update({bio:'I teach maths.',avatar_url:'https://example.invalid/tutor.png',study_year:null,hourly_rate:1250.50,subject_rates:{Mathematics:20,History:0},subjects:['Mathematics','History'],offers_free_intro:true})
   .eq('id',profile.id).eq('user_id',tutor.id).select('hourly_rate,session_price_per_hour,subject_rates,offers_free_intro').single());
  assert.equal(Number(edited.hourly_rate),1250.5);assert.equal(Number(edited.session_price_per_hour),1250.5);
  const learnerDirectory=ok(await student.client.from('tutor_directory').select('*').eq('id',profile.id).single());
@@ -394,7 +395,7 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  ok(await newTutor.client.storage.from('tutor-profile-media').upload(professionalFile,picture,{contentType:'image/png'}));
  assert.ok((await other.client.storage.from('tutor-profile-media').upload(newTutor.id+'/'+randomUUID()+'.png',picture,{contentType:'image/png'})).error);
  const professionalUrl=newTutor.client.storage.from('tutor-profile-media').getPublicUrl(professionalFile).data.publicUrl;localOnly(professionalUrl);
- ok(await newTutor.client.from('tutor_profiles').update({bio:'Verified local profile edit',avatar_url:professionalUrl}).eq('user_id',newTutor.id));
+ ok(await newTutor.client.from('tutor_profiles').update({bio:'Verified local profile edit',avatar_url:professionalUrl.replace(/^http:/, 'https:'),subjects:['Mathematics'],hourly_rate:0}).eq('user_id',newTutor.id));
  assert.equal(ok(await student.client.from('tutor_directory').select('bio').eq('user_id',newTutor.id).single()).bio,'Verified local profile edit');
  ok(await newTutor.client.storage.from('tutor-profile-media').remove([professionalFile]));
  const cancelled=ok(await student.client.rpc('cancel_booking',{booking_id:booking.id,cancellation_message:'I am cancelling; please rearrange your day.'}));
