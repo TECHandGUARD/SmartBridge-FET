@@ -98,13 +98,14 @@ const missions = [
 function CurrentChallenge() {
   const [round, setRound] = useState(0);
   const [choice, setChoice] = useState(null);
-  const [attempt, setAttempt] = useState(null);
+  const [trials, setTrials] = useState([]);
+  const attempt = trials.at(-1) ?? null;
   const { volts, target } = missions[round];
   const reading = attempt === null ? null : seriesReadings(volts, attempt, 2);
   const solved = reading?.current === target;
   function advance() {
     setChoice(null);
-    setAttempt(null);
+    setTrials([]);
     setRound((round + 1) % missions.length);
   }
   return <main className="mx-auto max-w-2xl space-y-5 px-4 py-6 pb-24">
@@ -114,20 +115,28 @@ function CurrentChallenge() {
       <p className="mt-2">Your battery supplies {volts} V. Connect two identical resistors in series so the ammeter reads {target} A.</p>
     </header>
     <section className="rounded-2xl bg-slate-900 p-5 text-white">
-      <h2 className="text-sm">Ammeter reading</h2>
+      <h2 className="text-sm">Last tested circuit{attempt !== null && ` · two ${attempt} Ω resistors`}</h2>
       <p className="my-2 text-3xl font-semibold">{reading ? number(reading.current) + ' A' : 'Awaiting test'}</p>
       <p>Target · {target} A</p>
     </section>
     <fieldset disabled={solved}><legend className="mb-2 font-semibold">Choose the resistance of each resistor</legend>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[5, 10, 20, 30].map(r =>
         <label key={r} className="flex min-h-11 items-center gap-2 rounded-lg border px-3">
-          <input type="radio" name="resistance" checked={choice === r} onChange={() => { setChoice(r); setAttempt(null); }} />{r} Ω
+          <input type="radio" name="resistance" checked={choice === r} onChange={() => setChoice(r)} />{r} Ω
         </label>)}</div>
     </fieldset>
-    {!solved && <Button disabled={choice === null} onClick={() => setAttempt(choice)}>Test my circuit</Button>}
+    {!solved && <Button disabled={choice === null || choice === attempt} onClick={() => setTrials(previous => [...previous.filter(r => r !== choice), choice])}>Test my circuit</Button>}
     <p role="status">{reading && (solved
       ? `Target reached. The two resistors add up to ${reading.totalResistance} Ω. Dividing ${volts} V by that resistance gives ${target} A.`
       : `You measured ${number(reading.current)} A. Try a ${reading.current > target ? 'larger' : 'smaller'} resistance to move the current ${reading.current > target ? 'down' : 'up'} towards the target.`)}</p>
+    {trials.length > 0 && <table className="w-full text-left text-sm">
+      <caption className="mb-2 text-left font-semibold">Your readings this round</caption>
+      <thead><tr><th scope="col">Each resistor</th><th scope="col">Total resistance</th><th scope="col">Current</th></tr></thead>
+      <tbody>{trials.map(r => {
+        const result = seriesReadings(volts, r, 2);
+        return <tr key={r} className="border-t"><td className="py-2">{r} Ω</td><td>{result.totalResistance} Ω</td><td>{number(result.current)} A</td></tr>;
+      })}</tbody>
+    </table>}
     {solved && <Button onClick={advance}>{round === missions.length - 1 ? 'Play again' : 'Next challenge'}</Button>}
     <Link className="block text-primary underline" to={circuitPath}>Explore the circuit bench</Link>
   </main>;

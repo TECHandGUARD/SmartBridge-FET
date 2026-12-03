@@ -5,7 +5,7 @@ import PropTypes from 'prop-types';
 import { Download, ExternalLink, FlaskConical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ReleaseGate from '@/components/operations/ReleaseGate';
-import { STEM_ACTIVITIES, CAPS_PHYSICAL_SCIENCES_URL, PHET_LICENSE_URL, LAB_LIMITATION, filterStemActivities, buildLabWorksheet, isPilotSimulationUrl } from '@/lib/stem-lab';
+import { STEM_ACTIVITIES, CAPS_PHYSICAL_SCIENCES_URL, PHET_LICENSE_URL, LAB_LIMITATION, matchesLabTopic, filterStemActivities, buildLabWorksheet, isPilotSimulationUrl } from '@/lib/stem-lab';
 
 function Activity({ activity, classroom }) {
   const [notes, setNotes] = useState('');
@@ -57,7 +57,7 @@ function SimulationLabImplementation() {
     </header>
     <div className="flex flex-wrap gap-4"><div><label className="text-sm font-semibold" htmlFor="lab-grade">Grade</label><select id="lab-grade" aria-label="Grade" value={grade} onChange={event => setGrade(event.target.value)} className="block mt-1 rounded-lg border bg-background p-2"><option value="all">All grades</option>{[10, 11, 12].map(value => <option key={value} value={value}>Grade {value}</option>)}</select></div>
       <label className="text-sm font-semibold flex-1 min-w-0" htmlFor="lab-search">Search topic<input id="lab-search" type="search" value={query} onChange={event => setQuery(event.target.value)} className="block w-full mt-1 rounded-lg border bg-background p-2" placeholder="Waves, circuits, acids…" /></label></div>
-    {(grade === 'all' || grade === '10') && 'series circuits electric current voltage resistance physical sciences'.includes(query.trim().toLowerCase()) &&
+    {(grade === 'all' || grade === '10') && matchesLabTopic(query, 'Grade 10 SmartBridge original series circuits lab electric current target challenge voltage battery resistance resistors ohms ammeter physical sciences') &&
       <section className="rounded-xl border bg-card p-4"><p className="text-sm text-muted-foreground">SmartBridge original · Grade 10</p>
         <h3 className="mt-1 text-xl font-bold">Series circuit lab</h3><p className="my-2">Predict the current, connect a second resistor and compare your meter readings.</p>
         <Link className="inline-flex min-h-11 items-center font-semibold text-primary underline" to={circuitPath}>Open circuit bench</Link>

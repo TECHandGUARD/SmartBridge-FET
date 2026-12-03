@@ -54,13 +54,19 @@ const assert = require('node:assert/strict');
     await page.getByRole('heading', { name: 'Virtual STEM Lab', exact: true }).waitFor({ timeout: 15000 }).catch(error => { console.error('STEM route:', page.url()); throw error; });
     for (const width of [375, 1280]) {
       await page.setViewportSize({ width, height: 900 });
+      for (const query of ['target current', 'resistor challenge', 'current circuit']) {
+        await page.getByLabel('Search topic').fill(query);
+        await page.getByRole('link', {name:'Try the target current challenge'}).waitFor();
+      }
       await page.getByRole('link', {name:'Try the target current challenge'}).click();
       assert.equal(await page.getByRole('button', {name:'Test my circuit'}).isDisabled(), true);
       for (const [resistance, hint] of [[5, 'larger'], [30, 'smaller']]) {
         await page.getByRole('radio', {name:resistance + ' Ω', exact:true}).check();
+        if (resistance === 30) await page.getByRole('heading', {name:'Last tested circuit · two 5 Ω resistors'}).waitFor();
         await page.getByRole('button', {name:'Test my circuit'}).click();
         await page.getByRole('status').filter({hasText:hint}).waitFor();
       }
+      assert.equal(await page.getByRole('table', {name:'Your readings this round'}).getByRole('row').count(), 3);
       for (const resistance of [20, 10, 30]) {
         await page.getByRole('radio', {name:resistance + ' Ω', exact:true}).check();
         await page.getByRole('button', {name:'Test my circuit'}).click();
@@ -69,6 +75,7 @@ const assert = require('node:assert/strict');
         await page.getByRole('button', {name:resistance === 30 ? 'Play again' : 'Next challenge'}).click();
       }
       await page.getByText('Awaiting test', {exact:true}).waitFor();
+      assert.equal(await page.getByRole('table').count(), 0);
       await page.getByRole('link', {name:'Virtual STEM Lab', exact:true}).click();
       await page.getByRole('link', {name:'Open circuit bench'}).click();
       await page.waitForURL('**/stem-lab/series-circuits');
