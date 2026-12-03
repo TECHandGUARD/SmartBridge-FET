@@ -364,7 +364,7 @@ export default function StudentDashboard() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
                 { label: 'Subjects', value: mySubjects.length, icon: BookOpen, color: 'bg-primary/10 text-primary' },
-                { label: 'My grade', value: profile.grade || 'Choose grade', icon: GraduationCap, color: 'bg-blue-100 text-blue-700' },
+                { label: 'My grade', value: profile.track === 'postschool' ? 'Post-school' : profile.grade || 'Choose grade', icon: GraduationCap, color: 'bg-blue-100 text-blue-700' },
                 { label: 'Recent resources', value: resources.length, icon: TrendingUp, color: 'bg-green-100 text-green-700' },
                 { label: 'My Status', value: isPremium ? (isOnTrial ? 'Trial' : 'Premium') : 'Free', icon: Star, color: 'bg-amber-100 text-amber-700' },
               ].map(({ label, value, icon: Icon, color }) => (

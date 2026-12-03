@@ -7,25 +7,31 @@ import { Button } from '@/components/ui/button';
 const grades = ['Grade 10', 'Grade 11', 'Grade 12'];
 
 export function readStudyProfile(value) {
+  if (value?.track === 'postschool') return { track: 'postschool', grade: '', subjects: [] };
   const grade = grades.includes(value?.grade) ? value.grade : '';
   const subjects = SUBJECTS.filter(s => s.grades.includes(grade) && Array.isArray(value?.subjects) && value.subjects.includes(s.code));
   return { grade, subjects: subjects.map(s => s.code) };
 }
 
+export function hasStudyProfile(profile) {
+  return profile.track === 'postschool' || Boolean(profile.grade && profile.subjects.length);
+}
+
 export async function saveStudyProfile(value) {
   const profile = readStudyProfile(value);
-  if (!profile.subjects.length) throw new Error('Choose a grade and at least one subject.');
+  if (!hasStudyProfile(profile)) throw new Error('Choose a grade and at least one subject.');
   const { error } = await withTimeout(supabase.auth.updateUser({ data: { learner_study_profile: profile } }));
   if (error) throw error;
 }
 
 export function StudyFields({ value, onChange }) {
   return <div className="space-y-4">
-    <label className="block font-medium">School grade
-      <select className="mt-2 block min-h-11 w-full rounded-md border bg-background px-3" value={value.grade}
-        onChange={e => onChange(readStudyProfile({ ...value, grade: e.target.value }))}>
+    <label className="block font-medium">School grade or study level
+      <select className="mt-2 block min-h-11 w-full rounded-md border bg-background px-3" value={value.track || value.grade}
+        onChange={e => onChange(readStudyProfile({ subjects: value.subjects, grade: e.target.value, track: e.target.value === 'postschool' ? 'postschool' : undefined }))}>
         <option value="">Choose your grade</option>
         {grades.map(grade => <option key={grade}>{grade}</option>)}
+        <option value="postschool">College or university</option>
       </select>
     </label>
     {value.grade && <fieldset>
@@ -57,11 +63,11 @@ export function StudyProfileEditor({ profile }) {
     {draft ? <fieldset disabled={busy} className="space-y-3">
       <StudyFields value={draft} onChange={setDraft} />
       {error && <p role="alert">{error}</p>}
-      <div className="flex gap-2"><Button onClick={save} disabled={busy || !draft.subjects.length}>{busy ? 'Saving…' : 'Save study profile'}</Button>
+      <div className="flex gap-2"><Button onClick={save} disabled={busy || !hasStudyProfile(draft)}>{busy ? 'Saving…' : 'Save study profile'}</Button>
         <Button variant="outline" onClick={() => setDraft(null)}>Cancel</Button></div>
     </fieldset> : <div className="flex flex-wrap items-center justify-between gap-3">
-      <p>{profile.subjects.length ? profile.grade + ' · ' + SUBJECTS.filter(s => profile.subjects.includes(s.code)).map(s => s.name).join(', ') : 'Choose your grade and subjects to personalise your dashboard.'}</p>
-      <Button variant="outline" onClick={() => { setError(''); setDraft(profile); }}>{profile.subjects.length ? 'Edit study profile' : 'Set up study profile'}</Button>
+      <p>{profile.track === 'postschool' ? 'College or university' : profile.subjects.length ? profile.grade + ' · ' + SUBJECTS.filter(s => profile.subjects.includes(s.code)).map(s => s.name).join(', ') : 'Choose your grade and subjects to personalise your dashboard.'}</p>
+      <Button variant="outline" onClick={() => { setError(''); setDraft(profile); }}>{hasStudyProfile(profile) ? 'Edit study profile' : 'Set up study profile'}</Button>
     </div>}
   </section>;
 }

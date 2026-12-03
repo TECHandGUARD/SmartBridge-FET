@@ -132,6 +132,11 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('button',{name:'Continue',exact:true}).click();
  const nextStep = page.getByRole('button',{name:'Continue',exact:true});
  assert.equal(await nextStep.isDisabled(),true);
+ await page.getByLabel('School grade').selectOption('postschool');
+ assert.equal(await nextStep.isEnabled(),true);
+ await nextStep.click();
+ await page.getByText('College or university',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Back',exact:true}).click();
  await page.getByLabel('School grade').selectOption('Grade 11');
  assert.equal(await nextStep.isDisabled(),true);
  await page.getByLabel('Mathematics',{exact:true}).check();
