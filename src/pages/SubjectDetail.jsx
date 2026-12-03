@@ -30,7 +30,7 @@ const CONFIG = {
 import FileLink from '@/components/operations/FileLink';
 import { useAuth } from '@/lib/AuthContext';
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
 import { getSubjectByCode } from '@/lib/subjects';
 import { Badge } from '@/components/ui/badge';
@@ -140,7 +140,17 @@ export default function SubjectDetail() {
   const [resources, setResources] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [grade, setGrade] = useState('All');
+  const [params, setParams] = useSearchParams();
+  const requestedGrade = params.get('grade');
+  const grade = subject?.grades.includes(requestedGrade) ? requestedGrade : 'All';
+  function setGrade(nextGrade) {
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (nextGrade === 'All') next.delete('grade');
+      else next.set('grade', nextGrade);
+      return next;
+    }, { replace: true });
+  }
   const [type, setType] = useState('All');
   const [search, setSearch] = useState('');
   const [bookmarked, setBookmarked] = useState(new Set());

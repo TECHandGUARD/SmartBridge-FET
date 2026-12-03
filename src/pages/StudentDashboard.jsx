@@ -6,9 +6,10 @@ import ReleaseGate from '@/components/operations/ReleaseGate';
 import { useDashboardSection } from '@/lib/useDashboardSection';
 import ParentChildLink from '@/components/parent/ParentChildLink';
 import { useAuth } from '@/lib/AuthContext';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
+import { readStudyProfile, StudyProfileEditor } from '@/components/student/LearnerStudyProfile';
 import { SUBJECTS } from '@/lib/subjects';
 import usePremiumAccess from '@/hooks/usePremiumAccess';
 import { Badge } from '@/components/ui/badge';
@@ -42,6 +43,9 @@ import { AnnouncementBanner } from '@/components/admin/AnnouncementManager';
 
 export default function StudentDashboard() {
   const { user } = useAuth() || {};
+  const storedProfile = user?.user_metadata?.learner_study_profile;
+  const profile = useMemo(() => readStudyProfile(storedProfile), [storedProfile]);
+  const mySubjects = useMemo(() => SUBJECTS.filter(s => profile.subjects.includes(s.code)), [profile]);
   const subscriptionPrices = useSubscriptionPrices();
   const studentPrice = subscriptionPrices.data?.find(item => item.product === 'student')?.amount_cents / 100;
   const priceLabel = Number.isFinite(studentPrice) ? `R${studentPrice}/month` : 'View current price';
@@ -64,10 +68,12 @@ export default function StudentDashboard() {
     setError(null);
     try {
       // Load resources
-      const { data: resourcesData, error: resourcesError } = await supabase
+      let resourceQuery = supabase
         .from('resources')
         .select('*')
-        .eq('is_approved', true)
+        .eq('is_approved', true);
+      if (mySubjects.length) resourceQuery = resourceQuery.eq('grade', profile.grade).in('subject', mySubjects.map(s => s.name));
+      const { data: resourcesData, error: resourcesError } = await resourceQuery
         .order('created_at', { ascending: false })
         .limit(6);
 
@@ -118,7 +124,7 @@ export default function StudentDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [user?.email]);
+  }, [user?.email, profile.grade, mySubjects]);
 
   useEffect(() => {
     loadData();
@@ -209,6 +215,7 @@ export default function StudentDashboard() {
           </>}
         />
 
+        {(!activeSection || activeSection === 'subjects') && <StudyProfileEditor key={user.id} profile={profile} />}
         <ParentChildLink user={user} />
 
         {/* Platform Announcements */}
@@ -234,8 +241,8 @@ export default function StudentDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {SUBJECTS.map((subject) => (
-                    <Link key={subject.code} to={`/subjects/${subject.code}`}
+                  {mySubjects.map((subject) => (
+                    <Link key={subject.code} to={`/subjects/${subject.code}?grade=${encodeURIComponent(profile.grade)}`}
                       className="flex items-center gap-3 p-3 rounded-xl bg-muted/50 hover:bg-muted transition-colors group">
                       <span className="text-xl">{subject.icon}</span>
                       <div className="flex-1 min-w-0">
@@ -356,8 +363,8 @@ export default function StudentDashboard() {
             {/* Stats */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
-                { label: 'Subjects', value: SUBJECTS.length, icon: BookOpen, color: 'bg-primary/10 text-primary' },
-                { label: 'Grades', value: '10–12', icon: GraduationCap, color: 'bg-blue-100 text-blue-700' },
+                { label: 'Subjects', value: mySubjects.length, icon: BookOpen, color: 'bg-primary/10 text-primary' },
+                { label: 'My grade', value: profile.track === 'postschool' ? 'Post-school' : profile.grade || 'Choose grade', icon: GraduationCap, color: 'bg-blue-100 text-blue-700' },
                 { label: 'Recent resources', value: resources.length, icon: TrendingUp, color: 'bg-green-100 text-green-700' },
                 { label: 'My Status', value: isPremium ? (isOnTrial ? 'Trial' : 'Premium') : 'Free', icon: Star, color: 'bg-amber-100 text-amber-700' },
               ].map(({ label, value, icon: Icon, color }) => (
@@ -374,13 +381,13 @@ export default function StudentDashboard() {
             {/* Recent Resources */}
             <Card className="border-border">
               <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-                <CardTitle className="font-playfair text-base">Recent Resources</CardTitle>
+                <CardTitle className="font-playfair text-base">{mySubjects.length ? 'Resources for your grade and subjects' : 'Recent Resources'}</CardTitle>
                 <Button asChild variant="outline" size="sm">
                   <Link to="/resources-library">Browse resources</Link>
                 </Button>
               </CardHeader>
               <CardContent className="space-y-2">
-                {resources.length === 0 && <p className="text-sm text-muted-foreground">There are no recent resources to show.</p>}
+                {resources.length === 0 && <p className="text-sm text-muted-foreground">{mySubjects.length ? 'No approved resources match your grade and subjects yet. You can still browse the library.' : 'There are no recent resources to show.'}</p>}
                 {resources.slice(0, 5).map((r) => (
                   <div key={r.id} className="flex items-center gap-2 text-sm">
                     <span className="text-base">{SUBJECTS.find(s => s.name === r.subject)?.icon || '📄'}</span>

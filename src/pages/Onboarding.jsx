@@ -11,8 +11,11 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { BookOpen, GraduationCap, Users, Shield, School, Check, ArrowRight, Loader2 } from 'lucide-react';
 import TutorConsentModal from '@/components/onboarding/TutorConsentModal';
 
+import { hasStudyProfile, readStudyProfile, saveStudyProfile, StudyFields } from '@/components/student/LearnerStudyProfile';
+import { SUBJECTS } from '@/lib/subjects';
+
 const ROLES = [
-  { id: 'student', label: 'Student', icon: GraduationCap, desc: 'Study resources, practice and tutor sessions for Grade 10–12 learners.' },
+  { id: 'student', label: 'Student', icon: GraduationCap, desc: 'Study resources, practice and tutor sessions for school, college and university learners.' },
   { id: 'parent', label: 'Parent / Guardian', icon: Users, desc: 'Link a learner, follow their progress and find learning support.' },
   { id: 'sace_tutor', label: 'SACE Registered Tutor', icon: Shield, desc: 'Apply to tutor learners as a SACE-registered educator.' },
   { id: 'student_tutor', label: 'Student Tutor', icon: School, desc: 'Apply to offer paid tutoring opportunities to Grade 10–12 learners while building teaching experience. Approval and bookings are not guaranteed.' },
@@ -23,6 +26,8 @@ export default function Onboarding({ user, onComplete }) {
   const navigate = useNavigate();
   const { signOut } = useAuth();
   const [role, setRole] = useState('');
+  const [study, setStudy] = useState(() => readStudyProfile(user?.user_metadata?.learner_study_profile));
+  const learner = role === 'student';
   const [step, setStep] = useState(0);
   const [saceNumber, setSaceNumber] = useState('');
   const [university, setUniversity] = useState('');
@@ -38,10 +43,10 @@ export default function Onboarding({ user, onComplete }) {
   const heading = useRef(null);
   const tutor = role === 'sace_tutor' || role === 'student_tutor';
   const universityName = university === 'other' ? otherUniversity.trim() : university;
-  const steps = tutor ? ['Your role', 'Credentials', 'Review & consent'] : ['Your role', 'Review & consent'];
+  const steps = tutor ? ['Your role', 'Credentials', 'Review & consent'] : learner ? ['Your role', 'Study profile', 'Review & consent'] : ['Your role', 'Review & consent'];
   const lastStep = step === steps.length - 1;
   const credentialsValid = role === 'sace_tutor' ? !!saceNumber.trim() : !!universityName && !!studentNumber.trim();
-  const canContinue = step === 0 ? !!role : credentialsValid;
+  const canContinue = step === 0 ? !!role : learner ? hasStudyProfile(study) : credentialsValid;
   const selectedRole = ROLES.find(option => option.id === role);
 
   useEffect(() => {
@@ -51,10 +56,11 @@ export default function Onboarding({ user, onComplete }) {
 
   const move = next => { setError(''); setStep(next); };
   const submit = async () => {
-    if (submitting.current || !policyConsent || (tutor && (!credentialsValid || !agreementAccepted))) return;
+    if ((learner && !hasStudyProfile(study)) || submitting.current || !policyConsent || (tutor && (!credentialsValid || !agreementAccepted))) return;
     submitting.current = true; setSaving(true); setError('');
     try {
       if (!user?.id) throw new Error('Please sign in before completing setup.');
+      if (learner) await saveStudyProfile(study);
       if (tutor) {
         const {error: preferenceError} = await withTimeout(supabase.from('users')
           .update({communication_preferences:tutorProfileReminders ? 'email' : 'none'})
@@ -88,10 +94,10 @@ export default function Onboarding({ user, onComplete }) {
       <section className="rounded-3xl border bg-card p-5 shadow-sm sm:p-8" aria-labelledby="setup-heading">
         <p className="mb-2 text-sm text-primary">Step {step + 1} of {steps.length}</p>
         <h1 id="setup-heading" ref={heading} tabIndex={-1} className="font-playfair text-2xl font-bold outline-none sm:text-3xl">
-          {step === 0 ? 'Welcome to SmartBridge FET' : lastStep ? 'Ready for your next step?' : 'Tell us about your qualifications'}
+          {step === 0 ? 'Welcome to SmartBridge FET' : lastStep ? 'Ready for your next step?' : learner ? 'Choose your study level' : 'Tell us about your qualifications'}
         </h1>
         <p className="mt-3 mb-6 text-sm leading-relaxed text-muted-foreground">
-          {step === 0 ? 'Tell us who you are so we can personalise your experience.' : lastStep ? 'Check your details and review the agreements before finishing setup.' : 'Your credentials will be reviewed before tutor tools become available. Tutor applications require approval.'}
+          {step === 0 ? 'Tell us who you are so we can personalise your experience.' : lastStep ? 'Check your details and review the agreements before finishing setup.' : learner ? 'Your choices organise My Subjects and the resources on your dashboard.' : 'Your credentials will be reviewed before tutor tools become available. Tutor applications require approval.'}
         </p>
         {step === 0 && <fieldset disabled={saving}>
           <legend className="mb-3 font-medium">How will you use SmartBridge?</legend>
@@ -105,6 +111,7 @@ export default function Onboarding({ user, onComplete }) {
             </label>)}
           </div>
         </fieldset>}
+        {!lastStep && step === 1 && learner && <StudyFields value={study} onChange={setStudy} />}
         {!lastStep && step === 1 && tutor && <div className="space-y-5">
           {role === 'sace_tutor' ? <div className="space-y-2"><Label htmlFor="sace-number">SACE registration number</Label><Input id="sace-number" value={saceNumber} onChange={e => setSaceNumber(e.target.value)} autoComplete="off" required /></div> : <>
             <div className="space-y-2"><Label htmlFor="university">University</Label><select id="university" value={university} onChange={e => setUniversity(e.target.value)} className="flex min-h-11 w-full rounded-md border bg-background px-3 text-sm" required><option value="">Select your university</option>{UNIVERSITIES.map(name => <option key={name}>{name}</option>)}<option value="other">Another university</option></select></div>
@@ -115,6 +122,7 @@ export default function Onboarding({ user, onComplete }) {
         </div>}
         {lastStep && <div className="space-y-5">
           <dl className="rounded-xl bg-muted p-4 text-sm"><dt className="text-muted-foreground">Your role</dt><dd className="mt-1 font-semibold">{selectedRole?.label}</dd>
+            {learner && <><dt className="mt-3">Study profile</dt><dd>{study.track === 'postschool' ? 'College or university' : [study.grade, ...SUBJECTS.filter(s => study.subjects.includes(s.code)).map(s => s.name)].join(' · ')}</dd></>}
             {role === 'sace_tutor' && <><dt className="mt-3 text-muted-foreground">SACE number</dt><dd className="break-words">{saceNumber}</dd></>}
             {role === 'student_tutor' && <><dt className="mt-3 text-muted-foreground">University</dt><dd className="break-words">{universityName}</dd><dt className="mt-3 text-muted-foreground">Student number</dt><dd className="break-words">{studentNumber}</dd></>}
           </dl>
