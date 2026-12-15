@@ -103,7 +103,7 @@ export default function StudentCRM({
     })).sort((a, b) => (b.lastSession || '').localeCompare(a.lastSession || ''));
   }, [bookings]);
   const filteredStudents = students.filter(s => `${s.name || ''} ${s.email || ''}`.toLowerCase().includes(search.toLowerCase()));
-  const studentNotes = selectedStudent ? notes.filter(n => n.student_id === selectedStudent.id || (!n.student_id && n.student_email === selectedStudent.email)).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) : [];
+  const studentNotes = selectedStudent ? notes.filter(n => selectedStudent.id ? n.student_id === selectedStudent.id : (!n.student_id && !!selectedStudent.email && n.student_email === selectedStudent.email)).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) : [];
   const handleAddNote = async () => {
     if (!noteForm.note.trim()) {
       toast.error('Please write a note.');
