@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 const clean = (value, max = 500) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '';
 export function portfolioFields(input = {}) {
   return { name: clean(input.name, 120), headline: clean(input.headline, 160),
-    summary: clean(input.summary, 1500), skills: Array.isArray(input.skills) ? input.skills.map(s => clean(s, 80)).filter(Boolean).slice(0, 20) : [] };
+    summary: clean(input.summary, 1500), qualifications: clean(input.qualifications, 1500), experience: clean(input.experience, 2000), skills: Array.isArray(input.skills) ? input.skills.map(s => clean(s, 80)).filter(Boolean).slice(0, 20) : [] };
 }
 export function downloadTutorCV(input, verifiedSummary) {
   const p = portfolioFields(input);
@@ -19,6 +19,8 @@ export function downloadTutorCV(input, verifiedSummary) {
   };
   write(p.name, 22); write(p.headline, 13);
   write('Professional profile (self-reported)', 14); write(p.summary || 'Not supplied');
+  if (p.qualifications) { write('Education and qualifications (self-reported)', 14); write(p.qualifications); }
+  if (p.experience) { write('Professional experience (self-reported)', 14); write(p.experience); }
   write('Skills (self-reported)', 14); write(p.skills.join(', ') || 'Not supplied');
   if (verifiedSummary && Number.isSafeInteger(verifiedSummary.sessions) && verifiedSummary.sessions >= 0 &&
       Number.isSafeInteger(verifiedSummary.minutes) && verifiedSummary.minutes >= 0) {
