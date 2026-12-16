@@ -26,8 +26,13 @@ export default function TutorCareerPortfolio({ initialPortfolio, verifiedSummary
         <textarea rows={5} maxLength={1500} value={draft.summary} onChange={e => update('summary',e.target.value)} className="w-full rounded-lg border bg-background p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" />
         <span className="text-xs text-muted-foreground">{draft.summary.length}/1500. Do not include learner names or contact details.</span>
       </label>
+      { [['qualifications','Education and qualifications',1500],['experience','Professional experience',2000]].map(([key,label,max]) =>
+        <label key={key} className="grid gap-2 text-sm font-medium">{label}
+          <textarea rows={4} maxLength={max} value={draft[key]} onChange={e => update(key,e.target.value)} className="w-full rounded-lg border bg-background p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" />
+          <span className="text-xs text-muted-foreground">{draft[key].length}/{max}. Self-reported; exclude learner identities.</span>
+        </label>)}
       <label className="grid gap-2 text-sm font-medium">Skills (comma separated)
-        <input maxLength={1600} defaultValue={draft.skills.join(', ')} onChange={e => update('skills',e.target.value.split(','))} className="min-h-11 w-full rounded-lg border bg-background px-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" />
+        <input maxLength={1600} value={draft.skills.join(',')} onChange={e => update('skills',e.target.value.split(','))} className="min-h-11 w-full rounded-lg border bg-background px-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" />
       </label>
       <div className="rounded-xl border bg-muted/30 p-4 text-sm">Your own descriptions are self-reported. Verified tutoring experience is listed separately in your CV.</div>
       <div className="flex flex-col gap-3 sm:flex-row">
