@@ -2,7 +2,28 @@ type Source = { source_type?: string; title?: string; page?: number };
 const key = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 const field = (value: unknown, max: number) => typeof value === 'string' && value.trim() && value.length <= max ? value.trim() : null;
 
-export function validateQuizOutput(text: unknown, count: number, sources: Source[], requiredSourceType = 'caps_documents', requireTransfer = false) {
+// Catch an observed error: the same factors in a different order presented as distinct answers.
+// This is deliberately limited to explicit products of flat parenthesised factors; it is not an algebra verifier.
+function optionKey(value: string, compareMathProducts: boolean) {
+  const normalized = key(value).replace(/[−–]/g, '-');
+  if (!compareMathProducts) return normalized;
+  const product = normalized.match(/^(.*?)(\([a-z0-9^+ -]+\)(?:[ ×*·]*\([a-z0-9^+ -]+\))+)[.!]?$/u);
+  if (!product) return normalized;
+  const factors = product[2].match(/\([a-z0-9^+ -]+\)/gu) ?? [];
+  return product[1].trim() + ' ' + factors.map(factor => factor.replace(/ /g, '')).sort().join('');
+}
+
+function optionLabel(index: number) {
+  return new RegExp('^' + String.fromCharCode(65 + index) + '[.):]\\s+', 'i');
+}
+
+function cleanOptions(values: unknown[]) {
+  const options = values.map(value => field(value, 500));
+  const allLabelled = options.length === 4 && options.every((option, index) => option && optionLabel(index).test(option));
+  return allLabelled ? options.map((option, index) => option?.replace(optionLabel(index), '').trim() || null) : options;
+}
+
+export function validateQuizOutput(text: unknown, count: number, sources: Source[], requiredSourceType = 'caps_documents', requireTransfer = false, subject = '') {
   if (typeof text !== 'string' || text.length > 50000 || !Number.isInteger(count) || count < 1 || count > 10) return null;
   const raw = text.trim();
   let result;
@@ -10,17 +31,23 @@ export function validateQuizOutput(text: unknown, count: number, sources: Source
   if (!Array.isArray(result?.questions) || result.questions.length !== count) return null;
   const questions = [];
   const seen = new Set();
+  const optionSets = new Set<string>();
+  const compareMathProducts = key(subject) === 'mathematics';
   for (const item of result.questions) {
     const question = field(item?.question, 1200);
     const explanation = field(item?.explanation, 2000);
-    const options = Array.isArray(item?.options) ? item.options.map((option: unknown) => field(option, 500)) : [];
+    const options = Array.isArray(item?.options) ? cleanOptions(item.options) : [];
+    if (options.length !== 4 || options.some(option => option === null)) return null;
+    const optionKeys = options.map((option: string) => optionKey(option, compareMathProducts));
+    const optionSet = JSON.stringify(optionKeys.slice().sort());
     const correct = item?.correct_index;
     const refs = Array.isArray(item?.source_indices) ? [...new Set<number>(item.source_indices)] : [];
-    if (!question || !explanation || seen.has(key(question)) || options.length !== 4 || options.some(option => option === null) ||
-        new Set(options.map(key)).size !== 4 || !Number.isInteger(correct) || correct < 0 || correct > 3 ||
+    if (!question || !explanation || seen.has(key(question)) || (requireTransfer && optionSets.has(optionSet)) ||
+        new Set(optionKeys).size !== 4 || !Number.isInteger(correct) || correct < 0 || correct > 3 ||
         !refs.length || refs.some(ref => !Number.isInteger(ref) || ref < 1 || ref > sources.length) ||
         !refs.some(ref => sources[ref - 1]?.source_type === requiredSourceType)) return null;
     seen.add(key(question));
+    optionSets.add(optionSet);
     questions.push({ question, explanation, options, correct_index: correct, source_indices: refs });
   }
   const base = { questions, topic_summary: field(result.topic_summary, 1500) || '' };
