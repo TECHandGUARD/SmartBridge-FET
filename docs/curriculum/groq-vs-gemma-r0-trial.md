@@ -2,7 +2,7 @@
 
 This local tool compares Groq GPT‑OSS 120B with Gemma 4 on Cloudflare Workers AI. The OpenAI API comparison remains parked. Gemma 4 is not the Gemini API. Neither candidate is enabled for live learners.
 
-The pilot sends the same Grade 10 prompts and official DBE excerpts for Mathematics, Life Sciences, History and isiXhosa Home Language. It uses synthetic test identities. No web search, learner data, bookings, production records, AI Gateway, automatic retries or paid subscriptions. There are at most four inference requests per provider, one per case. These are test settings, not production safeguards.
+The pilot sends the same Grade 10 prompts and official DBE excerpts for Mathematics, Life Sciences, History and isiXhosa Home Language. It uses synthetic test identities. No web search, learner data, bookings, production records, AI Gateway, automatic retries or paid subscriptions. There are at most four inference requests per provider, one per case. Groq requests are spaced at least 61 seconds apart to avoid sharing one Free token window; existing unrelated account usage can still cause an error. These are test settings, not production safeguards.
 
 ## Verify access at R0 first
 
@@ -29,3 +29,5 @@ node scripts/pack-caps-model-review.mjs /path/to/groq.json /path/to/gemma.json \
 For an offline rehearsal without credentials, use `--prepare-comparison` with a new local output path. It checks retrieval and produces the four matched prompts without any provider call.
 
 The review pack rejects mismatched prompt fingerprints, checks all four cases are represented, and keeps the provider mapping separate. Share only the blind packet with authorised reviewers, not the provider key. Count refusals, timeouts, malformed outputs and ambiguous questions against the number of planned cases. Require one correct answer per question, correct explanations, page-level curriculum support, a genuinely fresh task, and natural Home Language use. Four cases can expose problems; they cannot establish overall CAPS accuracy or readiness for children. Keep learner practice on the reviewed question bank until release checks pass.
+
+Both transports use prompted JSON and the same validator; neither forces a provider-specific JSON schema. Treat provider timeouts, parsing or format rejections, and a teacher finding a wrong answer as separate results.

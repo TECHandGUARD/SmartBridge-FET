@@ -1,6 +1,7 @@
 // An opt-in, indexed-only Groq transport for an isolated curriculum rehearsal.
 // Never use the production GROQ_API_KEY, browser search, unreviewed inputs, or retries here.
 const url = 'https://api.groq.com/openai/v1/chat/completions';
+export const groqFreeIntervalMs = 61000;
 export const pilotModel = 'openai/gpt-oss-120b';
 
 export function trialCredential(env) {
@@ -31,7 +32,7 @@ export function indexedTrialTransport(key, httpFetch = fetch, time = Date.now) {
             !Array.isArray(body.messages) || body.messages.length !== 2 ||
             typeof body.messages[1]?.content !== 'string' || !body.messages[1].content.includes('[SOURCE 1:') ||
             !Number.isInteger(body.max_tokens) || body.max_tokens > 2400 ||
-            stopped || attempted || calls >= 4 || time() - last < 7000) {
+            stopped || attempted || calls >= 4 || time() - last < groqFreeIntervalMs) {
           throw new Error('Network call stopped by the indexed trial guard.');
         }
         attempted = true;

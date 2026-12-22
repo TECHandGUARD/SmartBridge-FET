@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { indexedTrialTransport, pilotModel, trialCredential } from '../scripts/lib/learner-trial-provider.mjs';
+import { indexedTrialTransport, groqFreeIntervalMs, pilotModel, trialCredential } from '../scripts/lib/learner-trial-provider.mjs';
 
 const url = 'https://api.groq.com/openai/v1/chat/completions';
 const config = {
@@ -37,16 +37,18 @@ test('trial is paced, caps the run at four requests, and stops after a provider 
   const first=p.forSubject();
   await first(url, config);
   now+=7000;
+  await assert.rejects(p.forSubject()(url,config), /guard/);
+  now+=groqFreeIntervalMs - 7000;
   await assert.rejects(first(url,config), /guard/);
   await p.forSubject()(url,config);
   await assert.rejects(p.forSubject()(url,config), /guard/);
-  now+=7000;await p.forSubject()(url,config);
-  now+=7000;await p.forSubject()(url,config);
-  now+=7000;await assert.rejects(p.forSubject()(url,config), /guard/);
+  now+=groqFreeIntervalMs;await p.forSubject()(url,config);
+  now+=groqFreeIntervalMs;await p.forSubject()(url,config);
+  now+=groqFreeIntervalMs;await assert.rejects(p.forSubject()(url,config), /guard/);
   assert.equal(sent,4);
   const failing=indexedTrialTransport('isolated-fixture',async()=>new Response('{}',{status:429}),()=>now);
   await failing.forSubject()(url,config);
-  now+=7000;await assert.rejects(failing.forSubject()(url,config), /guard/);
+  now+=groqFreeIntervalMs;await assert.rejects(failing.forSubject()(url,config), /guard/);
   assert.equal(failing.calls,1);
   assert.equal(failing.stopped,true);
 });

@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { PGlite } from '@electric-sql/pglite';
 import { SUBJECTS } from '../src/lib/subjects.js';
 import { edgeRuntime, fakeClient } from '../tests/helpers/edge-runtime.js';
-import { indexedTrialTransport, pilotModel, trialCredential } from './lib/learner-trial-provider.mjs';
+import { indexedTrialTransport, groqFreeIntervalMs, pilotModel, trialCredential } from './lib/learner-trial-provider.mjs';
 import { localTrialTransport, localTrialModel, localTrialCredential } from './lib/learner-local-trial-provider.mjs';
 
 import { lunaTrialTransport, lunaTrialModel, lunaTrialCredential } from './lib/learner-openai-trial-provider.mjs';
@@ -194,7 +194,7 @@ try {
     writeFileSync(evidencePath, JSON.stringify({mode:mode.slice(2), model, createdAt:now, results:[]}, null, 2), {mode:0o600,flag:'wx'});
     for (const sample of selectedPilot) {
       if (transport.stopped) break;
-      if (!local && !openai && !cloudflare && !prepare && transport.calls > 0) await new Promise(resolve => setTimeout(resolve, 7100));
+      if (!local && !openai && !cloudflare && !prepare && transport.calls > 0) await new Promise(resolve => setTimeout(resolve, groqFreeIntervalMs + 100));
       const priorCaptureCount = captured.length;
       const result = await executePilot(sample);
       const valid = result.status === 200 && result.payload.basis === 'indexed_caps' &&
