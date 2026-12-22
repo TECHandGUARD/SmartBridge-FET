@@ -9,14 +9,25 @@ import { PGlite } from '@electric-sql/pglite';
 import { SUBJECTS } from '../src/lib/subjects.js';
 import { edgeRuntime, fakeClient } from '../tests/helpers/edge-runtime.js';
 import { indexedTrialTransport, pilotModel, trialCredential } from './lib/learner-trial-provider.mjs';
+import { localTrialTransport, localTrialModel, localTrialCredential } from './lib/learner-local-trial-provider.mjs';
 
 const [pdfDir, mode, evidencePath] = process.argv.slice(2);
-const real = mode === '--real-indexed';
+const local = mode === '--local-model-indexed';
+const real = local || mode === '--real-indexed';
+const model = local ? localTrialModel : pilotModel;
 if (!pdfDir || (mode && !real) || (real && !evidencePath) || process.argv.length > 5) {
-  throw new Error('Usage: node scripts/check-dbe-knowledge-local.mjs <verified-pdf-directory> [--real-indexed <new-evidence-file>]');
+  throw new Error('Usage: node scripts/check-dbe-knowledge-local.mjs <verified-pdf-directory> [--real-indexed|--local-model-indexed <new-evidence-file>]');
 }
-const credential = real ? trialCredential(process.env) : null;
-const transport = real ? indexedTrialTransport(credential) : null;
+const credential = local ? localTrialCredential : real ? trialCredential(process.env) : null;
+const captured = [];
+const transport = local ? localTrialTransport(async (target, options) => {
+  const start = Date.now();
+  const response = await fetch(target, options);
+  const result = await response.clone().json().catch(() => null);
+  captured.push({duration_seconds: Math.round((Date.now() - start) / 1000),
+    finish_reason:result?.choices?.[0]?.finish_reason, content:result?.choices?.[0]?.message?.content});
+  return response;
+}) : real ? indexedTrialTransport(credential) : null;
 
 const manifest = JSON.parse(readFileSync('docs/curriculum/dbe-fet-source-manifest.json', 'utf8'));
 assert.deepEqual(manifest.subjects.map(item => [item.code, item.subject]), SUBJECTS.map(item => [item.code, item.name]));
@@ -107,7 +118,7 @@ try {
     };
     const runtime = edgeRuntime('generateQuiz', {
       client: learner, env: {LEARNER_PRIVATE_PRACTICE_ENABLED: 'true',
-        ...(real ? { GROQ_API_KEY: credential, GROQ_MODEL: pilotModel } : {}) },
+        ...(real ? { GROQ_API_KEY: credential, GROQ_MODEL: model } : {}) },
       ...(real ? { fetch: transport.forSubject(), research: async () => {
         throw new Error('Web search is disabled for the indexed-only real-provider trial.');
       }} : {
@@ -147,18 +158,21 @@ try {
     const now = new Date().toISOString();
     const evidence = [];
     // Reserve a fresh local artifact before the first provider call; never overwrite another review.
-    writeFileSync(evidencePath, JSON.stringify({mode:'real-indexed', model:pilotModel, createdAt:now, results:[]}, null, 2), {mode:0o600,flag:'wx'});
+    writeFileSync(evidencePath, JSON.stringify({mode:mode.slice(2), model, createdAt:now, results:[]}, null, 2), {mode:0o600,flag:'wx'});
     for (const sample of pilot) {
       if (transport.stopped) break;
-      if (transport.calls > 0) await new Promise(resolve => setTimeout(resolve, 7100));
+      if (!local && transport.calls > 0) await new Promise(resolve => setTimeout(resolve, 7100));
+      const priorCaptureCount = captured.length;
       const result = await executePilot(sample);
       const valid = result.status === 200 && result.payload.basis === 'indexed_caps' &&
         result.payload.mode === 'private_practice' && result.payload.questions?.length === 3 &&
         result.payload.resources_used.every((citation, index) => citation.page === result.retrieved[index]?.page_number);
       evidence.push({subject:sample.subject,grade:'Grade 10',topic:sample.topic,
         httpStatus:result.status,shapeAndPageCheck:valid,needsTeacherReview:true,
-        ...(valid ? {draft:result.payload} : {})});
-      writeFileSync(evidencePath, JSON.stringify({mode:'real-indexed',model:pilotModel,createdAt:now,results:evidence}, null, 2));
+        ...(valid ? {draft:result.payload} : {}),
+        ...(local ? {transport: captured.length > priorCaptureCount ? captured.at(-1) : null,
+          sourcePages:result.retrieved.map(({page_number}) => page_number)} : {})});
+      writeFileSync(evidencePath, JSON.stringify({mode:mode.slice(2),model,createdAt:now,results:evidence}, null, 2));
       console.log(`${valid ? 'PASS technical checks' : 'NOT VERIFIED'}: ${sample.subject}. Teacher review remains required.`);
     }
     if (evidence.length !== pilot.length || evidence.some(caseResult => !caseResult.shapeAndPageCheck)) {

@@ -1,0 +1,31 @@
+# R0, credential-free CAPS quiz rehearsal
+     
+This is an isolated diagnostic, not a recommendation to switch the live AI provider and not a release gate substitute. It tests whether a real model can use grade- and subject-filtered official CAPS excerpts supplied by the existing app pipeline. The fixtures exercise **Mathematics, Life Sciences, History and isiXhosa Home Language** in Grade 10. The index covers the 15 subjects across Grades 10–12. Coverage is not proof that each topic is supported or every question is correct.
+     
+## Reproduce
+     
+1. Use the locally verified DBE corpus listed in [the source manifest](dbe-fet-source-manifest.json) and installed repository development dependencies. No Supabase project or credentials are required.
+2. Use the official [Qwen3-4B GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF/tree/bc640142c66e1fdd12af0bd68f40445458f3869b) Q4_K_M file and a verified [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b13604). The model SHA-256 is `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5`. Download size approximately 2.5 GB.
+3. Start a local CPU-only server. Do not expose the port beyond loopback:
+     
+   ```sh
+   llama-server -m /path/to/Qwen3-4B-Q4_K_M.gguf --alias qwen3-4b-local \
+     --host 127.0.0.1 --port 18727 --offline --no-ui --reasoning off -ngl 0 -c 8192 -np 1
+   ```
+     
+4. From the repository root, use a **new private local** evidence filename:
+     
+   ```sh
+   NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost \
+     node scripts/check-dbe-knowledge-local.mjs /path/to/verified-dbe-pdfs \
+       --local-model-indexed /path/to/new-private-evidence.json
+   ```
+     
+The test uses the same quiz handler, validation rules, PostgreSQL search function and input prompts. The test transport targets loopback only, strips credentials, prohibits model fallback and remote tools, and permits one request per subject (maximum four). It allows more time for CPU inference, so its timings are not production benchmarks. The run writes no application records. Model output (including rejected output) is kept only in the local evidence file. Do not commit that file.
+     
+## How to read the result
+     
+- A **technical pass** means three structured questions, an independent short-answer task, and page references present in the retrieved source list. It does not prove that a reference supports the question or that the answer key is correct.
+- Check each answer, explanation, citation match and grade/topic fit. Consider distractor plausibility and whether the final task actually checks the learner can apply the skill independently. Home Language needs first-language review as well as a curriculum check.
+- A rejection is useful. Record whether the model returned nothing, insufficient evidence, malformed output, or a downstream failure. Never count a rejected response as a learner success.
+- Separately verify the configured hosted model, official-DBE web fallback, test-account sign-in and subject-teacher moderation. This rehearsal is not permission to publish or merge.
