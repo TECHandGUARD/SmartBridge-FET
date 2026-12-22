@@ -2,15 +2,22 @@
 // This creates a throwaway local database; it never connects to Supabase or uploads a PDF.
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { PGlite } from '@electric-sql/pglite';
 import { SUBJECTS } from '../src/lib/subjects.js';
 import { edgeRuntime, fakeClient } from '../tests/helpers/edge-runtime.js';
+import { indexedTrialTransport, pilotModel, trialCredential } from './lib/learner-trial-provider.mjs';
 
-const pdfDir = process.argv[2];
-if (!pdfDir) throw new Error('Pass a directory of verified PDFs named <code>-caps.pdf and <code>-atp-<grade>.pdf.');
+const [pdfDir, mode, evidencePath] = process.argv.slice(2);
+const real = mode === '--real-indexed';
+if (!pdfDir || (mode && !real) || (real && !evidencePath) || process.argv.length > 5) {
+  throw new Error('Usage: node scripts/check-dbe-knowledge-local.mjs <verified-pdf-directory> [--real-indexed <new-evidence-file>]');
+}
+const credential = real ? trialCredential(process.env) : null;
+const transport = real ? indexedTrialTransport(credential) : null;
+
 const manifest = JSON.parse(readFileSync('docs/curriculum/dbe-fet-source-manifest.json', 'utf8'));
 assert.deepEqual(manifest.subjects.map(item => [item.code, item.subject]), SUBJECTS.map(item => [item.code, item.name]));
 const db = new PGlite();
@@ -99,7 +106,11 @@ try {
       return {data: retrieved, error: null};
     };
     const runtime = edgeRuntime('generateQuiz', {
-      client: learner, env: {LEARNER_PRIVATE_PRACTICE_ENABLED: 'true'},
+      client: learner, env: {LEARNER_PRIVATE_PRACTICE_ENABLED: 'true',
+        ...(real ? { GROQ_API_KEY: credential, GROQ_MODEL: pilotModel } : {}) },
+      ...(real ? { fetch: transport.forSubject(), research: async () => {
+        throw new Error('Web search is disabled for the indexed-only real-provider trial.');
+      }} : {
       research: async () => {
         searches++;
         const source = manifest.subjects.find(row => row.subject === sample.subject).atp.find(row => row.grade === 'Grade 10').url;
@@ -122,16 +133,39 @@ try {
           explanation:fixtureOutput.explanation, correct_index:0,source_indices:[1]};
         const output = {questions:[original],transfer_task:fixtureOutput.transfer};
         return Response.json({choices:[{message:{content:JSON.stringify(output)}}]});
-      }
+      }})
     });
     const response = await runtime.handle(new Request('https://fixture.invalid/functions/v1/generate-quiz', {
       method:'POST', headers:{Authorization:'Bearer fixture-only', 'Content-Type':'application/json'},
-      body:JSON.stringify({grade:'Grade 10',subject:sample.subject,topic,question_count:1,mode:'private_practice'})
+      body:JSON.stringify({grade:'Grade 10',subject:sample.subject,topic,question_count:real ? 3 : 1,mode:'private_practice'})
     }));
     assert.equal(learner.calls.some(call => ['insert','update','upsert'].includes(call.operation)), false, 'No application writes from quiz handler');
     return {status:response.status, payload:await response.json(), searches, generations, retrieved};
   };
 
+  if (real) {
+    const now = new Date().toISOString();
+    const evidence = [];
+    // Reserve a fresh local artifact before the first provider call; never overwrite another review.
+    writeFileSync(evidencePath, JSON.stringify({mode:'real-indexed', model:pilotModel, createdAt:now, results:[]}, null, 2), {mode:0o600,flag:'wx'});
+    for (const sample of pilot) {
+      if (transport.stopped) break;
+      if (transport.calls > 0) await new Promise(resolve => setTimeout(resolve, 7100));
+      const result = await executePilot(sample);
+      const valid = result.status === 200 && result.payload.basis === 'indexed_caps' &&
+        result.payload.mode === 'private_practice' && result.payload.questions?.length === 3 &&
+        result.payload.resources_used.every((citation, index) => citation.page === result.retrieved[index]?.page_number);
+      evidence.push({subject:sample.subject,grade:'Grade 10',topic:sample.topic,
+        httpStatus:result.status,shapeAndPageCheck:valid,needsTeacherReview:true,
+        ...(valid ? {draft:result.payload} : {})});
+      writeFileSync(evidencePath, JSON.stringify({mode:'real-indexed',model:pilotModel,createdAt:now,results:evidence}, null, 2));
+      console.log(`${valid ? 'PASS technical checks' : 'NOT VERIFIED'}: ${sample.subject}. Teacher review remains required.`);
+    }
+    if (evidence.length !== pilot.length || evidence.some(caseResult => !caseResult.shapeAndPageCheck)) {
+      process.exitCode = 1;
+    }
+    console.log(`Completed ${evidence.length}/${pilot.length} isolated cases using ${transport.calls} model requests. No web search or hosted app writes.`);
+  } else {
   for (const sample of pilot) {
     const run = await executePilot(sample);
     assert.equal(run.status, 200, sample.subject);
@@ -158,5 +192,6 @@ try {
   assert.equal(broken.status, 422);
   assert.equal(broken.payload.questions, undefined);
   console.log('PASS integrated fallback, no-evidence and malformed-output cases. Model and web were simulated.');
+  }
   console.log(`PASS: ${files} official PDFs, ${chunks} excerpts, ${coverage} exact subject/grade pairs. Scoped searches passed; no hosted writes.`);
 } finally { await db.close(); }
