@@ -13,16 +13,20 @@ import { localTrialTransport, localTrialModel, localTrialCredential } from './li
 
 import { lunaTrialTransport, lunaTrialModel, lunaTrialCredential } from './lib/learner-openai-trial-provider.mjs';
 
+import { gemmaTrialTransport, gemmaTrialModel, gemmaTrialAlias, gemmaTrialConfig } from './lib/learner-cloudflare-trial-provider.mjs';
+
 const [pdfDir, mode, evidencePath] = process.argv.slice(2);
 const local = mode === '--local-model-indexed';
 const openai = mode === '--openai-indexed';
+const cloudflare = mode === '--cloudflare-indexed';
 const prepare = mode === '--prepare-comparison';
-const real = local || openai || prepare || mode === '--real-indexed';
-const model = local ? localTrialModel : openai ? lunaTrialModel : pilotModel;
+const real = local || openai || cloudflare || prepare || mode === '--real-indexed';
+const model = local ? localTrialModel : openai ? lunaTrialModel : cloudflare ? gemmaTrialModel : pilotModel;
 if (!pdfDir || (mode && !real) || (real && !evidencePath) || process.argv.length > 5) {
-  throw new Error('Usage: node scripts/check-dbe-knowledge-local.mjs <verified-pdf-directory> [--real-indexed|--openai-indexed|--local-model-indexed|--prepare-comparison <new-evidence-file>]');
+  throw new Error('Usage: node scripts/check-dbe-knowledge-local.mjs <verified-pdf-directory> [--real-indexed|--openai-indexed|--cloudflare-indexed|--local-model-indexed|--prepare-comparison <new-evidence-file>]');
 }
-const credential = local ? localTrialCredential : openai ? lunaTrialCredential(process.env) :
+const cloudflareConfig = cloudflare ? gemmaTrialConfig(process.env) : null;
+const credential = cloudflare ? cloudflareConfig.key : local ? localTrialCredential : openai ? lunaTrialCredential(process.env) :
   prepare ? 'fixture-not-a-credential' : real ? trialCredential(process.env) : null;
 const hashPrompt = messages => createHash('sha256').update(JSON.stringify(messages)).digest('hex');
 const captured = [];
@@ -42,7 +46,7 @@ const transport = prepare ? {
     capturePreparedBody = JSON.parse(options.body).messages;
     return Response.json({choices:[{message:{content:'{"questions":[]}'}}]});
   }}
-} : openai ? lunaTrialTransport(credential, capture) : local ? localTrialTransport(async (target, options) => {
+} : openai ? lunaTrialTransport(credential, capture) : cloudflare ? gemmaTrialTransport(cloudflareConfig, capture) : local ? localTrialTransport(async (target, options) => {
   const start = Date.now();
   const response = await fetch(target, options);
   const result = await response.clone().json().catch(() => null);
@@ -144,7 +148,7 @@ try {
     };
     const runtime = edgeRuntime('generateQuiz', {
       client: learner, env: {LEARNER_PRIVATE_PRACTICE_ENABLED: 'true',
-        ...(real ? { GROQ_API_KEY: credential, GROQ_MODEL: model } : {}) },
+        ...(real ? { GROQ_API_KEY: credential, GROQ_MODEL: cloudflare ? gemmaTrialAlias : model } : {}) },
       ...(real ? { fetch: ((send) => async (target, options) => {
         requestFingerprint ??= hashPrompt(JSON.parse(options.body).messages);
         return send(target, options);
@@ -190,7 +194,7 @@ try {
     writeFileSync(evidencePath, JSON.stringify({mode:mode.slice(2), model, createdAt:now, results:[]}, null, 2), {mode:0o600,flag:'wx'});
     for (const sample of selectedPilot) {
       if (transport.stopped) break;
-      if (!local && !openai && !prepare && transport.calls > 0) await new Promise(resolve => setTimeout(resolve, 7100));
+      if (!local && !openai && !cloudflare && !prepare && transport.calls > 0) await new Promise(resolve => setTimeout(resolve, 7100));
       const priorCaptureCount = captured.length;
       const result = await executePilot(sample);
       const valid = result.status === 200 && result.payload.basis === 'indexed_caps' &&
