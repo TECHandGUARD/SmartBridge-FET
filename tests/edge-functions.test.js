@@ -133,10 +133,11 @@ test('AI quiz enforces scope evidence before calling the model, then validates i
  assert.equal(bad.status,422);assert.equal((await bad.json()).questions,undefined);
 });
 
+const pilotSubjects = JSON.parse(fs.readFileSync('tests/fixtures/private-practice-pilot.json','utf8'));
 test('private learner practice uses indexed evidence first, then cited DBE web research only',async()=>{
  const input={subject:'Mathematics',grade:'Grade 10',topic:'Factorisation',question_count:1,mode:'private_practice'};
  let searches=0, generations=0;
- const fetch=async()=>{generations++;return Response.json({choices:[{message:{content:JSON.stringify({questions:[quizDraftQuestion]})}}]});};
+ const fetch=async()=>{generations++;return Response.json({choices:[{message:{content:JSON.stringify({questions:[quizDraftQuestion],transfer_task:pilotSubjects[0].transfer})}}]});};
  const search=host=>async()=>{searches++;return {text:'Grade 10 algebra includes factorising trinomials.',response:{body:{citations:[{url:'https://'+host+'/curriculum.pdf',title:'Reference'}]}}};};
  const local=await edgeRuntime('generateQuiz',{client:withQuizEvidence(fakeClient(),[quizCapsSource]),fetch,research:search('www.education.gov.za')}).handle(request(input));
  assert.equal(local.status,200);assert.equal((await local.json()).basis,'indexed_caps');assert.equal(searches,0);
@@ -147,6 +148,31 @@ test('private learner practice uses indexed evidence first, then cited DBE web r
  assert.equal(searches,1);assert.equal(generations,2);
  const unrelated=await edgeRuntime('generateQuiz',{client:withQuizEvidence(fakeClient(),[]),fetch,research:search('example.org')}).handle(request(input));
  assert.equal(unrelated.status,422);assert.equal(generations,2);
+});
+
+test('pilot subjects request different reasoning and return a distinct private transfer task', async()=>{
+ const rules=[/change the numbers/i,/ask for a mechanism/i,/supported inference/i,/isiXhosa throughout/i];
+ for(const [index,sample] of pilotSubjects.entries()){
+  const quiz={questions:[{question:sample.question,options:sample.options,explanation:sample.explanation,correct_index:0,source_indices:[1]}],transfer_task:sample.transfer};
+  const runtime=edgeRuntime('generateQuiz',{client:withQuizEvidence(fakeClient(),[{...quizCapsSource,title:sample.subject+' official ATP'}]),
+   fetch:async(_url, options)=>{
+    assert.match(String(options.body),rules[index]);
+    return Response.json({choices:[{message:{content:JSON.stringify(quiz)}}]});
+   }});
+  const response=await runtime.handle(request({subject:sample.subject,grade:'Grade 10',topic:sample.topic,question_count:1,mode:'private_practice'}));
+  assert.equal(response.status,200,sample.subject);
+  const payload=await response.json();
+  assert.deepEqual(payload.transfer_task,sample.transfer);
+  assert.equal(payload.questions.length,1);
+ }
+});
+test('private practice rejects a missing, repeated or uncited transfer task', async()=>{
+ for(const transfer_task of [undefined,{...pilotSubjects[0].transfer,prompt:quizDraftQuestion.question},{...pilotSubjects[0].transfer,source_indices:[2]}]){
+  const result={questions:[quizDraftQuestion],transfer_task};
+  const runtime=edgeRuntime('generateQuiz',{client:withQuizEvidence(fakeClient(),[quizCapsSource]), fetch:async()=>Response.json({choices:[{message:{content:JSON.stringify(result)}}]})});
+  const response=await runtime.handle(request({subject:'Mathematics',grade:'Grade 10',topic:'Factorisation',question_count:1,mode:'private_practice'}));
+  assert.equal(response.status,422);
+ }
 });
 
 test('study reminders accept stored seconds and record acceptance to skip a repeated scheduler call',async()=>{

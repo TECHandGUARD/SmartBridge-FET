@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const quizzes = JSON.parse(readFileSync('db/seeds/practice-20261021/quizzes.json'));
 const bursaries = JSON.parse(readFileSync('db/seeds/practice-20261021/bursaries.json'));
 const dates = JSON.parse(readFileSync('db/seeds/practice-20261021/nbt-dates.json'));
+const pilot = JSON.parse(readFileSync('tests/fixtures/private-practice-pilot.json'));
 const todayInSouthAfrica = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const expectedOpenBursaries = bursaries.filter(item => item.deadline && item.deadline >= todayInSouthAfrica && (!item.metadata?.opens_on || item.metadata.opens_on <= todayInSouthAfrica)).length;
 const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:5192';
@@ -41,11 +42,15 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
         if (url.pathname === '/rest/v1/users') data = request.headers().accept?.includes('vnd.pgrst.object') ? profile : [profile];
         if (url.pathname === '/rest/v1/rpc/my_feature_access') data = [{ feature_key: 'opportunities', is_enabled: true }];
         if (url.pathname === '/functions/v1/generate-quiz') {
-          assert.deepEqual(request.postDataJSON(), { subject: 'Mathematics', grade: 'Grade 11', topic: 'Factorisation', question_count: 3, mode: 'private_practice' });
-          data = { mode: 'private_practice', basis: 'official_dbe_web', resources_used: [{ title: 'DBE Mathematics CAPS', url: 'https://www.education.gov.za/curriculum.pdf' }], questions: Array.from({length:3}, (_, n) => ({
-            question: 'Practice example ' + (n + 1), options: ['Option A', 'Option B', 'Option C', 'Option D'], correct_index: 0,
-            explanation: 'Worked explanation', source_indices: [1],
-          })) };
+          const body = request.postDataJSON();
+          const sample = pilot.find(row => row.subject === body.subject);
+          assert.ok(sample);
+          assert.deepEqual(body, { subject: sample.subject, grade: 'Grade 10', topic: sample.topic, question_count: 3, mode: 'private_practice' });
+          const basis = sample.subject === 'Mathematics' ? 'official_dbe_web' : 'indexed_caps';
+          data = { mode: 'private_practice', basis, resources_used: [{ title: 'DBE curriculum reference', ...(basis === 'official_dbe_web' ? { url: 'https://www.education.gov.za/curriculum.pdf' } : { page: 2 }) }], questions: Array.from({length:3}, (_, n) => ({
+            question: n === 0 ? sample.question : 'Fixture-only question ' + (n + 1), options: sample.options, correct_index: 0,
+            explanation: sample.explanation, source_indices: [1],
+          })), transfer_task: sample.transfer };
         }
         if (url.pathname === '/rest/v1/quizzes') {
           if (nextQuizResponse === 'error') {
@@ -74,22 +79,38 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       });
       await page.goto(`${base}/quiz`);
       await page.getByRole('heading', { name: 'Practice Quiz', exact: true }).waitFor();
-      await page.getByRole('button', { name: 'Make a private AI quiz', exact: true }).click();
-      await page.getByPlaceholder('e.g. factorising trinomials').fill('Factorisation');
-      await page.getByRole('button', { name: 'Generate private quiz', exact: true }).click();
-      await page.getByText(/official DBE website/).waitFor();
-      await page.getByRole('link', { name: 'DBE Mathematics CAPS' }).waitFor();
-      assert.equal(await page.getByText('Worked explanation', { exact: true }).count(), 0);
-      for (let index = 0; index < 3; index++) {
-        await page.getByRole('button', { name: index === 1 ? 'Option B' : 'Option A', exact: true }).click();
-        await page.getByText('Worked explanation', { exact: true }).waitFor();
-        await page.getByRole('button', { name: index === 2 ? 'See private quiz result' : 'Next AI practice question', exact: true }).click();
+      const attemptRequests = [];
+      context.on('request', request => { if (request.postData()?.includes('Private fixture attempt')) attemptRequests.push(request.url()); });
+      for (const sample of pilot) {
+        await page.getByRole('button', { name: 'Make a private AI quiz', exact: true }).click();
+        await page.getByLabel('AI practice grade', { exact: true }).selectOption('Grade 10');
+        await page.getByLabel('AI practice subject', { exact: true }).selectOption(sample.subject);
+        await page.getByPlaceholder('e.g. factorising trinomials').fill(sample.topic);
+        await page.getByRole('button', { name: 'Generate private quiz', exact: true }).click();
+        await page.getByText(sample.subject === 'Mathematics' ? /official DBE website/ : /indexed CAPS material/).waitFor();
+        assert.equal(await page.getByText(sample.explanation, { exact: true }).count(), 0);
+        for (let index = 0; index < 3; index++) {
+          await page.getByRole('button', { name: sample.options[index === 1 ? 1 : 0], exact: true }).click();
+          await page.getByText(sample.explanation, { exact: true }).waitFor();
+          await page.getByRole('button', { name: index === 2 ? 'See private quiz result' : 'Next AI practice question', exact: true }).click();
+        }
+        await page.getByRole('status').filter({ hasText: '2 of 3 correctly' }).waitFor();
+        const task = page.getByText(sample.transfer.prompt, { exact: true });
+        await task.waitFor();
+        if (sample.subject === 'isiXhosa HL') assert.equal(await task.getAttribute('lang'), 'xh');
+        const reveal = page.getByRole('button', { name: 'Show a worked example' });
+        assert.ok(await reveal.isDisabled());
+        assert.equal(await page.getByText(sample.transfer.sample_answer, { exact: true }).count(), 0);
+        await page.getByLabel('Your working or explanation').fill('Private fixture attempt');
+        await reveal.click();
+        await page.getByText(sample.transfer.sample_answer, { exact: true }).waitFor();
+        await page.getByText(sample.transfer.criteria[0], { exact: true }).waitFor();
+        assert.equal(writes.length, 0);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.getByRole('button', { name: 'Back to published quizzes', exact: true }).click();
       }
-      await page.getByRole('status').filter({ hasText: '2 of 3 correctly' }).waitFor();
-      assert.equal(writes.length, 0);
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await page.getByRole('button', { name: 'Back to published quizzes', exact: true }).click();
-
+      assert.deepEqual(attemptRequests, []);
+      console.log('PASS private transfer pilot: four subjects, no automatic or remote marking, example hidden until attempt', width);
       assert.equal(await page.getByLabel('Subject *', { exact: true }).innerText(), 'Mathematics');
       assert.equal(await page.getByLabel('Grade *', { exact: true }).innerText(), 'Grade 11');
       await page.getByLabel('Subject *', { exact: true }).click();

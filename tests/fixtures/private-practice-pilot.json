@@ -1,0 +1,58 @@
+[
+  {
+    "subject": "Mathematics",
+    "topic": "Factorisation",
+    "evidenceTerm": "trinomial",
+    "question": "Which product equals x² + 5x + 6?",
+    "options": ["(x + 2)(x + 3)", "(x + 1)(x + 6)", "(x − 2)(x − 3)", "(x + 1)(x − 6)"],
+    "explanation": "2 and 3 multiply to 6 and add to 5.",
+    "transfer": {
+      "prompt": "Factorise x² + 7x + 12. Explain your choice of numbers and check by expanding.",
+      "sample_answer": "(x + 3)(x + 4). The numbers add to 7 and multiply to 12. Expanding gives x² + 7x + 12.",
+      "criteria": ["Find a pair whose product is 12 and sum is 7.", "Expand your factors to check the original expression."],
+      "source_indices": [1]
+    }
+  },
+  {
+    "subject": "Life Sciences",
+    "topic": "Diffusion",
+    "evidenceTerm": "diffusion osmosis",
+    "question": "Why does a drop of food colouring slowly spread through still water?",
+    "options": ["There is net movement from higher to lower concentration.", "The colouring molecules all stop moving.", "The water creates new colouring.", "The molecules move only from lower to higher concentration."],
+    "explanation": "The particles move randomly, with net movement away from the region of higher concentration.",
+    "transfer": {
+      "prompt": "A classroom air freshener is opened near the door. Explain why someone farther away might smell it later, considering diffusion alone.",
+      "sample_answer": "The vapour initially has a higher concentration near the door. Particles move randomly, with net movement towards areas of lower concentration, so the smell takes time to spread.",
+      "criteria": ["Identify the starting region of higher concentration.", "Explain net movement without saying every particle moves in one direction."],
+      "source_indices": [1]
+    }
+  },
+  {
+    "subject": "History",
+    "topic": "Using evidence from historical sources",
+    "evidenceTerm": "evidence interpretation source",
+    "question": "Constructed practice source: A traveller reports that traders brought salt to one market. What does this account support?",
+    "options": ["Salt was brought to the market the traveller described.", "Every market sold salt.", "The traveller knew all traders.", "Salt was the only item traded."],
+    "explanation": "The account describes one market. Its claims do not establish what happened at every market.",
+    "transfer": {
+      "prompt": "Constructed practice source: A traveller reports seeing two boats unload baskets at one river landing. Make one inference about that landing. Use a detail from the source and explain one thing it cannot tell you.",
+      "sample_answer": "Goods arrived by river at this landing, because the traveller saw baskets unloaded from two boats. This single account cannot establish how often boats came.",
+      "criteria": ["Support the inference with a specific detail from the account.", "State a limit that the source cannot resolve."],
+      "source_indices": [1]
+    }
+  },
+  {
+    "subject": "isiXhosa HL",
+    "topic": "Ukufundela ukuqonda",
+    "evidenceTerm": "ukufunda ukuqonda",
+    "question": "ULindiwe wabona ukuba imvula iwuvalile umendo, waza wakhetha enye indlela. Kutheni ekhethe enye indlela?",
+    "options": ["Kuba umendo wakhe ubuvaliwe.", "Kuba ilanga belitshisa.", "Kuba isikolo besivaliwe.", "Kuba ebefuna ukudlala."],
+    "explanation": "Isicatshulwa sithi imvula iwuvalile umendo. Yiloo nto ekhethe enye indlela.",
+    "transfer": {
+      "prompt": "Funda: UNandi wabona umhlobo wakhe ehleli yedwa ngexesha lekhefu. Wamema umhlobo wakhe ukuba ahlale naye. Le nto ikuxelela ntoni ngoNandi? Xhasa impendulo yakho ngeenkcukacha ezikwisicatshulwa.",
+      "sample_answer": "UNandi unobubele. Wabona ukuba umhlobo wakhe uhleli yedwa, waza wammema ukuba ahlale naye.",
+      "criteria": ["Chaza uphawu lukaNandi oluxhaswa sisicatshulwa.", "Sebenzisa inkcukacha ethile ekwisicatshulwa ukuxhasa impendulo."],
+      "source_indices": [1]
+    }
+  }
+]

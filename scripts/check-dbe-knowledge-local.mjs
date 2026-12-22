@@ -73,6 +73,13 @@ try {
     assert.ok(results.length, grade);
     assert.ok(results.every(row => row.subject === 'Mathematics' && row.grade === grade && row.page_number > 0));
   }
+  const pilot = JSON.parse(readFileSync('tests/fixtures/private-practice-pilot.json', 'utf8'));
+  for (const item of pilot) {
+    const hits = await search(item.evidenceTerm, item.subject, 'Grade 10');
+    assert.ok(hits.length, item.subject + ' pilot source');
+    assert.ok(hits.every(hit => hit.subject === item.subject && hit.grade === 'Grade 10' && hit.page_number > 0));
+    console.log(`PILOT SOURCE ${item.subject}: Grade 10 ATP, pages ${[...new Set(hits.map(hit => hit.page_number))].join(', ')}`);
+  }
   const found = await search('factorisation trinomials', 'Mathematics', 'Grade 10');
   assert.ok(found.some(row => /factoris|trinom/i.test(row.content)));
   assert.deepEqual(await search('factorisation', 'Mathematics', 'Grade 9'), []);

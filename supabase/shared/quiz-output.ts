@@ -2,7 +2,7 @@ type Source = { source_type?: string; title?: string; page?: number };
 const key = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 const field = (value: unknown, max: number) => typeof value === 'string' && value.trim() && value.length <= max ? value.trim() : null;
 
-export function validateQuizOutput(text: unknown, count: number, sources: Source[], requiredSourceType = 'caps_documents') {
+export function validateQuizOutput(text: unknown, count: number, sources: Source[], requiredSourceType = 'caps_documents', requireTransfer = false) {
   if (typeof text !== 'string' || text.length > 50000 || !Number.isInteger(count) || count < 1 || count > 10) return null;
   const raw = text.trim();
   let result;
@@ -23,7 +23,19 @@ export function validateQuizOutput(text: unknown, count: number, sources: Source
     seen.add(key(question));
     questions.push({ question, explanation, options, correct_index: correct, source_indices: refs });
   }
-  return { questions, topic_summary: field(result.topic_summary, 1500) || '' };
+  const base = { questions, topic_summary: field(result.topic_summary, 1500) || '' };
+  if (!requireTransfer) return base;
+  const transfer = result.transfer_task;
+  const prompt = field(transfer?.prompt, 1800);
+  const sample_answer = field(transfer?.sample_answer, 2200);
+  const criteria = Array.isArray(transfer?.criteria) ? transfer.criteria.map((item: unknown) => field(item, 350)) : [];
+  const refs = Array.isArray(transfer?.source_indices) ? [...new Set<number>(transfer.source_indices)] : [];
+  if (!prompt || !sample_answer || key(prompt) === key(sample_answer) || seen.has(key(prompt)) ||
+      criteria.length < 2 || criteria.length > 4 || criteria.some(item => item === null) ||
+      new Set(criteria.map(key)).size !== criteria.length || !refs.length ||
+      refs.some(ref => !Number.isInteger(ref) || ref < 1 || ref > sources.length) ||
+      !refs.some(ref => sources[ref - 1]?.source_type === requiredSourceType)) return null;
+  return { ...base, transfer_task: { prompt, sample_answer, criteria, source_indices: refs } };
 }
 
 
@@ -39,4 +51,20 @@ export function officialDbeQuizSources(sources: Array<{title: string; url: strin
     } catch { return []; }
   }
   return accepted;
+}
+
+
+export function privatePracticeTeachingGuidance(subject: string) {
+  const name = key(subject);
+  const teaching = {
+    mathematics: 'For Mathematics, change the numbers or representation. Ask for a method and a check, not just a final number.',
+    'life sciences': 'For Life Sciences, describe a new everyday example and ask for a mechanism or evidence-based prediction.',
+    history: 'For History, ask for a supported inference and a limit of the evidence. Put the evidence in the question. Do not invent or attribute a quotation to a real historical source; label a constructed passage as a practice source.',
+    'isixhosa hl': 'Use isiXhosa throughout the questions, options, explanations and transfer task. Ask for a defensible interpretation supported by words from a short original practice passage; do not claim it is a prescribed text.',
+    'isizulu hl': 'Use isiZulu throughout the questions, options, explanations and transfer task. Use a short original passage, not a claimed prescribed text.',
+    'afrikaans hl': 'Use Afrikaans throughout the questions, options, explanations and transfer task. Use a short original passage, not a claimed prescribed text.',
+    'english hl': 'Ask for an interpretation supported by details from a short original passage; do not claim it is a prescribed text.',
+  };
+  return teaching[name as keyof typeof teaching] ??
+    'Use a fresh problem suited to the selected subject and topic. Ask the learner for reasons, working or supporting evidence.';
 }

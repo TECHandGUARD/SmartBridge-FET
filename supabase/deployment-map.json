@@ -354,7 +354,7 @@
       "deployed_version": 7,
       "deployed_verify_jwt": true,
       "deployed_bundle_sha256": "18ce245f3e6ef2f0b3acde44865858d8da65105f07b8d7dc3cec688c456efbcd",
-      "reconciled_entrypoint_sha256": "6a2233d2443ad6b6f9ff09f1e0d5f438b3edd89c214b1c89f85927c63f6d8c8a",
+      "reconciled_entrypoint_sha256": "dbfb21b4b82eb3c8c1ab5afcc0095275d95eb3b418186a2d9df91c3347d74140",
       "dependencies": [
         "supabase/shared/ai.ts",
         "supabase/shared/api.ts",
@@ -372,7 +372,7 @@
         "supabase/shared/http.ts": "e08dd4f7d8a600a2a478a99078544ca29863dbaf52fc5eb0bcdd2e1ce25b0791",
         "supabase/shared/monitoring.ts": "c42ea147d7a2590f7140327d2266b954d8ba58e652ebc24e3b4ad8e50762e7f2",
         "supabase/shared/grounding.ts": "2618fc5ff83ba8fa5a8001a3d7e51fbe99f39ee3e093c76e80e4fbb201ea6825",
-        "supabase/shared/quiz-output.ts": "61985d171a946293aca2be5815833d12c06d721b3779398c40b21bad0a65cb5f",
+        "supabase/shared/quiz-output.ts": "c0dcebcabe16a5c06d5b61502742efd1e17a917af991997d33e99b4109b4ce3d",
         "supabase/shared/research.ts": "5d652c5b5d21e87309455b4c55205899c0148ba6661912edfaa3e46ed2d6956f"
       },
       "required_migrations": [
