@@ -354,7 +354,7 @@
       "deployed_version": 7,
       "deployed_verify_jwt": true,
       "deployed_bundle_sha256": "18ce245f3e6ef2f0b3acde44865858d8da65105f07b8d7dc3cec688c456efbcd",
-      "reconciled_entrypoint_sha256": "dbfb21b4b82eb3c8c1ab5afcc0095275d95eb3b418186a2d9df91c3347d74140",
+      "reconciled_entrypoint_sha256": "9f786f547200c6d398f669a879f1e03216327a775532a704f66709bc169449fa",
       "dependencies": [
         "supabase/shared/ai.ts",
         "supabase/shared/api.ts",

@@ -10,9 +10,10 @@ const todayInSouthAfrica = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/
 const expectedOpenBursaries = bursaries.filter(item => item.deadline && item.deadline >= todayInSouthAfrica && (!item.metadata?.opens_on || item.metadata.opens_on <= todayInSouthAfrica)).length;
 const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:5192';
 const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
+const privateEnabled = process.env.TEST_PRIVATE_PRACTICE_DISABLED !== '1';
 
 (async () => {
-  const server = process.env.TEST_BASE_URL ? null : spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5192', '--strictPort'], { env: { ...process.env, VITE_SUPABASE_URL: 'https://smartbridge-test.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test' }, stdio: 'ignore' });
+  const server = process.env.TEST_BASE_URL ? null : spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5192', '--strictPort'], { env: { ...process.env, VITE_SUPABASE_URL: 'https://smartbridge-test.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', VITE_LEARNER_PRIVATE_PRACTICE_ENABLED: privateEnabled ? 'true' : 'false' }, stdio: 'ignore' });
   let browser;
   try {
     if (server) for (let i = 0; i < 100; i++) {
@@ -43,6 +44,9 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
         if (url.pathname === '/rest/v1/rpc/my_feature_access') data = [{ feature_key: 'opportunities', is_enabled: true }];
         if (url.pathname === '/functions/v1/generate-quiz') {
           const body = request.postDataJSON();
+          if (body.topic === 'Fixture missing evidence') {
+            return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: 'No verified source for this topic.' }) });
+          }
           const sample = pilot.find(row => row.subject === body.subject);
           assert.ok(sample);
           assert.deepEqual(body, { subject: sample.subject, grade: 'Grade 10', topic: sample.topic, question_count: 3, mode: 'private_practice' });
@@ -79,6 +83,7 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       });
       await page.goto(`${base}/quiz`);
       await page.getByRole('heading', { name: 'Practice Quiz', exact: true }).waitFor();
+      if (privateEnabled) {
       const attemptRequests = [];
       context.on('request', request => { if (request.postData()?.includes('Private fixture attempt')) attemptRequests.push(request.url()); });
       for (const sample of pilot) {
@@ -101,7 +106,8 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
         const reveal = page.getByRole('button', { name: 'Show a worked example' });
         assert.ok(await reveal.isDisabled());
         assert.equal(await page.getByText(sample.transfer.sample_answer, { exact: true }).count(), 0);
-        await page.getByLabel('Your working or explanation').fill('Private fixture attempt');
+        if (sample.subject === 'isiXhosa HL') await page.getByRole('checkbox', { name: 'I tried it on paper' }).check();
+        else await page.getByLabel('Your working or explanation').fill('Private fixture attempt');
         await reveal.click();
         await page.getByText(sample.transfer.sample_answer, { exact: true }).waitFor();
         await page.getByText(sample.transfer.criteria[0], { exact: true }).waitFor();
@@ -111,6 +117,23 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       }
       assert.deepEqual(attemptRequests, []);
       console.log('PASS private transfer pilot: four subjects, no automatic or remote marking, example hidden until attempt', width);
+
+      await page.getByRole('button', { name: 'Make a private AI quiz', exact: true }).click();
+      assert.ok(await page.getByRole('heading', { name: 'Make a private practice quiz', exact: true }).evaluate(node => document.activeElement === node));
+      await page.getByLabel('AI practice grade', { exact: true }).selectOption('Grade 10');
+      await page.getByLabel('AI practice subject', { exact: true }).selectOption('History');
+      await page.getByPlaceholder('e.g. factorising trinomials').fill('Fixture missing evidence');
+      await page.getByRole('button', { name: 'Generate private quiz', exact: true }).click();
+      await page.getByRole('alert').filter({ hasText: 'No verified source' }).waitFor();
+      await page.getByRole('button', { name: 'Open published quizzes for this grade and subject' }).click();
+      assert.ok(await page.getByRole('heading', { name: 'Practice Quiz', exact: true }).evaluate(node => document.activeElement === node));
+      assert.equal(await page.getByLabel('Subject *', { exact: true }).innerText(), 'History');
+      assert.equal(await page.getByLabel('Grade *', { exact: true }).innerText(), 'Grade 10');
+      await page.reload();
+      await page.getByRole('heading', { name: 'Practice Quiz', exact: true }).waitFor();
+      } else {
+        assert.equal(await page.getByRole('button', { name: 'Make a private AI quiz', exact: true }).count(), 0);
+      }
       assert.equal(await page.getByLabel('Subject *', { exact: true }).innerText(), 'Mathematics');
       assert.equal(await page.getByLabel('Grade *', { exact: true }).innerText(), 'Grade 11');
       await page.getByLabel('Subject *', { exact: true }).click();

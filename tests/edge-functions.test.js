@@ -113,11 +113,11 @@ test('AI quiz enforces scope evidence before calling the model, then validates i
  const input={subject:' Mathematics ',grade:'Grade 10',topic:' Factorisation ',question_count:1};
  let calls=0;
  const fetch=async()=>{calls++;return Response.json({choices:[{message:{content:JSON.stringify({questions:[quizDraftQuestion]})}}]});};
- const noCaps=withQuizEvidence(fakeClient(),[{...quizCapsSource,source_type:'educational_resources'}]);
+ const noCaps=withQuizEvidence(fakeClient({id:'user-id',role:'sace_tutor',is_active:true}),[{...quizCapsSource,source_type:'educational_resources'}]);
  const unsupported=await edgeRuntime('generateQuiz',{client:noCaps,fetch}).handle(request(input));
  assert.equal(unsupported.status,422);assert.match((await unsupported.json()).error,/No matching indexed CAPS/);
  assert.equal(calls,0);
- const approved=withQuizEvidence(fakeClient(),[quizCapsSource]);
+ const approved=withQuizEvidence(fakeClient({id:'user-id',role:'sace_tutor',is_active:true}),[quizCapsSource]);
  const response=await edgeRuntime('generateQuiz',{client:approved,fetch}).handle(request(input));
  assert.equal(response.status,200);assert.equal(calls,1);
  const result=await response.json();
@@ -139,14 +139,14 @@ test('private learner practice uses indexed evidence first, then cited DBE web r
  let searches=0, generations=0;
  const fetch=async()=>{generations++;return Response.json({choices:[{message:{content:JSON.stringify({questions:[quizDraftQuestion],transfer_task:pilotSubjects[0].transfer})}}]});};
  const search=host=>async()=>{searches++;return {text:'Grade 10 algebra includes factorising trinomials.',response:{body:{citations:[{url:'https://'+host+'/curriculum.pdf',title:'Reference'}]}}};};
- const local=await edgeRuntime('generateQuiz',{client:withQuizEvidence(fakeClient(),[quizCapsSource]),fetch,research:search('www.education.gov.za')}).handle(request(input));
+ const local=await edgeRuntime('generateQuiz',{env:{LEARNER_PRIVATE_PRACTICE_ENABLED:'true'},client:withQuizEvidence(fakeClient(),[quizCapsSource]),fetch,research:search('www.education.gov.za')}).handle(request(input));
  assert.equal(local.status,200);assert.equal((await local.json()).basis,'indexed_caps');assert.equal(searches,0);
- const web=await edgeRuntime('generateQuiz',{client:withQuizEvidence(fakeClient(),[]),fetch,research:search('www.education.gov.za')}).handle(request(input));
+ const web=await edgeRuntime('generateQuiz',{env:{LEARNER_PRIVATE_PRACTICE_ENABLED:'true'},client:withQuizEvidence(fakeClient(),[]),fetch,research:search('www.education.gov.za')}).handle(request(input));
  assert.equal(web.status,200);
  const result=await web.json();assert.equal(result.mode,'private_practice');assert.equal(result.basis,'official_dbe_web');assert.equal(result.review_required,false);
  assert.equal(result.resources_used[0].url,'https://www.education.gov.za/curriculum.pdf');
  assert.equal(searches,1);assert.equal(generations,2);
- const unrelated=await edgeRuntime('generateQuiz',{client:withQuizEvidence(fakeClient(),[]),fetch,research:search('example.org')}).handle(request(input));
+ const unrelated=await edgeRuntime('generateQuiz',{env:{LEARNER_PRIVATE_PRACTICE_ENABLED:'true'},client:withQuizEvidence(fakeClient(),[]),fetch,research:search('example.org')}).handle(request(input));
  assert.equal(unrelated.status,422);assert.equal(generations,2);
 });
 
@@ -154,7 +154,7 @@ test('pilot subjects request different reasoning and return a distinct private t
  const rules=[/change the numbers/i,/ask for a mechanism/i,/supported inference/i,/isiXhosa throughout/i];
  for(const [index,sample] of pilotSubjects.entries()){
   const quiz={questions:[{question:sample.question,options:sample.options,explanation:sample.explanation,correct_index:0,source_indices:[1]}],transfer_task:sample.transfer};
-  const runtime=edgeRuntime('generateQuiz',{client:withQuizEvidence(fakeClient(),[{...quizCapsSource,title:sample.subject+' official ATP'}]),
+  const runtime=edgeRuntime('generateQuiz',{env:{LEARNER_PRIVATE_PRACTICE_ENABLED:'true'},client:withQuizEvidence(fakeClient(),[{...quizCapsSource,title:sample.subject+' official ATP'}]),
    fetch:async(_url, options)=>{
     assert.match(String(options.body),rules[index]);
     return Response.json({choices:[{message:{content:JSON.stringify(quiz)}}]});
@@ -169,12 +169,26 @@ test('pilot subjects request different reasoning and return a distinct private t
 test('private practice rejects a missing, repeated or uncited transfer task', async()=>{
  for(const transfer_task of [undefined,{...pilotSubjects[0].transfer,prompt:quizDraftQuestion.question},{...pilotSubjects[0].transfer,source_indices:[2]}]){
   const result={questions:[quizDraftQuestion],transfer_task};
-  const runtime=edgeRuntime('generateQuiz',{client:withQuizEvidence(fakeClient(),[quizCapsSource]), fetch:async()=>Response.json({choices:[{message:{content:JSON.stringify(result)}}]})});
+  const runtime=edgeRuntime('generateQuiz',{env:{LEARNER_PRIVATE_PRACTICE_ENABLED:'true'},client:withQuizEvidence(fakeClient(),[quizCapsSource]), fetch:async()=>Response.json({choices:[{message:{content:JSON.stringify(result)}}]})});
   const response=await runtime.handle(request({subject:'Mathematics',grade:'Grade 10',topic:'Factorisation',question_count:1,mode:'private_practice'}));
   assert.equal(response.status,422);
  }
 });
 
+test('learner pilot default-off and role gates stop before quota or provider use', async()=>{
+ const input={subject:'Mathematics',grade:'Grade 10',topic:'Factorisation',question_count:1,mode:'private_practice'};
+ for(const [profile,env,requestBody] of [
+  [{id:'user-id',role:'student',is_active:true},{},input],
+  [{id:'user-id',role:'parent',is_active:true},{LEARNER_PRIVATE_PRACTICE_ENABLED:'true'},input],
+  [{id:'user-id',role:'student',is_active:true},{LEARNER_PRIVATE_PRACTICE_ENABLED:'true'},{...input,mode:'teacher_draft'}],
+  [{id:'user-id',role:'tutor_pending',is_active:true},{},{...input,mode:'teacher_draft'}],
+ ]){
+  const client=fakeClient(profile);
+  const result=await edgeRuntime('generateQuiz',{client,env}).handle(request(requestBody));
+  assert.equal(result.status,403);
+  assert.equal(client.calls.some(call=>call.operation==='rpc'),false);
+ }
+});
 test('study reminders accept stored seconds and record acceptance to skip a repeated scheduler call',async()=>{
  const Clock=class extends Date{constructor(...args){super(...(args.length?args:['2026-10-11T14:00:00Z']));}};
  const reminder={id:'reminder-id',student_email:'learner@example.test',day_of_week:'Sunday',subject:'Math',time:'16:00:00',is_active:true};let sends=0;

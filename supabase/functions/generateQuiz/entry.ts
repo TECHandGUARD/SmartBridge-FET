@@ -4,7 +4,7 @@ import { generate } from '../../shared/ai.ts';
 import { retrieveLearningEvidence, groundedInstructions } from '../../shared/grounding.ts';
 import {consumeQuota,readJson} from '../../shared/api.ts';
 import { serverConnection } from "../../shared/config.ts";
-import { withHttp, authorize } from "../../shared/http.ts";
+import { withHttp, authorize, failure } from "../../shared/http.ts";
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
@@ -13,7 +13,6 @@ serve(withHttp(async (req) => {
     const connection = serverConnection();
     const supabase = createClient(connection.url, connection.key, {auth:{persistSession:false, autoRefreshToken:false}});
     const user = await authorize(req, supabase, 'user');
-    await consumeQuota(supabase,user.id,'ai');
     const input = await readJson(req);
     const { grade, question_count = 5, mode = 'teacher_draft' } = input;
     const privatePractice = mode === 'private_practice';
@@ -27,6 +26,20 @@ serve(withHttp(async (req) => {
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
     }
+
+    // Release controls are enforced before quota, document retrieval or provider calls.
+    if (privatePractice && Deno.env.get('LEARNER_PRIVATE_PRACTICE_ENABLED') !== 'true') {
+      failure(403, 'Private AI practice is not available. Use the published quizzes instead.');
+    }
+    const { data: actor, error: actorError } = await supabase.from('users')
+      .select('role,is_super_admin,is_active').eq('id', user.id).maybeSingle();
+    if (actorError) failure(503, 'Account access could not be checked');
+    if (!actor || actor.is_active === false || (privatePractice
+      ? actor.role !== 'student'
+      : !(actor.is_super_admin || ['admin', 'tutor', 'sace_tutor', 'student_tutor'].includes(actor.role)))) {
+      failure(403, 'This account cannot use this quiz mode.');
+    }
+    await consumeQuota(supabase,user.id,'ai');
 
     type Reference = {title:string;page?:number;url?:string;source_type:string};
     let evidence = '';

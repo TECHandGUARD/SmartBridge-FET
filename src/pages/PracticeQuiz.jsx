@@ -1,5 +1,5 @@
 import { useAuth } from '@/lib/AuthContext';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { SUBJECTS as SUBJECT_REGISTRY } from '@/lib/subjects';
 import LearnerAIPractice from '@/components/quiz/LearnerAIPractice';
@@ -24,6 +24,10 @@ export default function PracticeQuiz() {
 
   const [stage, setStage] = useState('select'); // select | quiz | result
   const [showPrivateQuiz, setShowPrivateQuiz] = useState(false);
+  const publishedHeading = useRef(null);
+  const focusPublished = useRef(false);
+  const privatePilotEnabled = import.meta.env.VITE_LEARNER_PRIVATE_PRACTICE_ENABLED === 'true' &&
+    user?.role === 'student' && isReleaseFeatureEnabled('externalAi');
   const [subject, setSubject] = useState(() => studySubjects.length === 1 ? studySubjects[0] : '');
   const [grade, setGrade] = useState(() => studyProfile.grade);
   const [term, setTerm] = useState('2');
@@ -185,13 +189,29 @@ export default function PracticeQuiz() {
     setSelected(null);
   };
 
-  if (stage === 'select' && showPrivateQuiz) return <div className="max-w-3xl mx-auto p-4 space-y-4"><Button type="button" variant="outline" onClick={() => setShowPrivateQuiz(false)}>Back to published quizzes</Button><LearnerAIPractice initialGrade={grade} initialSubject={subject} /></div>;
-  if (stage === 'select') return <SelectStage onPrivateQuiz={user?.role === 'student' && isReleaseFeatureEnabled('externalAi') ? () => setShowPrivateQuiz(true) : undefined} profileSubjects={grade === studyProfile.grade ? studySubjects : []} subject={subject} setSubject={setSubject} grade={grade} setGrade={setGrade} term={term} setTerm={setTerm} quizSet={quizSet} setQuizSet={setQuizSet} onStart={startQuiz} pastResults={pastResults} loading={loading} notice={quizNotice?.selectionKey === selectionKey ? quizNotice.kind : null} />;
+  const backToPublished = (selection) => {
+    if (selection) {
+      if (selection.grade) setGrade(selection.grade);
+      if (selection.subject) setSubject(selection.subject);
+      setQuizNotice(null);
+    }
+    focusPublished.current = true;
+    setShowPrivateQuiz(false);
+  };
+  useEffect(() => {
+    if (!showPrivateQuiz && focusPublished.current) {
+      publishedHeading.current?.focus();
+      focusPublished.current = false;
+    }
+  }, [showPrivateQuiz]);
+
+  if (stage === 'select' && showPrivateQuiz && privatePilotEnabled) return <div className="max-w-3xl mx-auto p-4 space-y-4"><Button type="button" variant="outline" onClick={() => backToPublished()}>Back to published quizzes</Button><LearnerAIPractice initialGrade={grade} initialSubject={subject} onPublished={backToPublished} /></div>;
+  if (stage === 'select') return <SelectStage headingRef={publishedHeading} onPrivateQuiz={privatePilotEnabled ? () => setShowPrivateQuiz(true) : undefined} profileSubjects={grade === studyProfile.grade ? studySubjects : []} subject={subject} setSubject={setSubject} grade={grade} setGrade={setGrade} term={term} setTerm={setTerm} quizSet={quizSet} setQuizSet={setQuizSet} onStart={startQuiz} pastResults={pastResults} loading={loading} notice={quizNotice?.selectionKey === selectionKey ? quizNotice.kind : null} />;
   if (stage === 'quiz') return <QuizStage questions={questions} currentQ={currentQ} selected={selected} showExplanation={showExplanation} quizTitle={quizTitle} metadata={quizMetadata} subject={subject} onAnswer={handleAnswer} onNext={handleNext} saving={loading} />;
   if (stage === 'result') return <ResultStage answers={answers} questions={questions} quizTitle={quizTitle} metadata={quizMetadata} subject={subject} onReset={resetQuiz} />;
 }
 
-function SelectStage({ onPrivateQuiz, profileSubjects, subject, setSubject, grade, setGrade, term, setTerm, quizSet, setQuizSet, onStart, pastResults, loading, notice }) {
+function SelectStage({ headingRef, onPrivateQuiz, profileSubjects, subject, setSubject, grade, setGrade, term, setTerm, quizSet, setQuizSet, onStart, pastResults, loading, notice }) {
   const bySubject = pastResults.reduce((acc, r) => {
     if (!acc[r.subject]) acc[r.subject] = [];
     acc[r.subject].push(r.percentage);
@@ -204,7 +224,7 @@ function SelectStage({ onPrivateQuiz, profileSubjects, subject, setSubject, grad
         <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
           <BookOpen className="w-7 h-7 text-primary" />
         </div>
-        <h1 className="font-playfair text-3xl font-bold mb-2">Practice Quiz</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="font-playfair text-3xl font-bold mb-2">Practice Quiz</h1>
         <p className="text-muted-foreground">Five questions. A fresh perspective. Choose term practice or mixed revision, then use your feedback to plan the next step.</p>
       </div>
 

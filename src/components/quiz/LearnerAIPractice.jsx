@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { Button } from '@/components/ui/button';
 import { SUBJECTS } from '@/lib/subjects';
@@ -7,7 +7,7 @@ const control = 'block w-full min-h-11 rounded-md border border-border bg-backgr
 const subjectLanguages = { 'isiXhosa HL': 'xh', 'isiZulu HL': 'zu', 'Afrikaans HL': 'af', 'English HL': 'en' };
 const grades = ['Grade 10', 'Grade 11', 'Grade 12'];
 
-export default function LearnerAIPractice({ initialGrade, initialSubject }) {
+export default function LearnerAIPractice({ initialGrade, initialSubject, onPublished }) {
   const [grade, setGrade] = useState(initialGrade || '');
   const [subject, setSubject] = useState(initialSubject || '');
   const [topic, setTopic] = useState('');
@@ -18,6 +18,11 @@ export default function LearnerAIPractice({ initialGrade, initialSubject }) {
   const [index, setIndex] = useState(0);
   const [ownAttempt, setOwnAttempt] = useState('');
   const [showExample, setShowExample] = useState(false);
+  const [paperAttempt, setPaperAttempt] = useState(false);
+  const title = useRef(null);
+  const questionTitle = useRef(null);
+  const transferTitle = useRef(null);
+  useEffect(() => { title.current?.focus(); }, []);
 
   async function makeQuiz(event) {
     event.preventDefault();
@@ -29,6 +34,7 @@ export default function LearnerAIPractice({ initialGrade, initialSubject }) {
     setAnswers([]);
     setOwnAttempt('');
     setShowExample(false);
+    setPaperAttempt(false);
     try {
       const { data, error } = await supabase.functions.invoke('generate-quiz', {
         body: { grade, subject, topic: topic.trim(), question_count: 3, mode: 'private_practice' },
@@ -51,10 +57,14 @@ export default function LearnerAIPractice({ initialGrade, initialSubject }) {
   const question = quiz?.questions[index];
   const choice = answers[index];
   const finished = Boolean(quiz && !question);
+  useEffect(() => {
+    if (finished) transferTitle.current?.focus();
+    else if (question) questionTitle.current?.focus();
+  }, [finished, question]);
 
   return (
     <section aria-labelledby="private-ai-practice" className="rounded-xl border p-4 space-y-4 min-w-0">
-      <h2 id="private-ai-practice" className="font-semibold text-xl">Make a private practice quiz</h2>
+      <h2 ref={title} tabIndex={-1} id="private-ai-practice" className="font-semibold text-xl">Make a private practice quiz</h2>
       <p className="text-sm text-muted-foreground">Practise a topic from school and see an explanation after each answer. Questions and scores aren’t saved to a report or shared with other users. Enter the topic only, not names or contact details.</p>
       <form onSubmit={makeQuiz} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -78,11 +88,16 @@ export default function LearnerAIPractice({ initialGrade, initialSubject }) {
         </label>
         <Button className="min-h-11" type="submit" disabled={busy || !grade || !subject || !topic.trim()}>{busy ? 'Finding sources and preparing questions…' : 'Generate private quiz'}</Button>
       </form>
-      {failure && <p role="alert" className="rounded-lg border p-3 text-sm">{failure}</p>}
+      {failure && <div className="rounded-lg border p-3 space-y-2">
+        <p role="alert" className="text-sm">{failure}</p>
+        <Button type="button" variant="outline" className="min-h-11" onClick={() => onPublished({ grade, subject })}>
+          Open published quizzes for this grade and subject
+        </Button>
+      </div>}
       {quiz && <p className="text-sm font-medium">Source: {quiz.basis === 'official_dbe_web' ? 'official DBE website (web-assisted)' : 'indexed CAPS material'}. AI practice can make mistakes; use the sources to check.</p>}
       {question && (
         <div className="space-y-2">
-          <h3 className="font-semibold break-words">Question {index + 1}: <span lang={quiz.language}>{question.question}</span></h3>
+          <h3 ref={questionTitle} tabIndex={-1} className="font-semibold break-words">Question {index + 1}: <span lang={quiz.language}>{question.question}</span></h3>
           <fieldset className="grid gap-2" disabled={choice !== undefined}>
             <legend className="sr-only">Pick one answer</legend>
             {question.options.map((option, n) => (
@@ -100,13 +115,17 @@ export default function LearnerAIPractice({ initialGrade, initialSubject }) {
       {finished && (
         <div className="space-y-3 rounded-xl border p-4">
           <p role="status">You answered {answers.filter((choice, n) => choice === quiz.questions[n].correct_index).length} of {quiz.questions.length} correctly.</p>
-          <h3 className="font-semibold">Try it on your own</h3>
+          <h3 ref={transferTitle} tabIndex={-1} className="font-semibold">Try it on your own</h3>
           <p lang={quiz.language} className="break-words whitespace-pre-wrap">{quiz.transfer_task.prompt}</p>
           <label className="block text-sm">Your working or explanation
             <textarea className={control} maxLength={1500} rows={4} value={ownAttempt} onChange={e => setOwnAttempt(e.target.value)} />
           </label>
           <p className="text-sm text-muted-foreground">This answer stays on this page and is not marked or sent to AI.</p>
-          <Button type="button" className="min-h-11" disabled={!ownAttempt.trim() || showExample}
+          <label className="flex items-center gap-2 min-h-11 text-sm">
+            <input type="checkbox" checked={paperAttempt} onChange={event => setPaperAttempt(event.target.checked)} />
+            I tried it on paper
+          </label>
+          <Button type="button" className="min-h-11" disabled={(!ownAttempt.trim() && !paperAttempt) || showExample}
             onClick={() => setShowExample(true)}>Show a worked example</Button>
           {showExample && <div role="status" className="rounded-lg bg-muted p-3 space-y-2">
             <p className="font-semibold">One possible answer</p>
