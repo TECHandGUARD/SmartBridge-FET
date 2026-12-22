@@ -1,4 +1,5 @@
-import { bookingSessionLink } from '@/lib/booking-session';
+import { bookingClassroomState, bookingDateInSouthAfrica } from '@/lib/booking-session';
+import { Link } from 'react-router-dom';
 import BookingPaymentStatus from '@/components/tutor/BookingPaymentStatus';
 import BookingLearnerChoice from '@/components/parent/BookingLearnerChoice';
 import SponsorshipChoice from '@/components/student/SponsorshipChoice';
@@ -38,6 +39,11 @@ export default function Bookings() {
   const [bookings, setBookings] = useState([]);
   const [tutors, setTutors] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [haveBookings, setHaveBookings] = useState(false);
+  const [bookingLoadFailed, setBookingLoadFailed] = useState(false);
+  const [directoryFailed, setDirectoryFailed] = useState(false);
+  const bookingFetchVersion = useRef(0);
+  const [now, setNow] = useState(Date.now);
   const [showForm, setShowForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [reviewTarget, setReviewTarget] = useState(null);
@@ -54,7 +60,9 @@ export default function Bookings() {
   useEffect(() => {
     if (!user?.email) return;
     fetchBookingDashboardData();
-    const timer = setInterval(()=>fetchBookingDashboardData(true), 15000);
+    const updateClock = () => setNow(Date.now());
+    const timer = setInterval(() => { updateClock(); fetchBookingDashboardData(true); }, 15000);
+    document.addEventListener('visibilitychange', updateClock);
 
     // Setup native Supabase realtime websocket channel subscription
     const bookingStreamChannel = supabase
@@ -71,11 +79,14 @@ export default function Bookings() {
 
     return () => {
       clearInterval(timer);
+      bookingFetchVersion.current++;
+      document.removeEventListener('visibilitychange', updateClock);
       supabase.removeChannel(bookingStreamChannel);
     };
   }, [user?.email]);
 
   const fetchBookingDashboardData = async (quiet=false) => {
+    const version = ++bookingFetchVersion.current;
     try {
       if (!quiet) setLoading(true);
 
@@ -84,15 +95,23 @@ export default function Bookings() {
         supabase.from('tutor_directory').select('*').eq('is_verified', true)
       ]);
 
-      if (bookingsQuery.error) throw bookingsQuery.error;
-      if (tutorsQuery.error) throw tutorsQuery.error;
-
-      setBookings(bookingsQuery.data || []);
-      setTutors(tutorsQuery.data || []);
-    } catch (err) {
-      toast.error(err.message || 'Failed to sync with local scheduler databases.');
+      if (version !== bookingFetchVersion.current) return;
+      if (bookingsQuery.error) {
+        setBookingLoadFailed(true);
+      } else {
+        setBookings(bookingsQuery.data || []);
+        setHaveBookings(true);
+        setBookingLoadFailed(false);
+      }
+      setDirectoryFailed(Boolean(tutorsQuery.error));
+      setTutors(tutorsQuery.error ? [] : tutorsQuery.data || []);
+    } catch {
+      if (version === bookingFetchVersion.current) {
+        setBookingLoadFailed(true);
+        setDirectoryFailed(true);
+      }
     } finally {
-      setLoading(false);
+      if (version === bookingFetchVersion.current) setLoading(false);
     }
   };
 
@@ -140,7 +159,7 @@ export default function Bookings() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 gap-2 select-none">
         <Loader2 className="w-7 h-7 animate-spin text-blue-600" />
-        <span className="text-xs font-bold text-slate-400 uppercase tracking-widest animate-pulse">Syncing Scheduler Matrix...</span>
+        <span className="text-xs font-bold text-slate-400 uppercase tracking-widest animate-pulse">Loading your bookings…</span>
       </div>
     );
   }
@@ -162,7 +181,7 @@ export default function Bookings() {
         <div className="flex items-center justify-between bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex-wrap gap-4">
           <div>
             <h1 className="text-xl font-black text-slate-900 tracking-tight">My Lesson Registrations</h1>
-            <p className="text-xs font-medium text-slate-400 mt-0.5">Book and manage single-session CAPS support structures</p>
+            <p className="text-xs font-medium text-slate-400 mt-0.5">Book a tutor, check your session time and join your classroom.</p>
           </div>
           <Button type="button" onClick={() => setShowForm(!showForm)} className="h-9 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md gap-1.5 rounded-xl">
             <Plus className="w-4 h-4" /> Schedule New Session
@@ -171,7 +190,7 @@ export default function Bookings() {
 
         {new URLSearchParams(window.location.search).has('payment') && <p role="status" className="rounded-lg border p-3 text-sm">Returning from checkout does not confirm payment. The verified payment status below updates automatically. Cancelled or failed payments can be retried while the reservation is active.</p>}
         {/* Booking Creation Accordion Form Panel Wrapper */}
-        {showForm && (
+        {showForm && !directoryFailed && (
           <Card className="border-slate-200 shadow-xl bg-white overflow-hidden">
 <BookingLearnerChoice user={user} value={form.learner_id} onChange={value=>setForm(f=>({...f,learner_id:value}))} />
             <CardHeader className="pb-3 border-b border-slate-50 bg-slate-50/50">
@@ -186,7 +205,7 @@ export default function Bookings() {
                 <div className="sm:col-span-2 space-y-1">
                   <Label className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Tutor *</Label>
                   <Select value={form.tutor_email} onValueChange={v => setForm({ ...form, tutor_email: v, subject: tutors.find(t => t.user_email === v)?.subjects?.[0] || '', is_intro: false, sponsorship_allocation_id: '', duration_hours: '1' })}>
-                    <SelectTrigger className="text-xs h-8 bg-white border-slate-200">
+                    <SelectTrigger aria-label="Tutor" className="text-sm h-11 bg-white border-slate-200">
                       <SelectValue placeholder="Select a verified tutor..." />
                     </SelectTrigger>
                     <SelectContent className="bg-white">
@@ -238,24 +257,24 @@ export default function Bookings() {
 
                 {/* Date Node */}
                 <div className="space-y-1">
-                  <Label className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Session Date *</Label>
+                  <Label htmlFor="booking-date" className="text-xs font-semibold text-slate-600">Session date *</Label>
                   <Input
-                    type="date"
+                    id="booking-date" type="date"
                     value={form.date}
                     onChange={e => setForm({ ...form, date: e.target.value })}
-                    min={new Date().toISOString().split('T')[0]}
-                    className="text-xs h-8 bg-white border-slate-200 cursor-pointer"
+                    min={bookingDateInSouthAfrica(now)}
+                    className="text-base h-11 bg-white border-slate-200 cursor-pointer"
                   />
                 </div>
 
                 {/* Time Node */}
                 <div className="space-y-1">
-                  <Label className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Start Time</Label>
+                  <Label htmlFor="booking-time" className="text-xs font-semibold text-slate-600">Start time (SAST)</Label>
                   <Input
-                    type="time"
+                    id="booking-time" type="time"
                     value={form.time}
                     onChange={e => setForm({ ...form, time: e.target.value })}
-                    className="text-xs h-8 bg-white border-slate-200 cursor-pointer"
+                    className="text-base h-11 bg-white border-slate-200 cursor-pointer"
                   />
                 </div>
 
@@ -312,8 +331,16 @@ export default function Bookings() {
           </Card>
         )}
 
+        {showForm && directoryFailed && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm">
+          The tutor list couldn’t load. Your existing bookings are separate.
+          <Button variant="outline" onClick={() => fetchBookingDashboardData()} className="ml-2 min-h-11">Retry tutor list</Button>
+        </div>}
+        {bookingLoadFailed && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm">
+          {haveBookings ? 'We couldn’t refresh your bookings. The last loaded details are shown below.' : 'We couldn’t load your bookings.'}
+          <Button variant="outline" onClick={() => fetchBookingDashboardData()} className="ml-2 min-h-11">Retry bookings</Button>
+        </div>}
         {/* Bookings Display Stack Panel Container */}
-        {bookings.length === 0 ? (
+        {!haveBookings ? null : bookings.length === 0 ? (
           <Card className="border-slate-200 shadow-sm">
             <CardContent className="text-center py-16">
               <Calendar className="w-14 h-14 text-slate-300 mx-auto mb-4" />
@@ -328,6 +355,9 @@ export default function Bookings() {
           <div className="space-y-3">
             {bookings.map((b) => {
               const cleanTime = b.time?.slice(0, 5) || b.time;
+              const classroom = bookingClassroomState(b, now);
+              const canUseLearnerLink = user?.role !== 'parent';
+              const sameTab = classroom.link?.startsWith('/live-classroom/');
               return (
                 <Card key={b.id} className="border-slate-200 hover:shadow-md transition-shadow bg-white">
                   <CardContent className="pt-4 pb-4">
@@ -345,24 +375,30 @@ export default function Bookings() {
                         <div className="flex flex-wrap gap-3 text-xs text-slate-500">
                           <span className="flex items-center gap-1"><BookOpen className="w-3 h-3" />{b.subject}</span>
                           <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{b.date}</span>
-                          <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{cleanTime} · {b.duration_hours}h</span>
+                          <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{cleanTime} SAST · {b.duration_hours}h</span>
                           {b.sponsorship_allocation_id && <Badge variant="outline">Sponsored · no learner payment</Badge>}
                           {b.is_intro && <Badge variant="outline">Free introduction</Badge>}
                           {b.amount === 0 && !b.is_intro && <span>Free session</span>}
                           {b.amount > 0 && <span className="flex items-center gap-1 text-blue-600 font-bold">R{b.amount}</span>}
                         </div>
                         <BookingPaymentStatus booking={b} />
+                        {canUseLearnerLink && classroom.kind === 'early' && <p className="mt-2 text-sm text-slate-700">Classroom opens {classroom.opensLabel}.</p>}
+                        {canUseLearnerLink && classroom.kind === 'closed' && <p className="mt-2 text-sm text-slate-700">The classroom has closed.</p>}
+                        {canUseLearnerLink && classroom.kind === 'payment' && <p className="mt-2 text-sm text-slate-700">The classroom is available only after payment is verified.</p>}
+                        {canUseLearnerLink && classroom.kind === 'unknown' && <p className="mt-2 text-sm text-slate-700">The classroom time is unavailable. Refresh your bookings or contact support.</p>}
+                        {canUseLearnerLink && classroom.kind === 'pending' && (Number(b.amount) === 0 || ['paid','test_paid','sponsored'].includes(b.payment_status)) && !b.proposed_date && <p className="mt-2 text-sm text-slate-700">Waiting for your tutor to confirm.</p>}
+                        {!canUseLearnerLink && b.status === 'confirmed' && <p className="mt-2 text-sm text-slate-700">The learner joins from their own account.</p>}
                         {b.message && <p className="text-xs text-slate-400 mt-1 italic">"{b.message}"</p>}
                       </div>
                       <div className="flex gap-2 flex-wrap">
                         {b.status === 'pending' && b.amount > 0 && ['pending','failed'].includes(b.payment_status) && <Button size="sm" onClick={()=>payForBooking(b).catch(error=>toast.error(error.message))} disabled={!b.hold_expires_at || new Date(b.hold_expires_at)<=new Date()}>Pay R{Number(b.amount).toFixed(2)} securely</Button>}
                         {b.status === 'pending' && b.is_intro && b.proposed_date && <div className="text-sm"><p>Tutor proposes {b.proposed_date} at {b.proposed_time} (South Africa time).</p><Button size="sm" onClick={()=>arrangeIntroduction(b.id,'accept_proposal').then(fetchBookingDashboardData).catch(error=>toast.error(error.message))}>Accept proposed introduction</Button></div>}
-                        {bookingSessionLink(b) && (
-                          <a href={bookingSessionLink(b)} target="_blank" rel="noopener noreferrer">
-                            <Button size="sm" className="text-xs gap-1 h-8 bg-emerald-600 hover:bg-emerald-700 text-white">
-                              <ExternalLink className="w-3.5 h-3.5" /> Join Session
-                            </Button>
-                          </a>
+                        {canUseLearnerLink && classroom.kind === 'ready' && classroom.link && (
+                          <Button asChild size="sm" className="min-h-11 px-4 bg-emerald-700 hover:bg-emerald-800 text-white">
+                            {sameTab
+                              ? <Link to={classroom.link}>Join classroom</Link>
+                              : <a href={classroom.link} target="_blank" rel="noopener noreferrer"><ExternalLink className="w-4 h-4" aria-hidden="true" /> Join external session</a>}
+                          </Button>
                         )}
                         {b.status === 'completed' && (
                           <Button size="sm" variant="outline" className="text-xs gap-1 h-8" onClick={() => setReviewTarget(b)}>
