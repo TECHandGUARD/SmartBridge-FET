@@ -6,10 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sparkles, Loader2, Save, ExternalLink, CheckCircle, AlertCircle } from 'lucide-react';
+import { Sparkles, Loader2, Download, CheckCircle, AlertCircle } from 'lucide-react';
 import { SUBJECTS } from '@/lib/subjects';
 import { toast } from 'sonner';
-const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
 const GRADES = ['Grade 10', 'Grade 11', 'Grade 12'];
 const QUESTION_COUNTS = [{
   value: '3',
@@ -24,19 +23,16 @@ const QUESTION_COUNTS = [{
   value: '10',
   label: '10 questions'
 }];
-function AIQuizGeneratorImplementation({
-  user,
-  onQuizSaved
-}) {
+function AIQuizGeneratorImplementation({ user }) {
   const [subject, setSubject] = useState('');
   const [grade, setGrade] = useState('');
   const [topic, setTopic] = useState('');
   const [questionCount, setQuestionCount] = useState('5');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const generate = async () => {
+    if (loading) return;
     if (!subject) {
       toast.error('Please select a subject.');
       return;
@@ -61,27 +57,28 @@ function AIQuizGeneratorImplementation({
           subject,
           grade,
           topic: topic.trim(),
-          question_count: parseInt(questionCount) || 5,
-          user_email: user?.email,
-          user_id: user?.id
+          question_count: Number(questionCount)
         }
       });
-      if (fnError) throw fnError;
+      if (fnError) {
+        const detail = await fnError.context?.json?.().catch(() => null);
+        throw new Error(typeof detail?.error === 'string' ? detail.error : 'The quiz service is unavailable. Please try again.');
+      }
       if (data?.error) throw new Error(data.error);
-      if (!data?.questions || !Array.isArray(data.questions) || data.questions.length === 0) {
+      if (data?.review_required !== true) throw new Error('The service did not return a reviewable CAPS draft. No quiz was published.');
+      if (!Array.isArray(data.questions) || data.questions.length === 0) {
         throw new Error('No questions were generated. Please try a different topic.');
       }
-      setResult(data);
-      toast.success(`${data.questions.length} questions generated successfully!`);
+      setResult({ ...data, subject, grade, topic: topic.trim() });
+      toast.success(`${data.questions.length} draft questions are ready for review.`);
       await Promise.resolve(supabase.from('activity_log').insert({
         event_type: 'quiz_generated',
         user_email: user?.email || 'system',
         user_id: user?.id || null,
-        description: `AI generated ${data.questions.length} questions for ${subject} ${grade} on "${topic}"`,
+        description: `Generated an AI quiz draft for ${subject} ${grade}`,
         metadata: {
           subject,
           grade,
-          topic,
           question_count: data.questions.length,
           resources_used: data.resources_used?.length || 0
         }
@@ -94,62 +91,31 @@ function AIQuizGeneratorImplementation({
       setLoading(false);
     }
   };
-  const saveQuiz = async () => {
-    if (!result?.questions?.length) {
-      toast.error('No questions to save. Generate a quiz first.');
-      return;
-    }
-    if (!user?.email) {
-      toast.error('You must be logged in to save quizzes.');
-      return;
-    }
-    setSaving(true);
-    try {
-      const quizData = {
-        title: `${subject} — ${topic} (AI Generated)`,
-        subject,
-        grade,
-        questions: result.questions.map(q => ({
-          question: q.question,
-          options: q.options || [],
-          correct: q.correct_index ?? 0,
-          explanation: q.explanation || ''
-        })),
-        created_by: user?.email,
-        created_by_id: user?.id,
-        is_published: true,
-        source: 'ai_generated',
-        topic: topic.trim(),
-        created_at: new Date().toISOString()
-      };
-      const {
-        data,
-        error: insertError
-      } = await supabase.from('quizzes').insert(quizData).select().single();
-      if (insertError) throw insertError;
-      await Promise.resolve(supabase.from('activity_log').insert({
-        event_type: 'quiz_saved',
-        user_email: user?.email || 'system',
-        user_id: user?.id || null,
-        description: `Saved AI-generated quiz: ${subject} ${grade} on "${topic}"`,
-        metadata: {
-          quiz_id: data?.id,
-          subject,
-          grade,
-          topic,
-          question_count: result.questions.length
-        }
-      })).catch(() => {});
-      toast.success('Quiz saved and published successfully!');
-      setResult(null);
-      setTopic('');
-      if (onQuizSaved) onQuizSaved();
-    } catch (err) {
-      console.error('Save error:', err);
-      toast.error(`Failed to save quiz: ${err.message}`);
-    } finally {
-      setSaving(false);
-    }
+  const downloadDraft = () => {
+    if (!result) return;
+    const lines = [
+      'SmartBridge FET | AI quiz draft for teacher review',
+      `${result.grade} · ${result.subject} · ${result.topic}`,
+      'Not published. Verify scope, answers and explanations against the cited CAPS material before use.',
+      '',
+      ...result.questions.flatMap((question, index) => [
+        `${index + 1}. ${question.question}`,
+        ...question.options.map((option, n) => `   ${String.fromCharCode(65 + n)}. ${option}`),
+        `   Proposed answer: ${String.fromCharCode(65 + question.correct_index)}`,
+        `   Explanation: ${question.explanation}`,
+        `   Source numbers: ${question.source_indices.join(', ')}`, '',
+      ]),
+      'Retrieved sources:',
+      ...result.resources_used.map((source, index) => `${index + 1}. ${source.title}, p. ${source.page} (${source.source_type === 'caps_documents' ? 'CAPS curriculum' : 'supporting material'})`),
+    ];
+    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'smartbridge-ai-quiz-draft.txt';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return <div className="space-y-4">
       <Card className="border-primary/20 bg-primary/5">
@@ -158,15 +124,15 @@ function AIQuizGeneratorImplementation({
             <Sparkles className="w-4 h-4 text-primary" /> AI Quiz Generator
           </CardTitle>
           <p className="text-xs text-muted-foreground">
-            Generate CAPS-aligned quiz questions using AI. Questions are based on your uploaded educational resources.
+            Generate a draft from indexed CAPS sources for teacher review. Draft questions are not published to learners.
           </p>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid sm:grid-cols-3 gap-3">
             <div className="space-y-1">
-              <Label className="text-xs">Subject *</Label>
+              <Label htmlFor="ai-quiz-subject" className="text-xs">Subject *</Label>
               <Select value={subject} onValueChange={setSubject} disabled={loading}>
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger id="ai-quiz-subject" className="min-h-11 text-xs">
                   <SelectValue placeholder="Select subject" />
                 </SelectTrigger>
                 <SelectContent>
@@ -175,9 +141,9 @@ function AIQuizGeneratorImplementation({
               </Select>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Grade *</Label>
+              <Label htmlFor="ai-quiz-grade" className="text-xs">Grade *</Label>
               <Select value={grade} onValueChange={setGrade} disabled={loading}>
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger id="ai-quiz-grade" className="min-h-11 text-xs">
                   <SelectValue placeholder="Grade..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -186,9 +152,9 @@ function AIQuizGeneratorImplementation({
               </Select>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Questions</Label>
+              <Label htmlFor="ai-quiz-count" className="text-xs">Questions</Label>
               <Select value={questionCount} onValueChange={setQuestionCount} disabled={loading}>
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger id="ai-quiz-count" className="min-h-11 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -199,11 +165,11 @@ function AIQuizGeneratorImplementation({
           </div>
 
           <div className="space-y-1">
-            <Label className="text-xs">Topic / CAPS Unit *</Label>
-            <Input className="text-xs h-8" placeholder="e.g. Differentiation, Photosynthesis, The Great Trek..." value={topic} onChange={e => setTopic(e.target.value)} onKeyDown={e => e.key === 'Enter' && generate()} disabled={loading} />
+            <Label htmlFor="ai-quiz-topic" className="text-xs">Topic / CAPS Unit *</Label>
+            <Input id="ai-quiz-topic" maxLength={300} className="text-xs min-h-11" placeholder="e.g. Differentiation, Photosynthesis, The Great Trek..." value={topic} onChange={e => setTopic(e.target.value)} onKeyDown={e => e.key === 'Enter' && generate()} disabled={loading} />
           </div>
 
-          {error && <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2">
+          {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
               <p className="text-xs text-red-700">{error}</p>
             </div>}
@@ -220,22 +186,24 @@ function AIQuizGeneratorImplementation({
             <div className="flex items-center justify-between flex-wrap gap-2">
               <CardTitle className="font-playfair text-base flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 text-green-600" />
-                {result.questions?.length || 0} Questions Generated
+                {result.questions?.length || 0} draft questions
               </CardTitle>
-              <Button size="sm" onClick={saveQuiz} disabled={saving} className="bg-primary gap-1.5 text-xs h-8">
-                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                {saving ? 'Saving...' : 'Save & Publish'}
+              <Button size="sm" onClick={downloadDraft} className="gap-2 min-h-11">
+                <Download className="w-4 h-4" /> Download review draft
               </Button>
             </div>
 
             {result.topic_summary && <p className="text-xs text-muted-foreground mt-1">{result.topic_summary}</p>}
 
-            {result.resources_used?.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1">
-                <span className="text-xs text-muted-foreground">Sources:</span>
-                {result.resources_used.map((r, i) => <a key={i} href={r.url} target="_blank" rel="noopener noreferrer" className="text-xs text-primary hover:underline flex items-center gap-0.5">
-                    <ExternalLink className="w-3 h-3" /> {r.title}
-                  </a>)}
-              </div>}
+            <p className="text-sm font-medium">{result.grade} · {result.subject} · {result.topic}</p>
+            <p className="text-xs text-muted-foreground">Not published. Check the questions, answers and explanations against these sources before use.</p>
+            {result.resources_used?.length > 0 && (
+              <ol className="list-decimal pl-5 text-xs">
+                {result.resources_used.map((source, index) => (
+                  <li key={index}>{source.title}, p. {source.page} {source.source_type === 'caps_documents' ? '(CAPS curriculum)' : '(supporting material)'}</li>
+                ))}
+              </ol>
+            )}
           </CardHeader>
 
           <CardContent className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
@@ -250,6 +218,7 @@ function AIQuizGeneratorImplementation({
                       </div>;
             })}
                 </div>
+                <p className="text-xs">Sources: {q.source_indices.join(', ')}</p>
                 {q.explanation && <p className="text-xs text-muted-foreground bg-blue-50 border border-blue-200 rounded p-2">
                     💡 {q.explanation}
                   </p>}

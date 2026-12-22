@@ -67,6 +67,8 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       });
       await page.goto(`${base}/quiz`);
       await page.getByRole('heading', { name: 'Practice Quiz', exact: true }).waitFor();
+      assert.equal(await page.getByLabel('Subject *', { exact: true }).innerText(), 'Mathematics');
+      assert.equal(await page.getByLabel('Grade *', { exact: true }).innerText(), 'Grade 11');
       await page.getByLabel('Subject *', { exact: true }).click();
       assert.equal(await page.getByRole('option').count(), 15);
       await page.getByRole('option', { name: 'isiZulu HL', exact: true }).click();
@@ -105,6 +107,8 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
       await page.getByRole('button', { name: 'Try Another' }).click();
+      assert.equal(await page.getByLabel('Subject *', { exact: true }).innerText(), 'isiZulu HL');
+      assert.equal(await page.getByLabel('Grade *', { exact: true }).innerText(), 'Grade 12');
       await page.getByLabel('Subject *', { exact: true }).click();
       await page.getByRole('option', { name: 'isiZulu HL', exact: true }).click();
       await page.getByLabel('Grade *', { exact: true }).click();

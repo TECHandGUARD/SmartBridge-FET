@@ -19,7 +19,7 @@ const assert=require('node:assert/strict');
 
  let tutorProfile={id:'tutor-1',user_id:profile.id,user_email:profile.email,full_name:profile.full_name,session_price_per_hour:100,hourly_rate:100,subjects:['Mathematics'],grades:['Grade 12'],is_verified:true,is_active:true,subject_rates:{},offers_free_intro:false,metadata:{}};
  const learnerId='00000000-0000-4000-8000-000000000102';
- const savedProfiles=[],bookingCalls=[];let failProfileSave=true;let opportunitiesEnabled=true;let bookingRows=[];const checkoutCalls=[];
+ const savedProfiles=[],bookingCalls=[];let failProfileSave=true;let opportunitiesEnabled=true;let bookingRows=[];const checkoutCalls=[];let quizPlanPaid=false,quizCalls=0,quizWrites=0;
  await context.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return host==='127.0.0.1'||host==='smartbridge-test.supabase.co'?route.continue():route.abort();});
  await context.route('https://smartbridge-test.supabase.co/**',async route=>{
   const req=route.request(),url=new URL(req.url());let data=[],status=200;
@@ -43,12 +43,23 @@ const assert=require('node:assert/strict');
   }
   if(url.pathname==='/rest/v1/tutor_directory') data=[tutorProfile];
   if(url.pathname==='/rest/v1/tutor_bookings') data=bookingRows;
+  if(url.pathname==='/rest/v1/subscriptions'&&quizPlanPaid)data=[{id:'fixture-plan',status:'active',end_date:'2099-12-31'}];
+  if(url.pathname==='/rest/v1/quizzes'&&req.method()==='POST')quizWrites++;
+
   if(url.pathname==='/rest/v1/rpc/create_booking') {
     const body=req.postDataJSON();bookingCalls.push(body);assert.equal('amount' in body,false);
     data={id:'booking-'+bookingCalls.length,tutor_name:tutorProfile.full_name,subject:body.chosen_subject,date:body.chosen_date,time:body.chosen_time,duration_hours:body.hours,is_intro:!!body.free_intro,amount:body.free_intro?0:20*body.hours,status:'pending',student_id:profile.id,payment_status:'pending',hold_expires_at:'2099-01-20T00:00:00Z'};bookingRows.push(data);
   }
   if(url.pathname.startsWith('/functions/')) {
    status=404;data={error:'Not available'};
+   if(url.pathname.endsWith('/generate-quiz')){
+    const body=req.postDataJSON();quizCalls++;
+    assert.deepEqual(body,{subject:'Mathematics',grade:'Grade 10',topic:'Factorisation',question_count:3});
+    if(quizCalls===1){status=422;data={error:'No matching indexed CAPS curriculum excerpt was found.'};}
+    else {status=200;data={review_required:true,resources_used:[{title:'DBE Mathematics CAPS',page:21,source_type:'caps_documents'}],questions:Array.from({length:3},(_,i)=>({
+     question:'Factorise example '+(i+1),options:['A','B','C','D'],correct_index:0,explanation:'Fixture explanation',source_indices:[1]
+    }))};}
+   }
    if(url.pathname.endsWith('/payment-gateways')){status=200;data={checkout_active:true,gateways:[{provider:'yoco',ready:true,enabled:true,mode:'test'}]};}
    if(url.pathname.endsWith('/create-checkout')){status=200;const body=req.postDataJSON();checkoutCalls.push(body);const booking=bookingRows.find(b=>b.id===body.booking_id);assert.equal(body.product,'booking');assert.equal('amount' in body,false);data={amount_cents:booking.amount*100,mode:'test',redirect_url:'https://c.yoco.com/checkout/test-booking'};}
   }
@@ -168,6 +179,35 @@ const assert=require('node:assert/strict');
 
  console.log('PASS: allowed tutor sees Opportunities on mobile and desktop, revoked tutor is blocked from the route, and a refreshed grant restores route access');
 
+ quizPlanPaid=true;
+ profile={...profile,role:'sace_tutor'};
+ await page.setViewportSize({width:390,height:900});
+ await page.goto('http://127.0.0.1:5173/tutor-dashboard/quiz-builder');
+ await page.getByRole('button',{name:'AI Generate',exact:true}).click();
+ await page.getByLabel('Subject *',{exact:true}).click();
+ await page.getByRole('option',{name:'Mathematics',exact:true}).click();
+ await page.getByLabel('Grade *',{exact:true}).click();
+ await page.getByRole('option',{name:'Grade 10',exact:true}).click();
+ await page.getByLabel('Questions',{exact:true}).click();
+ await page.getByRole('option',{name:'3 questions',exact:true}).click();
+ await page.getByLabel('Topic / CAPS Unit *',{exact:true}).fill('Factorisation');
+ await page.getByRole('button',{name:'Generate Quiz with AI',exact:true}).click();
+ await page.getByRole('alert').filter({hasText:'No matching indexed CAPS'}).waitFor();
+ await page.getByRole('button',{name:'Generate Quiz with AI',exact:true}).click();
+ await page.getByText('3 draft questions',{exact:true}).waitFor();
+ await page.getByText('DBE Mathematics CAPS, p. 21 (CAPS curriculum)',{exact:true}).waitFor();
+ await page.getByText('Sources: 1',{exact:true}).first().waitFor();
+ const draftDownload=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Download review draft',exact:true}).click();
+ const downloaded=await draftDownload;
+ assert.equal(downloaded.suggestedFilename(),'smartbridge-ai-quiz-draft.txt');
+ const draftText=require('node:fs').readFileSync(await downloaded.path(),'utf8');
+ assert.ok(draftText.includes('Not published')&&draftText.includes('DBE Mathematics CAPS, p. 21')&&draftText.includes('Grade 10'));
+ assert.equal(await page.getByRole('button',{name:'Save & Publish',exact:true}).count(),0);
+ assert.equal(quizWrites,0);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ console.log('PASS: AI quiz shows missing CAPS evidence, previews a review draft, exports sources and never publishes');
+ quizPlanPaid=false;
  bookingRows = [];
  profile={...profile,role:'student'};
  await page.goto('http://127.0.0.1:5173/student-dashboard');

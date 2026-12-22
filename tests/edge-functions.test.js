@@ -77,16 +77,60 @@ test('email retries keep the same key, reject missing provider IDs, and require 
  assert.throws(()=>edgeRuntime(null,{env:{EMAIL_FROM:'',FROM_EMAIL:'noreply@yourdomain.com'}}).config.emailSettings(),/verified sender/);
 });
 
+const quizCapsSource = {
+ title:'DBE Mathematics CAPS',page_number:21,source_type:'caps_documents',
+ source_id:'00000000-0000-4000-8000-000000000001',
+ content:'Grade 10 algebraic expressions include factorisation of trinomials and grouping in pairs.',
+};
+const quizDraftQuestion = {
+ question:'Factorise x² + 5x + 6.',options:['(x + 2)(x + 3)','(x + 1)(x + 6)','(x − 2)(x − 3)','(x + 2)(x − 3)'],
+ correct_index:0,explanation:'2 and 3 add to 5 and multiply to 6.',source_indices:[1],
+};
+function withQuizEvidence(client, rows) {
+ const rpc=client.rpc;
+ client.rpc=(name,args)=>{
+  if(name!=='search_learning_knowledge')return rpc(name,args);
+  client.calls.push({table:name,operation:'rpc',data:args});
+  return Promise.resolve({data:rows,error:null});
+ };
+ return client;
+}
+
 test('all five AI handlers use the configured model and header credential while retaining live response contracts',async()=>{
  for(const name of ['generateQuiz','studentOpportunitiesAssistant','discoverApplicationDeadlines','discoverOpportunityGuides','discoverUniversityProspectuses']){
   const calls=[];const client=fakeClient({id:'user-id',role:'admin',is_active:true},call=>({data:call.table==='universities'?[{name:'Test University',website:'https://example.test'}]:[],error:null}));
-  const result={questions:[{question:'Test?',options:['A','B','C','D'],correct_index:0}],topic_summary:'Summary',response:'Answer',guides:[],deadlines:[],prospectuses:[]};
+  if(name==='generateQuiz')withQuizEvidence(client,[quizCapsSource]);
+  const result={questions:[quizDraftQuestion],topic_summary:'Summary',response:'Answer',guides:[],deadlines:[],prospectuses:[]};
   const runtime=edgeRuntime(name,{client,fetch:async(url,options)=>{calls.push({url,options});return Response.json({choices:[{message:{content:JSON.stringify(result)}}]});}});
-  const response=await runtime.handle(request({subject:'Math',grade:'Grade 12',topic:'Algebra',message:'What is NBT?'}));
+  const response=await runtime.handle(request({subject:'Mathematics',grade:'Grade 10',topic:'Factorisation',question_count:1,message:'What is NBT?'}));
   assert.equal(response.status,200,name);assert.equal(calls.length,1,name);
   assert.equal(calls[0].url,'https://api.groq.com/openai/v1/chat/completions');
   assert.equal(calls[0].options.headers.Authorization,'Bearer model-test-key');assert.ok(!calls[0].url.includes('model-test-key'));
  }
+});
+
+test('AI quiz enforces scope evidence before calling the model, then validates its draft', async()=>{
+ const input={subject:' Mathematics ',grade:'Grade 10',topic:' Factorisation ',question_count:1};
+ let calls=0;
+ const fetch=async()=>{calls++;return Response.json({choices:[{message:{content:JSON.stringify({questions:[quizDraftQuestion]})}}]});};
+ const noCaps=withQuizEvidence(fakeClient(),[{...quizCapsSource,source_type:'educational_resources'}]);
+ const unsupported=await edgeRuntime('generateQuiz',{client:noCaps,fetch}).handle(request(input));
+ assert.equal(unsupported.status,422);assert.match((await unsupported.json()).error,/No matching indexed CAPS/);
+ assert.equal(calls,0);
+ const approved=withQuizEvidence(fakeClient(),[quizCapsSource]);
+ const response=await edgeRuntime('generateQuiz',{client:approved,fetch}).handle(request(input));
+ assert.equal(response.status,200);assert.equal(calls,1);
+ const result=await response.json();
+ assert.equal(result.review_required,true);
+ assert.deepEqual(result.questions,[quizDraftQuestion]);
+ assert.deepEqual(result.resources_used,[{title:'DBE Mathematics CAPS',page:21,source_type:'caps_documents'}]);
+ assert.deepEqual({...approved.calls.find(call=>call.table==='search_learning_knowledge').data},{
+  p_query:'Factorisation',p_subject:'Mathematics',p_grade:'Grade 10',p_limit:5,
+ });
+ const bad=await edgeRuntime('generateQuiz',{client:approved,fetch:async()=>Response.json({choices:[
+  {message:{content:JSON.stringify({questions:[{...quizDraftQuestion,correct_index:4}]})}},
+ ]})}).handle(request(input));
+ assert.equal(bad.status,422);assert.equal((await bad.json()).questions,undefined);
 });
 
 test('study reminders accept stored seconds and record acceptance to skip a repeated scheduler call',async()=>{

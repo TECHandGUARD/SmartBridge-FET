@@ -2,6 +2,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { SUBJECTS as SUBJECT_REGISTRY } from '@/lib/subjects';
+import { readStudyProfile } from '@/components/student/LearnerStudyProfile';
 import { supabase } from '@/lib/supabaseClient';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -16,10 +17,12 @@ const GRADES = ['Grade 10', 'Grade 11', 'Grade 12'];
 
 export default function PracticeQuiz() {
   const { user } = useAuth();
+  const studyProfile = readStudyProfile(user?.user_metadata?.learner_study_profile);
+  const studySubjects = SUBJECT_REGISTRY.filter(item => studyProfile.subjects.includes(item.code)).map(item => item.name);
 
   const [stage, setStage] = useState('select'); // select | quiz | result
-  const [subject, setSubject] = useState('');
-  const [grade, setGrade] = useState('');
+  const [subject, setSubject] = useState(() => studySubjects.length === 1 ? studySubjects[0] : '');
+  const [grade, setGrade] = useState(() => studyProfile.grade);
   const [term, setTerm] = useState('2');
   const [quizSet, setQuizSet] = useState('A');
   const [quizMetadata, setQuizMetadata] = useState({ content_version: '', language: 'en', focus: '', atp_url: '', lesson_path: '', set_id: '', assessment_note: '' });
@@ -173,19 +176,18 @@ export default function PracticeQuiz() {
 
   const resetQuiz = () => {
     setStage('select');
-    setSubject('');
-    setGrade('');
+    setQuizNotice(null);
     setQuestions([]);
     setAnswers([]);
     setSelected(null);
   };
 
-  if (stage === 'select') return <SelectStage subject={subject} setSubject={setSubject} grade={grade} setGrade={setGrade} term={term} setTerm={setTerm} quizSet={quizSet} setQuizSet={setQuizSet} onStart={startQuiz} pastResults={pastResults} loading={loading} notice={quizNotice?.selectionKey === selectionKey ? quizNotice.kind : null} />;
+  if (stage === 'select') return <SelectStage profileSubjects={grade === studyProfile.grade ? studySubjects : []} subject={subject} setSubject={setSubject} grade={grade} setGrade={setGrade} term={term} setTerm={setTerm} quizSet={quizSet} setQuizSet={setQuizSet} onStart={startQuiz} pastResults={pastResults} loading={loading} notice={quizNotice?.selectionKey === selectionKey ? quizNotice.kind : null} />;
   if (stage === 'quiz') return <QuizStage questions={questions} currentQ={currentQ} selected={selected} showExplanation={showExplanation} quizTitle={quizTitle} metadata={quizMetadata} subject={subject} onAnswer={handleAnswer} onNext={handleNext} saving={loading} />;
   if (stage === 'result') return <ResultStage answers={answers} questions={questions} quizTitle={quizTitle} metadata={quizMetadata} subject={subject} onReset={resetQuiz} />;
 }
 
-function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quizSet, setQuizSet, onStart, pastResults, loading, notice }) {
+function SelectStage({ profileSubjects, subject, setSubject, grade, setGrade, term, setTerm, quizSet, setQuizSet, onStart, pastResults, loading, notice }) {
   const bySubject = pastResults.reduce((acc, r) => {
     if (!acc[r.subject]) acc[r.subject] = [];
     acc[r.subject].push(r.percentage);
@@ -204,6 +206,17 @@ function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quiz
 
       <Card className="mb-6">
         <CardContent className="p-6 space-y-4">
+          {profileSubjects.length > 1 && (
+            <div aria-label="Subjects from your study profile">
+              <p className="text-sm font-medium mb-1">Your subjects</p>
+              <div className="flex flex-wrap gap-2">
+                {profileSubjects.map(name => (
+                  <Button key={name} type="button" variant={name === subject ? 'default' : 'outline'} aria-pressed={name === subject}
+                    className="min-h-11 whitespace-normal" disabled={loading} onClick={() => setSubject(name)}>{name}</Button>
+                ))}
+              </div>
+            </div>
+          )}
           <div>
             <label htmlFor="quiz-subject" className="text-sm font-medium mb-1.5 block">Subject *</label>
             <Select disabled={loading} value={subject} onValueChange={setSubject}>

@@ -354,14 +354,15 @@
       "deployed_version": 7,
       "deployed_verify_jwt": true,
       "deployed_bundle_sha256": "18ce245f3e6ef2f0b3acde44865858d8da65105f07b8d7dc3cec688c456efbcd",
-      "reconciled_entrypoint_sha256": "8b1011d40eae8276485e7d0e1b310a2d9ee27b8ab1166a0c1225636a43687aff",
+      "reconciled_entrypoint_sha256": "162c688c359820b5a58fc44d95f1dd5d92abd2085ddb361face09d760ec899bb",
       "dependencies": [
         "supabase/shared/ai.ts",
         "supabase/shared/api.ts",
         "supabase/shared/config.ts",
         "supabase/shared/grounding.ts",
         "supabase/shared/http.ts",
-        "supabase/shared/monitoring.ts"
+        "supabase/shared/monitoring.ts",
+        "supabase/shared/quiz-output.ts"
       ],
       "dependency_sha256": {
         "supabase/shared/ai.ts": "374c0af8b1d12b1ad1d8c2024ae7765973777927e8535ca42bca5e41487e7445",
@@ -369,7 +370,8 @@
         "supabase/shared/config.ts": "fa4ff73f38e9502940da0ab25993fba716a6e591becbc1df545de28e103df2db",
         "supabase/shared/http.ts": "e08dd4f7d8a600a2a478a99078544ca29863dbaf52fc5eb0bcdd2e1ce25b0791",
         "supabase/shared/monitoring.ts": "c42ea147d7a2590f7140327d2266b954d8ba58e652ebc24e3b4ad8e50762e7f2",
-        "supabase/shared/grounding.ts": "2618fc5ff83ba8fa5a8001a3d7e51fbe99f39ee3e093c76e80e4fbb201ea6825"
+        "supabase/shared/grounding.ts": "2618fc5ff83ba8fa5a8001a3d7e51fbe99f39ee3e093c76e80e4fbb201ea6825",
+        "supabase/shared/quiz-output.ts": "01b78be8c26515394a924d8fdd49e0b1d0958d204819284f8c7b4600e36398ba"
       },
       "required_migrations": [
         "supabase/migrations/20261013093805_api_integrations.sql",

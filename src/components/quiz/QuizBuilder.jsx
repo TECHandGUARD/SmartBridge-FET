@@ -340,7 +340,7 @@ function QuizBuilderImplementation({ user }) {
           </Button>
         </CardHeader>
         <CardContent>
-          <AIQuizGenerator user={user} onQuizSaved={() => { loadQuizzes(); setMode('list'); }} />
+          <AIQuizGenerator user={user} />
         </CardContent>
       </Card>
     );
