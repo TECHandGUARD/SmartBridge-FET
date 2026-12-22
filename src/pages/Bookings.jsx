@@ -1,4 +1,4 @@
-import { bookingClassroomState, bookingDateInSouthAfrica } from '@/lib/booking-session';
+import { bookingClassroomState, bookingDateInSouthAfrica, internalClassroomLink } from '@/lib/booking-session';
 import { Link } from 'react-router-dom';
 import BookingPaymentStatus from '@/components/tutor/BookingPaymentStatus';
 import BookingLearnerChoice from '@/components/parent/BookingLearnerChoice';
@@ -357,7 +357,7 @@ export default function Bookings() {
               const cleanTime = b.time?.slice(0, 5) || b.time;
               const classroom = bookingClassroomState(b, now);
               const canUseLearnerLink = user?.role !== 'parent';
-              const sameTab = classroom.link?.startsWith('/live-classroom/');
+              const sameTab = internalClassroomLink(b);
               return (
                 <Card key={b.id} className="border-slate-200 hover:shadow-md transition-shadow bg-white">
                   <CardContent className="pt-4 pb-4">
@@ -396,7 +396,7 @@ export default function Bookings() {
                         {canUseLearnerLink && classroom.kind === 'ready' && classroom.link && (
                           <Button asChild size="sm" className="min-h-11 px-4 bg-emerald-700 hover:bg-emerald-800 text-white">
                             {sameTab
-                              ? <Link to={classroom.link}>Join classroom</Link>
+                              ? <Link to={sameTab}>Join classroom</Link>
                               : <a href={classroom.link} target="_blank" rel="noopener noreferrer"><ExternalLink className="w-4 h-4" aria-hidden="true" /> Join external session</a>}
                           </Button>
                         )}

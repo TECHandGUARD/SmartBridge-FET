@@ -39,6 +39,7 @@ jobs:
       - run: npm run test:e2e:presentations
       - run: npm run test:e2e:meetings
       - run: npm run test:e2e:booking-classroom
+      - run: npm run test:e2e:classroom-rings
       - run: npm run test:e2e:classroom-recovery
       - run: npm run test:e2e:live
       - run: npm run test:e2e:config

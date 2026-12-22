@@ -45,7 +45,7 @@ let simulatedNow=initial, booking=null, bookingsFail=true, directoryFail=false, 
    }
    if(url.pathname==='/rest/v1/rpc/arrange_introduction'){
     const p=req.postDataJSON();assert.equal(p.booking_key,bookingId);assert.equal(p.action,'accept_proposal');accepted++;
-    booking={...booking,status:'confirmed',date:'2027-01-15',time:'12:00:00',start_time:'2027-01-15T10:00:00Z',end_time:'2027-01-15T10:30:00Z',session_link:null};data=booking;
+    booking={...booking,status:'confirmed',date:'2027-01-15',time:'12:00:00',start_time:'2027-01-15T10:00:00Z',end_time:'2027-01-15T10:30:00Z',session_link:app+'/live-classroom/'+bookingId};data=booking;
    }
    if(url.pathname==='/rest/v1/rpc/can_join_live_classroom'){
     classroomChecks++;assert.equal(req.postDataJSON().booking_key,bookingId);

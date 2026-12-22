@@ -4,6 +4,17 @@ export function bookingSessionLink(booking) {
   return booking.session_link || `/live-classroom/${encodeURIComponent(booking.id)}`;
 }
 
+// Tutors historically save an absolute URL. Resolve only this booking's in-app route.
+export function internalClassroomLink(booking, origin=globalThis.location?.origin) {
+  if (!booking?.id) return null;
+  const link='/live-classroom/'+encodeURIComponent(booking.id);
+  if (!booking.session_link || booking.session_link===link) return link;
+  try {
+    const room=new URL(booking.session_link);
+    return origin && room.origin===origin && room.pathname===link && !room.username && !room.password && !room.search && !room.hash ? link : null;
+  } catch {return null;}
+}
+
 export function hasBookingEnded(booking, now = Date.now()) {
   if (booking.end_time) return Date.parse(booking.end_time) <= now;
 
