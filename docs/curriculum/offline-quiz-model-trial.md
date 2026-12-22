@@ -37,3 +37,16 @@ A generated Grade 10 factorisation question used `(x + 3)(x - 3)` as the correct
 A Life Sciences question about diffusion selected option A while its own explanation named option B. It also reused its entire option list in another question. The new private-practice validation rejects repeated option banks, and the prompt explicitly asks that the explanation support the keyed answer. Replay of the exact original Maths and Life Sciences outputs through the revised endpoint returned HTTP 422 with no learner-facing items. This does not establish that every contradictory explanation will be caught. An independent content review is still required.
 
 After these changes, 177 automated checks passed and the DBE fixture suite again passed for the 60 PDFs, 2,962 excerpts and 45 subject/grade pairs. Mock-provider fixture passes are not real-model quality passes.
+
+## Four-case baseline, 22 December 2026
+
+| Grade 10 subject | Result from the local Qwen model |
+| --- | --- |
+| Mathematics | Originally passed format and citation checks; human inspection found equivalent answers. The revised handler refuses the same draft. |
+| Life Sciences | Originally passed format and citation checks; a question's answer key and explanation disagreed, and one answer list was reused. The revised handler refuses the same draft. |
+| History | The existing handler rejected three repeated questions. The draft also referred to a practice source it did not supply. |
+| isiXhosa Home Language | With a 4,096-token context, the retrieved prompt did not fit. An 8,192-token retry started inference but exceeded the local four-minute request limit. No usable draft or language-quality result. |
+
+Run one subject at a time if the machine struggles with a serial four-case run: set `SMARTBRIDGE_LOCAL_TRIAL_SUBJECT` to the exact fixture subject name, restart the local server and use a new evidence filename. For the isiXhosa fixture, use at least `-c 8192 -b 256 -ub 128` to fit the prompt. A single-subject result covers only that case.
+
+**Release decision:** Do not enable unrestricted private AI quiz generation on this evidence. The next quality gate is to run fresh scenarios with the updated prompts and the intended hosted provider in isolation, including source-based History, isiXhosa Home Language and the official DBE web fallback. A subject reviewer should solve each question independently, check the cited page and evaluate the independent final task. In the meantime, already-reviewed published quizzes remain the learner fallback. No production changes or paid model calls were used.

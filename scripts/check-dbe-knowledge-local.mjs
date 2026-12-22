@@ -103,6 +103,10 @@ try {
   assert.ok(found.some(row => /factoris|trinom/i.test(row.content)));
   assert.deepEqual(await search('factorisation', 'Mathematics', 'Grade 9'), []);
   assert.deepEqual(await search('zzzxylophonexyz', 'Mathematics', 'Grade 10'), []);
+  const requestedLocalSubject = local ? process.env.SMARTBRIDGE_LOCAL_TRIAL_SUBJECT?.trim() : '';
+  const selectedPilot = requestedLocalSubject ? pilot.filter(sample => sample.subject === requestedLocalSubject) : pilot;
+  if (!selectedPilot.length) throw new Error('Unknown subject for the local pilot. Use the exact subject name in the fixture.');
+
   const executePilot = async (sample, { topic = sample.topic, web = false, fixtureOutput = sample } = {}) => {
     const learner = fakeClient();
     const fallbackRpc = learner.rpc;
@@ -159,7 +163,7 @@ try {
     const evidence = [];
     // Reserve a fresh local artifact before the first provider call; never overwrite another review.
     writeFileSync(evidencePath, JSON.stringify({mode:mode.slice(2), model, createdAt:now, results:[]}, null, 2), {mode:0o600,flag:'wx'});
-    for (const sample of pilot) {
+    for (const sample of selectedPilot) {
       if (transport.stopped) break;
       if (!local && transport.calls > 0) await new Promise(resolve => setTimeout(resolve, 7100));
       const priorCaptureCount = captured.length;
@@ -175,10 +179,10 @@ try {
       writeFileSync(evidencePath, JSON.stringify({mode:mode.slice(2),model,createdAt:now,results:evidence}, null, 2));
       console.log(`${valid ? 'PASS technical checks' : 'NOT VERIFIED'}: ${sample.subject}. Teacher review remains required.`);
     }
-    if (evidence.length !== pilot.length || evidence.some(caseResult => !caseResult.shapeAndPageCheck)) {
+    if (evidence.length !== selectedPilot.length || evidence.some(caseResult => !caseResult.shapeAndPageCheck)) {
       process.exitCode = 1;
     }
-    console.log(`Completed ${evidence.length}/${pilot.length} isolated cases using ${transport.calls} model requests. No web search or hosted app writes.`);
+    console.log(`Completed ${evidence.length}/${selectedPilot.length} isolated cases using ${transport.calls} model requests. No web search or hosted app writes.`);
   } else {
   for (const sample of pilot) {
     const run = await executePilot(sample);
