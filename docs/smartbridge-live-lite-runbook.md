@@ -1,36 +1,50 @@
-# SmartBridge Live Lite — free-first operations
+# SmartBridge Live: three-year classroom operating plan
 
-## Scope
-SmartBridge owns the React classroom, booking authorization, signaling database and the lesson workflow. Media is direct peer-to-peer WebRTC (no Zoom/Teams API). Tutor may instead select Zoom or Microsoft Teams when accepting each booking; their own meeting URLs remain supported.
+This plan preserves the learner booking and classroom workflow without assuming that any vendor, quota or browser behaviour stays the same. Three years is a maintenance horizon, not a promise of free or uninterrupted service.
 
-### Cost boundary
-- No new video vendor subscription, dedicated media server or paid API is provisioned by this feature.
-- Supabase Realtime signaling and database operations consume the **existing project's quota**. Free allowances are not unlimited.
-- Direct WebRTC via STUN cannot connect on every mobile or institutional network. TURN relay is intentionally **not** included, so SmartBridge Live Lite is a pilot rather than guaranteed production-grade video.
-- No recording, AI transcription, in-call chat, public guest links or group calls. Avoid launching those for minors without safeguarding, retention and moderation controls.
+## Current boundaries
 
-### Security model
-- Booking must be confirmed and funded (or free/sponsored), and current time must be within 20 minutes before to 30 minutes after its scheduled duration.
-- Only the exact booking's tutor and student account can join. Parent booking creators do not automatically enter.
-- The database independently authorizes every signal; each signal is addressed to the other booked participant.
-- RLS restricts reads to recipients and inserts to the sender/recipient pair. No anonymous meeting rooms.
-- Supabase Realtime is used for signaling only. Actual media flows through encrypted browser WebRTC.
-- Signals expire logically after two hours; **periodic physical deletion must be scheduled** before substantial production traffic. Database does not currently have pg_cron enabled.
+- SmartBridge owns booking, access controls, signaling, slides and call UX. The one-to-one classroom uses browser WebRTC. Tutor-provided Zoom or Teams links are a separate, existing choice, not an automatic public fallback.
+- Direct connections are preferred. The repository has an authenticated [TURN relay design](../ops/aws-call-relay/README.md); it must be configured and approved per environment. Relay usage can cost money. Do not provision, invoke a paid relay or publish a preview with production credentials during an R0 check.
+- The server requires a confirmed, funded/free booking and admits only its tutor and learner within the existing time window. Parent booking access is not classroom admission. Browser retries are not a bypass.
+- No recording. Classroom messages and shared slides are sent through the call's data channels and are not saved as lesson transcripts. Do not add recording, persistent chat, or learner prompt capture as part of diagnostics.
+- Booking and payment must remain useful when media is unavailable. The learner can retry, use lower-data modes or return to their booking. Audio and slides reduces video data; it cannot fix a network that blocks all WebRTC.
 
-### Pilot acceptance tests (required before declaring production-ready)
-1. Two different approved accounts with one **confirmed** test booking and correct session time.
-2. Tutor selects SmartBridge Live, accepts, learner sees booking link, both grant media permissions and join.
-3. Repeat with tutor joining first and learner joining first.
-4. Verify audio/video both directions, mute, camera-off, screen share, leave and rejoin.
-5. Confirm unbooked user, parent, expired booking, pending booking and cancelled booking are denied.
-6. Repeat on Android Chrome, iPhone Safari and desktop, including different Wi-Fi/mobile networks.
-7. Confirm blocked-network fallback to tutor-provided Zoom and Teams links.
-8. Review safeguarding/reporting workflow with guardians before sessions involving minors.
-9. Monitor database signaling usage and implement scheduled expired-signal cleanup.
-10. Add an authenticated, time-limited TURN service and reconnect/ICE restart support before promising reliability at scale.
+## Recovery and troubleshooting
 
-### Two-to-three-year architecture
-Keep the classroom React components and booking authorization separate from the media transport. The current WebRTC peer connection can later be replaced with a self-hosted SFU (e.g. LiveKit) without changing booking identities, lesson content or platform selection. This is an architectural direction, **not** a promise of two to three years of free infrastructure.
+| What the learner sees | What support checks |
+| --- | --- |
+| Booking check interrupted | Check gateway/connectivity health. Retry the booking check; do not tell the learner to make another booking. |
+| Access denied / session not ready | Check status, payment verification and SAST start/end window. Keep the participant check on the server. |
+| Permission blocked or waiting | Check device/browser permissions. Cancel joining to return to the lobby. Try watch-and-listen if no device access is desired. |
+| Offline or call taking longer | Distinguish the booking from the connection. Rejoin, or use audio and slides on a slow connection. If direct calls repeatedly fail on a network, validate an approved relay on a preview instead of making the learner pay for another session. |
 
-### Operations
-No new external credentials are required to test on ordinary networks. Production TURN relay, if added later, will require an operator decision about hosting and ongoing bandwidth cost. Zoom and Teams remain optional links supplied by tutors; SmartBridge does not claim it can moderate external calls.
+Record **stage, error category, browser family, direct-or-relay route and outcome** from synthetic checks or support sessions. Do not collect, log or export media, chat, student names, raw signaling payloads, IP candidates, credentials or tokens to diagnose failures. This branch adds recovery UX and reproducible synthetic checks, not new learner analytics.
+
+## Keep transient signaling small
+
+The expiry policy has always hidden stale classroom signals. The candidate migration adds bounded deletion of **expired classroom signals only**, using the expiry index. It installs a named five-minute job only when the database already has `pg_cron`; if not, it prints a notice and the operator must explicitly arrange maintenance before rollout. The job has a 1,000-row batch, so its theoretical maximum is 12,000 rows/hour; this is a throughput ceiling, not a load target. It does not delete bookings, assessments or learner records. No migration was applied to production in this work.
+
+On the approved staging or production database, an authorised operator can check **counts only**:
+
+```sql
+select count(*) as expired_count, min(expires_at) as oldest_expired
+from public.classroom_signals where expires_at <= now();
+```
+
+Check that the job appears once and succeeds across two intervals. Alert an operator if expiry backlog repeatedly grows or its oldest row exceeds 30 minutes. Inspect job availability and batch duration first; don't remove the expiry filter or purge the whole table. The operator can disable only `smartbridge-live-expired-signals` with the existing scheduler if it causes contention. Deletion of already-expired signals is not reversible; approve retention and test with synthetic data before enabling it in production.
+
+## Acceptance gates before a release
+
+1. Run the booking-to-lobby and recovery checks in CI, build the app, and run the local SQL lifecycle tests. The browser fixture covers denied/failed booking checks, camera prompt cancellation, offline recovery and listen-only switching, using synthetic accounts.
+2. On an isolated hosted preview, test a physical iPhone on Safari plus a tutor on a different network. Repeat on Android Chrome. Verify two-way audio and video, muted rejoin, lower-data slides, classroom control sizing, and a Wi-Fi/mobile change. Include tutor-first and learner-first entry.
+3. Verify scope and privacy: unbooked and expired accounts denied, no access after failed revalidation, no recording, no device tracks left running, and no duplicate booking/payment from retries.
+4. If changing relay configuration, measure direct and relay independently with dedicated credentials and a spend ceiling. Define how to turn off the new configuration and return to the previous working app before rollout. Do not weaken booking access to work around connectivity.
+5. Only then review deployment scope, database maintenance and a small rollout with the owner. A locally offered media call is not proof that audio/video works over real networks.
+
+## Maintenance rhythm and scale decisions
+
+- **Every release:** run the local CI cases on the exact candidate and repeat one physical call when changing auth, mobile UX, WebRTC config, relay or the booking schema. Record the commit and result. Keep the quiz provider separate from the calling path.
+- **Monthly once in use:** review join-to-lobby versus join-to-audible-call success, time to usable audio, recovery rate, signaling backlog, relay usage and incidents. Split browser and network categories. Start with operating targets for the pilot, then set thresholds from measured weeks of use rather than inventing production performance.
+- **Quarterly:** assign an owner to update supported browsers/dependencies, practise rollback, sample two physical networks, recheck vendor plan terms and projected relay/data costs, and review learner privacy and safeguarding. Keep a simple changelog and revisit the test matrix after each regression.
+- **Only scale with evidence:** keep one-to-one peer calls while they meet the measured quality and cost targets. Consider an SFU only if direct/relay call quality, observed bandwidth or an approved group requirement warrants it. The booking ID, authorisation contract and slide data model should not depend on a specific media provider. Trial a candidate transport in isolation, compare reliability and full operating cost, and keep a rollback path.
