@@ -1,0 +1,580 @@
+{
+  "scope": "SmartBridge FET catalogue, all 15 currently supported subjects, Grades 10–12",
+  "schoolYear": 2027,
+  "checkedOn": "2026-12-22",
+  "capsIndex": "https://www.education.gov.za/Curriculum/NCSGradesR12/CAPSFET/tabid/570/Default.aspx",
+  "atpIndex": "https://www.education.gov.za/Curriculum/NationalCurriculumStatementsGradesR-12/2023ATPsFET.aspx",
+  "circular": "https://www.education.gov.za/Portals/0/Documents/curriculum%20docs/2027%20ATPs/S19%20OF%202026.pdf",
+  "subjects": [
+    {
+      "subject": "Mathematics",
+      "code": "math",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=uXLZcIa67rE%3d&tabid=570&portalid=0&mid=1558&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 62,
+        "sha256": "042257c73d2ffcc843393e0d6b60aeca6a5cb9f2e81d255fc4e4db2ce56d3ad5"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=ZX3jJwqKE2E%3d&tabid=3205&portalid=0&mid=10736&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 5,
+          "sha256": "d17096c61c36125f31d807220d69b0f966da45c8a65ff2eadf4df6292cc2b07c"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=d9piy_Yst2E%3d&tabid=3205&portalid=0&mid=10752&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 5,
+          "sha256": "d38b87cd01fc5ec5a89985af70d29a4d227e17049770cbf003db0eef9810ffdc"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=_kS5tgxXQ0I%3d&tabid=3205&portalid=0&mid=10755&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 5,
+          "sha256": "8c7075c87a8efda82a0e1085260baa1de0a3cf24cca3f2cfa058f06f9f76dc41"
+        }
+      ]
+    },
+    {
+      "subject": "Mathematical Literacy",
+      "code": "matlit",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=q8-SkGy43rw%3d&tabid=570&portalid=0&mid=1558&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 134,
+        "sha256": "5231eaf7f6bf3cb88a35c01170eac4d4bdf5287bd65fddec2fa3b31d3ab26a6c"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=68SQP-5M5pk%3d&tabid=3205&portalid=0&mid=10736&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "95052f6f34dfe7081e7152669881e720ed38d1ea077a4fc29e57420a40d089be"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=EqZ41-tXhWA%3d&tabid=3205&portalid=0&mid=10752&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "e804903271010a6db7a794a7457aca88fc45f89664df0a1d1d802de32cc9ac22"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=X4ZvlGUQ0vY%3d&tabid=3205&portalid=0&mid=10755&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "be7dab9f64261ec7442818f74fa19892a0d6db4bd16f80b01edb6ddfc72f145a"
+        }
+      ]
+    },
+    {
+      "subject": "Physical Sciences",
+      "code": "phsc",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=uVcOcx728Y8%3d&tabid=570&portalid=0&mid=1558&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 170,
+        "sha256": "8b7b20f350a46fc077c4e9b2fcf4ecfd7b63e7f6cd56d7d6ea94de75dbcd209f"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=mQ_5vFi9Voc%3d&tabid=3205&portalid=0&mid=10736&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 8,
+          "sha256": "a74a7eb42c22647aff99bece8e44a488711775be05704ba39e8b2b8bdffad0b6"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=e8Jwlmhy1aY%3d&tabid=3205&portalid=0&mid=10752&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 9,
+          "sha256": "2ed210bfe5932ab2aa5c28fa6b20d8c8aab3829f5d3b779c00bb86eb26a7bc81"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=DXUcPsguELw%3d&tabid=3205&portalid=0&mid=10755&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 8,
+          "sha256": "288cfe8c9ad33bca9b3eb99565d3768e3e592d20077af9ad4d4a22ebfa51f7a1"
+        }
+      ]
+    },
+    {
+      "subject": "Life Sciences",
+      "code": "lisc",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=_yUNfV0A_8o%3d&tabid=570&portalid=0&mid=1558&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 82,
+        "sha256": "dfb42793e6a1bd6969e358eed3943042dee2e0de620efdfc23107d2ac431a455"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=8hlSLsoZ3b0%3d&tabid=3205&portalid=0&mid=10736&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 7,
+          "sha256": "b2da410398f0db30cf295290515b2dd2893927c22cd859760e09878450e35a17"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=bj82jNMC2qg%3d&tabid=3205&portalid=0&mid=10752&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 7,
+          "sha256": "dee48596738d725a042a17c2caf70dcc7165a5da93717d9ecbc61f2307dd0acf"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=c5UFxlh6dx4%3d&tabid=3205&portalid=0&mid=10755&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "e7b5fdf6958fd8a047f60d64e812673db9831076bf8feafa17726416be89d4b3"
+        }
+      ]
+    },
+    {
+      "subject": "Accounting",
+      "code": "acc",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=IIU4LUlZBFM%3d&tabid=570&portalid=0&mid=1558&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 78,
+        "sha256": "b245128f319c541660444953a70887cf70f43f3cb3611746af5f258af306c546"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=xMiwoYjt1vw%3d&tabid=3205&portalid=0&mid=10736&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "cb977daee976cd523560dec91e9dd54a5edc9a99a260f57a8e294258fcae48eb"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=qxPOjU7FXcA%3d&tabid=3205&portalid=0&mid=10752&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "caccc5a2213108d59aed26fee78b9746c7b9c674970a1f699ad2e8df7a9232ae"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=g4DcPbejtts%3d&tabid=3205&portalid=0&mid=10755&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "2d5c2caafec18735f98df3882312ea0605ba3996befbd56e3ad2b6c8c96c098c"
+        }
+      ]
+    },
+    {
+      "subject": "Business Studies",
+      "code": "bst",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=zLnOddukw-4%3d&tabid=570&portalid=0&mid=1558&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 58,
+        "sha256": "e6f0a21b96fa87ccfccb732a9240a579bf0157916b86a1cdd98a2876cf76db27"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=wLnynjhDg3w%3d&tabid=3205&portalid=0&mid=10736&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "976595bd7a938940c23bb654762c31a6153e812b0ef408aca60db6c9ab87b60f"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=MA92xnIfEHk%3d&tabid=3205&portalid=0&mid=10752&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 5,
+          "sha256": "0db7f410727fcf868d5e9abd29336b1e8270ae361e21561898475e4a336fcd53"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=PIlgg85LNBo%3d&tabid=3205&portalid=0&mid=10755&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "a730e7b733a5a9e82a0af5118f331d7c54ea61ac8e78dced1ef64766ce19c6d7"
+        }
+      ]
+    },
+    {
+      "subject": "Economics",
+      "code": "eco",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=Lv-97xKN0eM%3d&tabid=570&portalid=0&mid=1558&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 54,
+        "sha256": "c683d798ec4eaf3ed42f937d8c51130daaa3537ea68c40233c5333e83e984268"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=2YOyPh4gQKY%3d&tabid=3205&portalid=0&mid=10736&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "da03c8bffba23d63c1f3ee8bb5a75f07baa3dcc287a47e3661208c61558b74e9"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=BjrxUz7iUNo%3d&tabid=3205&portalid=0&mid=10752&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "2d593f60e90f7d68a4396b631b39daeb7882b5686429f4873c8df51cd338ff13"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=dq9Dq46iLKo%3d&tabid=3205&portalid=0&mid=10755&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "7897fe19d107d05515cbb292874ad9224126516f966320981e633b84662c1fe0"
+        }
+      ]
+    },
+    {
+      "subject": "Tourism",
+      "code": "tour",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=QCDkiagAGeI%3d&tabid=570&portalid=0&mid=1558&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 50,
+        "sha256": "720abdd74d855876f506d5189e63311ba6a9dcaa63bbd48eaba4400a52ae6d60"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=rZVthqmlBvM%3d&tabid=3205&portalid=0&mid=10736&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 5,
+          "sha256": "26443f31cb54067c931c606143de05c6d21679e5f7dcd2ba34ce2bb362027488"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=A7H7BQvcivI%3d&tabid=3205&portalid=0&mid=10752&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 7,
+          "sha256": "11cc84c9f226dc0deb4ec9199a51fe9b41deb9e8d8ad772ce967ade1c7ca8584"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=vPhsHBIjpnI%3d&tabid=3205&portalid=0&mid=10755&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 5,
+          "sha256": "cf95aab0bddf971647b0861a3586be5845e17e852d9b40522ee7d2e00bc0c4e8"
+        }
+      ]
+    },
+    {
+      "subject": "History",
+      "code": "hist",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=F99lepqD6vs%3D&forcedownload=true&mid=1558&portalid=0&tabid=570",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 58,
+        "sha256": "1aa589b0d13f05f1bb7d8d4057e0ecd9c900d7887eed8ee267cddd3b31729833"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=kAd8e9PQSxE%3d&tabid=3205&portalid=0&mid=10736&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 7,
+          "sha256": "3ab5c289e66b9c47885f517167199d7e80e28c174e014f41c74d579fdd59925f"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=RtCxM8k_XeI%3d&tabid=3205&portalid=0&mid=10752&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "477d2c5909361dcfd94f371e5b5d86d7c1bf309b93b20311793d3c1dbecf1b21"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=luMlDutfFbc%3d&tabid=3205&portalid=0&mid=10755&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 3,
+          "sha256": "bb8f40675d95b968728b6e8e8e4c8f4b4244b43b40ce15bddd0a503fadb6f4a0"
+        }
+      ]
+    },
+    {
+      "subject": "Geography",
+      "code": "geo",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=sdwEoyM0nY0%3d&tabid=570&portalid=0&mid=1558&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 66,
+        "sha256": "5c6f0278c55f95316db7df300d3dd2e428af7b4d7185f4ccfcda44a59663c1aa"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=N1lYOPiWGvI%3d&tabid=3205&portalid=0&mid=10736&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "74f5e1e4e5308d717ec957048b8cb546935e769665003277140c7fdf47932040"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=NRSYh-IvM_w%3d&tabid=3205&portalid=0&mid=10752&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "728f9fa3b48384dca179cdd0f6a326899416f1551afc3247b240076222020d86"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=PbIoAvtDReA%3d&tabid=3205&portalid=0&mid=10755&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 7,
+          "sha256": "bc1593bd366adedee5938a24f300a18d87d12c45dc665870b0344f0afd20e031"
+        }
+      ]
+    },
+    {
+      "subject": "English HL",
+      "code": "enhl",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=WtjOh8RBcU0%3d&tabid=570&portalid=0&mid=1555&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 102,
+        "sha256": "624641273e9e44987fd1b83a6f4fdb549a4649d57de7f2460ace9dc44b761c71"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=Ll2-TaTJBoI%3d&tabid=3205&portalid=0&mid=10735&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 7,
+          "sha256": "58c7951f61e2718dcb7af72934cf8dd36a4be6007bdffa2461b1a79ca655d391"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=4WZaNZmHP38%3d&tabid=3205&portalid=0&mid=10754&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 8,
+          "sha256": "06cb35d34ebc4205015a592a9c182600d6ada9829d2e3248d0fb43886ebc800a"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=DyjByGE3HzY%3d&tabid=3205&portalid=0&mid=10756&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 5,
+          "sha256": "9511cf509b951c0ed61a76b0f8d2592edb14aff399eb1250f8d3e36c69806776"
+        }
+      ]
+    },
+    {
+      "subject": "Afrikaans HL",
+      "code": "afhl",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=mMkdIZmk3Ow%3d&tabid=570&portalid=0&mid=1555&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 114,
+        "sha256": "30161db5898be3393d031e51094752669fdd8a5748420ada2d1785c16865ce0f"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=LnUfxzL2B4A%3d&tabid=3205&portalid=0&mid=10735&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 8,
+          "sha256": "ea3f597fad5ace3a7105d99868466a7ec48352b75f4569e7c00d74efe18b607d"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=--b2JtSIDTc%3d&tabid=3205&portalid=0&mid=10754&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 8,
+          "sha256": "db16571334e5bd5282f45e01b6922c713e7cc939874e232af3d04d39251a2526"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=F_rQwUSTKoQ%3d&tabid=3205&portalid=0&mid=10756&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 5,
+          "sha256": "cb8f391ef4f1e810776afe2bdf181ec9d779a8344d04bafae461d4beed838082"
+        }
+      ]
+    },
+    {
+      "subject": "isiXhosa HL",
+      "code": "xhhl",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=QsGQeCZMUxo%3d&tabid=570&portalid=0&mid=1555&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 114,
+        "sha256": "c730b49b2db35205f9580154591c40775a0dc43a75b429e3c921221e6da4f1ba"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=Iw2OEg6LMVY%3d&tabid=3205&portalid=0&mid=10735&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 8,
+          "sha256": "e8fdd7c2f84890cea4916cad789bf3ade1dcea020b13dc2e9269a10e0712d2c9"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=hEkvWcfU0LI%3d&tabid=3205&portalid=0&mid=10754&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 8,
+          "sha256": "a72d82adea18b08eb7b8a2043832de38abcb31e7106c155960355fcc3361de37"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=sJ87UYZMguI%3d&tabid=3205&portalid=0&mid=10756&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 6,
+          "sha256": "34745ba38d884ef6d8a9795d5a8c267e7a1e400c136419407b678ff7cec91dbf"
+        }
+      ]
+    },
+    {
+      "subject": "isiZulu HL",
+      "code": "zuhl",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=nZlas4HGdYI%3d&tabid=570&portalid=0&mid=1555&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 114,
+        "sha256": "f3b85b576ad6165512cdb4de2f63d98be82dbfe7e9c60aa84b0c55012610e7b7"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=LvpeV3dNO_0%3d&tabid=3205&portalid=0&mid=10735&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 8,
+          "sha256": "648e92af42d03adac35f0951fc2ba822bbcc9243c762972a12bb882b0a48d1ca"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=Fm1a-qg8adg%3d&tabid=3205&portalid=0&mid=10754&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 8,
+          "sha256": "6f33491890cd1c86bb3f390867e9776c3eaeae5e07f3d8d9d4845109a09b5e08"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=72xm6LEbf4o%3d&tabid=3205&portalid=0&mid=10756&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 7,
+          "sha256": "a418a061934870efe57a536d09bde95f19af4b637a7b003ba0e5c89d5732a20a"
+        }
+      ]
+    },
+    {
+      "subject": "Life Orientation",
+      "code": "lo",
+      "caps": {
+        "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=aovsPAsVZao%3d&tabid=570&portalid=0&mid=1558&forcedownload=true",
+        "grades": [
+          "Grade 10",
+          "Grade 11",
+          "Grade 12"
+        ],
+        "status": "text-readable PDF",
+        "pages": 42,
+        "sha256": "29478a3420addef1239e0836c69b9862ff903fabc01b581c1c65ca044eca69c3"
+      },
+      "atp": [
+        {
+          "grade": "Grade 10",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=ntp5i2bToS4%3d&tabid=3205&portalid=0&mid=10736&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 4,
+          "sha256": "582ac2b2dc78a8b3e7851762e341646bed5a6b758e87cebffaead0beef805b81"
+        },
+        {
+          "grade": "Grade 11",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=bpueOI1aTK4%3d&tabid=3205&portalid=0&mid=10752&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 5,
+          "sha256": "a22eec97d59dc1dceafbc3646900efc10e5f868424fd50895fde892e416b829c"
+        },
+        {
+          "grade": "Grade 12",
+          "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=dKf4zpe-LJ0%3d&tabid=3205&portalid=0&mid=10755&forcedownload=true",
+          "status": "text-readable PDF",
+          "pages": 6,
+          "sha256": "c15a0462fe114a613e3b2074d3b519f27e3fe4602d8965ec4a480c3243b4207f"
+        }
+      ]
+    }
+  ]
+}

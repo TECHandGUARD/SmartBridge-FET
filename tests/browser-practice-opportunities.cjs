@@ -40,6 +40,13 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
         if (url.pathname === '/auth/v1/token') data = session;
         if (url.pathname === '/rest/v1/users') data = request.headers().accept?.includes('vnd.pgrst.object') ? profile : [profile];
         if (url.pathname === '/rest/v1/rpc/my_feature_access') data = [{ feature_key: 'opportunities', is_enabled: true }];
+        if (url.pathname === '/functions/v1/generate-quiz') {
+          assert.deepEqual(request.postDataJSON(), { subject: 'Mathematics', grade: 'Grade 11', topic: 'Factorisation', question_count: 3, mode: 'private_practice' });
+          data = { mode: 'private_practice', basis: 'official_dbe_web', resources_used: [{ title: 'DBE Mathematics CAPS', url: 'https://www.education.gov.za/curriculum.pdf' }], questions: Array.from({length:3}, (_, n) => ({
+            question: 'Practice example ' + (n + 1), options: ['Option A', 'Option B', 'Option C', 'Option D'], correct_index: 0,
+            explanation: 'Worked explanation', source_indices: [1],
+          })) };
+        }
         if (url.pathname === '/rest/v1/quizzes') {
           if (nextQuizResponse === 'error') {
             nextQuizResponse = null;
@@ -67,6 +74,22 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       });
       await page.goto(`${base}/quiz`);
       await page.getByRole('heading', { name: 'Practice Quiz', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Make a private AI quiz', exact: true }).click();
+      await page.getByPlaceholder('e.g. factorising trinomials').fill('Factorisation');
+      await page.getByRole('button', { name: 'Generate private quiz', exact: true }).click();
+      await page.getByText(/official DBE website/).waitFor();
+      await page.getByRole('link', { name: 'DBE Mathematics CAPS' }).waitFor();
+      assert.equal(await page.getByText('Worked explanation', { exact: true }).count(), 0);
+      for (let index = 0; index < 3; index++) {
+        await page.getByRole('button', { name: index === 1 ? 'Option B' : 'Option A', exact: true }).click();
+        await page.getByText('Worked explanation', { exact: true }).waitFor();
+        await page.getByRole('button', { name: index === 2 ? 'See private quiz result' : 'Next AI practice question', exact: true }).click();
+      }
+      await page.getByRole('status').filter({ hasText: '2 of 3 correctly' }).waitFor();
+      assert.equal(writes.length, 0);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.getByRole('button', { name: 'Back to published quizzes', exact: true }).click();
+
       assert.equal(await page.getByLabel('Subject *', { exact: true }).innerText(), 'Mathematics');
       assert.equal(await page.getByLabel('Grade *', { exact: true }).innerText(), 'Grade 11');
       await page.getByLabel('Subject *', { exact: true }).click();

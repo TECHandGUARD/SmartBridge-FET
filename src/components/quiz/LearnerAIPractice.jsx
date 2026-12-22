@@ -1,0 +1,101 @@
+import { useState } from 'react';
+import { supabase } from '@/lib/supabaseClient';
+import { Button } from '@/components/ui/button';
+import { SUBJECTS } from '@/lib/subjects';
+
+const control = 'block w-full min-h-11 rounded-md border border-border bg-background px-3 py-2 mt-1';
+const grades = ['Grade 10', 'Grade 11', 'Grade 12'];
+
+export default function LearnerAIPractice({ initialGrade, initialSubject }) {
+  const [grade, setGrade] = useState(initialGrade || '');
+  const [subject, setSubject] = useState(initialSubject || '');
+  const [topic, setTopic] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+  const [quiz, setQuiz] = useState(null);
+  const [answers, setAnswers] = useState([]);
+  const [index, setIndex] = useState(0);
+
+  async function makeQuiz(event) {
+    event.preventDefault();
+    if (busy || !topic.trim() || !grade || !subject) return;
+    setFailure('');
+    setBusy(true);
+    setQuiz(null);
+    setIndex(0);
+    setAnswers([]);
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-quiz', {
+        body: { grade, subject, topic: topic.trim(), question_count: 3, mode: 'private_practice' },
+      });
+      if (error) {
+        const response = await error.context?.json?.().catch(() => null);
+        throw new Error(response?.error || 'Practice is temporarily unavailable. You can still use published quizzes.');
+      }
+      if (data?.mode !== 'private_practice' || data.questions?.length !== 3) {
+        throw new Error('No private practice quiz was returned. Try a narrower topic or use the published quizzes.');
+      }
+      setQuiz(data);
+    } catch (error) {
+      setFailure(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const question = quiz?.questions[index];
+  const choice = answers[index];
+  const finished = Boolean(quiz && !question);
+
+  return (
+    <section aria-labelledby="private-ai-practice" className="rounded-xl border p-4 space-y-4 min-w-0">
+      <h2 id="private-ai-practice" className="font-semibold text-xl">Make a private practice quiz</h2>
+      <p className="text-sm text-muted-foreground">Practise a topic from school and see an explanation after each answer. Questions and scores aren’t saved to a report or shared with other users. Enter the topic only, not names or contact details.</p>
+      <form onSubmit={makeQuiz} className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label>AI practice grade
+            <select className={control} value={grade} disabled={busy} required onChange={event => setGrade(event.target.value)}>
+              <option value="">Choose a grade</option>
+              {grades.map(name => <option key={name}>{name}</option>)}
+            </select>
+          </label>
+          <label>AI practice subject
+            <select className={control} value={subject} disabled={busy} required onChange={event => setSubject(event.target.value)}>
+              <option value="">Choose a subject</option>
+              {SUBJECTS.map(({ name }) => <option key={name}>{name}</option>)}
+            </select>
+          </label>
+        </div>
+        <label className="block">What did you cover in class?
+          <input className={control} value={topic} onChange={event => setTopic(event.target.value)} maxLength={150} disabled={busy} required placeholder="e.g. factorising trinomials" />
+        </label>
+        <Button className="min-h-11" type="submit" disabled={busy || !grade || !subject || !topic.trim()}>{busy ? 'Finding sources and preparing questions…' : 'Generate private quiz'}</Button>
+      </form>
+      {failure && <p role="alert" className="rounded-lg border p-3 text-sm">{failure}</p>}
+      {quiz && <p className="text-sm font-medium">Source: {quiz.basis === 'official_dbe_web' ? 'official DBE website (web-assisted)' : 'indexed CAPS material'}. AI practice can make mistakes; use the sources to check.</p>}
+      {question && (
+        <div className="space-y-2">
+          <h3 className="font-semibold break-words">Question {index + 1}: {question.question}</h3>
+          <fieldset className="grid gap-2" disabled={choice !== undefined}>
+            <legend className="sr-only">Pick one answer</legend>
+            {question.options.map((option, n) => (
+              <Button type="button" key={n} variant={n === choice ? 'default' : 'outline'} className="min-h-11 h-auto whitespace-normal justify-start text-left" onClick={() => setAnswers(values => [...values, n])}>{option}</Button>
+            ))}
+          </fieldset>
+          {choice !== undefined && <div role="status" className="rounded-lg bg-muted p-3 text-sm break-words">
+            <p className="font-semibold">{choice === question.correct_index ? 'Correct.' : 'Not quite.'} Answer: {question.options[question.correct_index]}</p>
+            <p>{question.explanation}</p>
+            <p>See {question.source_indices.length === 1 ? 'source' : 'sources'} {question.source_indices.join(', ')} below.</p>
+          </div>}
+          {choice !== undefined && <Button type="button" className="min-h-11" onClick={() => setIndex(n => n + 1)}>{index + 1 < quiz.questions.length ? 'Next AI practice question' : 'See private quiz result'}</Button>}
+        </div>
+      )}
+      {finished && <p role="status">You answered {answers.filter((choice, n) => choice === quiz.questions[n].correct_index).length} of {quiz.questions.length} correctly. Explain one answer in your own words before trying another set.</p>}
+      {quiz?.resources_used?.length > 0 && (
+        <ol className="list-decimal pl-5 text-sm break-words">
+          {quiz.resources_used.map((source, n) => <li key={n}>{source.url ? <a className="underline" href={source.url} target="_blank" rel="noreferrer">{source.title}</a> : <>{source.title}{source.page && ', p. ' + source.page}</>}</li>)}
+        </ol>
+      )}
+    </section>
+  );
+}

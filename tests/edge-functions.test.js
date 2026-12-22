@@ -133,6 +133,22 @@ test('AI quiz enforces scope evidence before calling the model, then validates i
  assert.equal(bad.status,422);assert.equal((await bad.json()).questions,undefined);
 });
 
+test('private learner practice uses indexed evidence first, then cited DBE web research only',async()=>{
+ const input={subject:'Mathematics',grade:'Grade 10',topic:'Factorisation',question_count:1,mode:'private_practice'};
+ let searches=0, generations=0;
+ const fetch=async()=>{generations++;return Response.json({choices:[{message:{content:JSON.stringify({questions:[quizDraftQuestion]})}}]});};
+ const search=host=>async()=>{searches++;return {text:'Grade 10 algebra includes factorising trinomials.',response:{body:{citations:[{url:'https://'+host+'/curriculum.pdf',title:'Reference'}]}}};};
+ const local=await edgeRuntime('generateQuiz',{client:withQuizEvidence(fakeClient(),[quizCapsSource]),fetch,research:search('www.education.gov.za')}).handle(request(input));
+ assert.equal(local.status,200);assert.equal((await local.json()).basis,'indexed_caps');assert.equal(searches,0);
+ const web=await edgeRuntime('generateQuiz',{client:withQuizEvidence(fakeClient(),[]),fetch,research:search('www.education.gov.za')}).handle(request(input));
+ assert.equal(web.status,200);
+ const result=await web.json();assert.equal(result.mode,'private_practice');assert.equal(result.basis,'official_dbe_web');assert.equal(result.review_required,false);
+ assert.equal(result.resources_used[0].url,'https://www.education.gov.za/curriculum.pdf');
+ assert.equal(searches,1);assert.equal(generations,2);
+ const unrelated=await edgeRuntime('generateQuiz',{client:withQuizEvidence(fakeClient(),[]),fetch,research:search('example.org')}).handle(request(input));
+ assert.equal(unrelated.status,422);assert.equal(generations,2);
+});
+
 test('study reminders accept stored seconds and record acceptance to skip a repeated scheduler call',async()=>{
  const Clock=class extends Date{constructor(...args){super(...(args.length?args:['2026-10-11T14:00:00Z']));}};
  const reminder={id:'reminder-id',student_email:'learner@example.test',day_of_week:'Sunday',subject:'Math',time:'16:00:00',is_active:true};let sends=0;

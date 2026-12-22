@@ -2,6 +2,8 @@ import { useAuth } from '@/lib/AuthContext';
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { SUBJECTS as SUBJECT_REGISTRY } from '@/lib/subjects';
+import LearnerAIPractice from '@/components/quiz/LearnerAIPractice';
+import { isReleaseFeatureEnabled } from '@/lib/release-scope';
 import { readStudyProfile } from '@/components/student/LearnerStudyProfile';
 import { supabase } from '@/lib/supabaseClient';
 import { Button } from '@/components/ui/button';
@@ -21,6 +23,7 @@ export default function PracticeQuiz() {
   const studySubjects = SUBJECT_REGISTRY.filter(item => studyProfile.subjects.includes(item.code)).map(item => item.name);
 
   const [stage, setStage] = useState('select'); // select | quiz | result
+  const [showPrivateQuiz, setShowPrivateQuiz] = useState(false);
   const [subject, setSubject] = useState(() => studySubjects.length === 1 ? studySubjects[0] : '');
   const [grade, setGrade] = useState(() => studyProfile.grade);
   const [term, setTerm] = useState('2');
@@ -182,12 +185,13 @@ export default function PracticeQuiz() {
     setSelected(null);
   };
 
-  if (stage === 'select') return <SelectStage profileSubjects={grade === studyProfile.grade ? studySubjects : []} subject={subject} setSubject={setSubject} grade={grade} setGrade={setGrade} term={term} setTerm={setTerm} quizSet={quizSet} setQuizSet={setQuizSet} onStart={startQuiz} pastResults={pastResults} loading={loading} notice={quizNotice?.selectionKey === selectionKey ? quizNotice.kind : null} />;
+  if (stage === 'select' && showPrivateQuiz) return <div className="max-w-3xl mx-auto p-4 space-y-4"><Button type="button" variant="outline" onClick={() => setShowPrivateQuiz(false)}>Back to published quizzes</Button><LearnerAIPractice initialGrade={grade} initialSubject={subject} /></div>;
+  if (stage === 'select') return <SelectStage onPrivateQuiz={user?.role === 'student' && isReleaseFeatureEnabled('externalAi') ? () => setShowPrivateQuiz(true) : undefined} profileSubjects={grade === studyProfile.grade ? studySubjects : []} subject={subject} setSubject={setSubject} grade={grade} setGrade={setGrade} term={term} setTerm={setTerm} quizSet={quizSet} setQuizSet={setQuizSet} onStart={startQuiz} pastResults={pastResults} loading={loading} notice={quizNotice?.selectionKey === selectionKey ? quizNotice.kind : null} />;
   if (stage === 'quiz') return <QuizStage questions={questions} currentQ={currentQ} selected={selected} showExplanation={showExplanation} quizTitle={quizTitle} metadata={quizMetadata} subject={subject} onAnswer={handleAnswer} onNext={handleNext} saving={loading} />;
   if (stage === 'result') return <ResultStage answers={answers} questions={questions} quizTitle={quizTitle} metadata={quizMetadata} subject={subject} onReset={resetQuiz} />;
 }
 
-function SelectStage({ profileSubjects, subject, setSubject, grade, setGrade, term, setTerm, quizSet, setQuizSet, onStart, pastResults, loading, notice }) {
+function SelectStage({ onPrivateQuiz, profileSubjects, subject, setSubject, grade, setGrade, term, setTerm, quizSet, setQuizSet, onStart, pastResults, loading, notice }) {
   const bySubject = pastResults.reduce((acc, r) => {
     if (!acc[r.subject]) acc[r.subject] = [];
     acc[r.subject].push(r.percentage);
@@ -204,6 +208,7 @@ function SelectStage({ profileSubjects, subject, setSubject, grade, setGrade, te
         <p className="text-muted-foreground">Five questions. A fresh perspective. Choose term practice or mixed revision, then use your feedback to plan the next step.</p>
       </div>
 
+      {onPrivateQuiz && <div className="mb-5 flex justify-center"><Button type="button" variant="outline" className="min-h-11" onClick={onPrivateQuiz}>Make a private AI quiz</Button></div>}
       <Card className="mb-6">
         <CardContent className="p-6 space-y-4">
           {profileSubjects.length > 1 && (
