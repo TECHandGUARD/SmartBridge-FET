@@ -5,14 +5,14 @@ import { supabase } from '@/lib/supabaseClient';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { TrendingUp, BookOpen, Star, Calendar, Trophy, Loader2, RefreshCw, Link2, Download } from 'lucide-react';
+import { TrendingUp, BookOpen, Calendar, Trophy, Loader2, RefreshCw, Link2, Download } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
-  RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis,
   LineChart, Line, CartesianGrid
 } from 'recharts';
 import { SUBJECTS } from '@/lib/subjects';
+import { subjectPracticeSummary } from '@/lib/learning-evidence';
 import { toast } from 'sonner';
 
 export default function ParentProgressDashboard({ user, onLinked = undefined }) {
@@ -98,28 +98,11 @@ export default function ParentProgressDashboard({ user, onLinked = undefined }) 
     sessions: p.study_sessions || 0,
   })).filter(d => d.sessions > 0);
 
-  const avgQuizScore = quizResults.length > 0
-    ? Math.round(quizResults.reduce((s, q) => s + (q.percentage || 0), 0) / quizResults.length)
-    : null;
+  const avgQuizScore = subjectPracticeSummary([], quizResults.map(result => ({ ...result, subject: 'Overall' })))[0]?.average ?? null;
 
   const totalStudySessions = progress.reduce((s, p) => s + (p.study_sessions || 0), 0);
 
-  // Subject mastery: combine quiz scores + resource access into a 0-100 mastery score per subject
-  const masteryData = progress.map(p => {
-    const subjectQuizzes = quizResults.filter(q => q.subject === p.subject);
-    const avgScore = subjectQuizzes.length > 0
-      ? Math.round(subjectQuizzes.reduce((s, q) => s + (q.percentage || 0), 0) / subjectQuizzes.length)
-      : 0;
-    const accessScore = Math.min((p.study_sessions || 0) * 10, 50); // up to 50 pts from resources
-    const quizScore = Math.round(avgScore * 0.5); // up to 50 pts from quizzes
-    const mastery = Math.min(accessScore + quizScore, 100);
-    return {
-      subject: (SUBJECTS.find(s => s.name === p.subject)?.icon || '') + ' ' + (p.subject?.substring(0, 10) || p.subject),
-      mastery,
-      quizAvg: avgScore,
-      resources: p.study_sessions || 0,
-    };
-  }).filter(d => d.mastery > 0);
+  const subjectEvidence = subjectPracticeSummary(progress, quizResults);
 
   const downloadPDF = () => {
     const doc = new jsPDF();
@@ -129,11 +112,11 @@ export default function ParentProgressDashboard({ user, onLinked = undefined }) 
 
     // Header
     doc.setFontSize(20); doc.setFont('helvetica', 'bold');
-    doc.text('SmartBridge FET — Monthly Progress Report', 14, y); y += 8;
+    doc.text('SmartBridge FET — Progress Snapshot', 14, y); y += 8;
     doc.setFontSize(10); doc.setFont('helvetica', 'normal');
     doc.setTextColor(100);
     doc.text(`Student: ${linked}`, 14, y); y += 5;
-    doc.text(`Report Period: ${monthYear}`, 14, y); y += 5;
+    doc.text(`Prepared: ${monthYear}`, 14, y); y += 5;
     doc.text(`Generated: ${now.toLocaleDateString('en-ZA')}`, 14, y); y += 10;
     doc.setDrawColor(200); doc.line(14, y, 196, y); y += 8;
 
@@ -152,24 +135,15 @@ export default function ParentProgressDashboard({ user, onLinked = undefined }) 
     doc.text('Subject Progress', 14, y); y += 7;
     doc.setFontSize(10); doc.setFont('helvetica', 'normal');
 
-    progress.forEach(p => {
+    subjectEvidence.forEach(({ subject, sessions, attempts, average }) => {
       if (y > 260) { doc.addPage(); y = 20; }
-      const subjectQuizzes = quizResults.filter(q => q.subject === p.subject);
-      const avgScore = subjectQuizzes.length > 0
-        ? Math.round(subjectQuizzes.reduce((s, q) => s + (q.percentage || 0), 0) / subjectQuizzes.length)
-        : null;
       doc.setFont('helvetica', 'bold');
-      doc.text(`${p.subject} (${p.grade})`, 14, y); y += 5;
+      doc.text(subject, 14, y); y += 5;
       doc.setFont('helvetica', 'normal');
-      doc.setTextColor(80);
-      doc.text(`  Study Sessions: ${p.study_sessions || 0}`, 14, y); y += 4;
-      if (avgScore !== null) { doc.text(`  Quiz Average: ${avgScore}%`, 14, y); y += 4; }
-      if (p.last_accessed) { doc.text(`  Last Studied: ${p.last_accessed}`, 14, y); y += 4; }
-      doc.setTextColor(0);
-      y += 3;
+      doc.text(`Study sessions: ${sessions}`, 14, y); y += 5;
+      doc.text(average === null ? 'No scored quizzes yet' : `Recent quiz average: ${average}% (${attempts} scored)`, 14, y); y += 7;
     });
-
-    if (progress.length === 0) { doc.text('No subject progress recorded yet.', 14, y); y += 8; }
+    if (!subjectEvidence.length) { doc.text('No subject practice recorded yet.', 14, y); y += 8; }
 
     // Recent quiz results
     if (quizResults.length > 0) {
@@ -209,19 +183,19 @@ export default function ParentProgressDashboard({ user, onLinked = undefined }) 
     <div className="space-y-4">
       {/* Link control */}
       <ParentChildLink user={user} />
-      {approved.length > 1 && <select aria-label="Learner report" value={learnerId} onChange={event => setSelectedId(event.target.value)}>
+      {approved.length > 1 && <select className="max-w-full min-h-11 rounded-md border px-2" aria-label="Learner report" value={learnerId} onChange={event => setSelectedId(event.target.value)}>
         {approved.map(link => <option key={link.id} value={link.student_id}>{link.student_email}</option>)}
       </select>}
       {!linked ? <p className="text-sm text-muted-foreground">Reports become available after the learner approves your request.</p> : (
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm">
-            <Badge className="bg-green-100 text-green-700 gap-1"><Link2 className="w-3 h-3" /> Linked: {linked}</Badge>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 max-w-full text-sm">
+            <Badge className="bg-green-100 text-green-700 gap-1 max-w-full"><Link2 className="w-3 h-3 shrink-0" /><span className="min-w-0 break-all">Linked: {linked}</span></Badge>
           </div>
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => loadChildData(learnerId)} disabled={loading}>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" className="min-h-11 text-xs gap-1" onClick={() => loadChildData(learnerId)} disabled={loading}>
               <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} /> Refresh
             </Button>
-            <Button size="sm" className="h-7 text-xs gap-1 bg-primary" onClick={downloadPDF} disabled={loading || progress.length === 0}>
+            <Button size="sm" className="min-h-11 text-xs gap-1 bg-primary" onClick={downloadPDF} disabled={loading || subjectEvidence.length === 0}>
               <Download className="w-3 h-3" /> Download PDF
             </Button>
           </div>
@@ -277,38 +251,27 @@ export default function ParentProgressDashboard({ user, onLinked = undefined }) 
             </Card>
           )}
 
-          {/* Subject Mastery Radar */}
-          {masteryData.length > 0 && (
+          {subjectEvidence.length > 0 && (
             <Card className="border-border">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base font-playfair flex items-center gap-2">
-                  <Star className="w-4 h-4 text-amber-500" /> Subject Mastery
-                </CardTitle>
-                <p className="text-xs text-muted-foreground">Mastery score (0–100) based on quiz performance + study sessions per subject.</p>
+                <h2 className="font-semibold text-base font-playfair">Practice by subject</h2>
+                <p className="text-sm text-muted-foreground">
+                  Study sessions show activity. Recent quiz scores show performance on the questions attempted, not overall mastery.
+                </p>
               </CardHeader>
               <CardContent>
-                <ResponsiveContainer width="100%" height={260}>
-                  <RadarChart data={masteryData}>
-                    <PolarGrid stroke="hsl(var(--border))" />
-                    <PolarAngleAxis dataKey="subject" tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} />
-                    <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fontSize: 9 }} />
-                    <Radar name="Mastery" dataKey="mastery" stroke="hsl(var(--primary))" fill="hsl(var(--primary))" fillOpacity={0.25} />
-                    <Tooltip formatter={(v) => [`${v}%`, 'Mastery']} />
-                  </RadarChart>
-                </ResponsiveContainer>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2">
-                  {masteryData.map(d => (
-                    <div key={d.subject} className="bg-muted/50 rounded-lg px-3 py-2">
-                      <p className="text-xs font-medium truncate">{d.subject}</p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <div className="flex-1 h-1.5 bg-border rounded-full overflow-hidden">
-                          <div className="h-full bg-primary rounded-full" style={{ width: `${d.mastery}%` }} />
-                        </div>
-                        <span className="text-xs font-bold text-primary">{d.mastery}%</span>
-                      </div>
-                    </div>
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {subjectEvidence.map(({ subject, sessions, attempts, average }) => (
+                    <li key={subject} className="rounded-xl border p-3">
+                      <p className="font-semibold break-words">{subject}</p>
+                      <p className="text-sm">{sessions} recorded study {sessions === 1 ? 'session' : 'sessions'}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {average === null ? 'No scored quizzes yet' : `${average}% average across ${attempts} recent ${attempts === 1 ? 'quiz' : 'quizzes'}`}
+                      </p>
+                    </li>
                   ))}
-                </div>
+                </ul>
+                <p className="text-sm mt-4">Ask your learner to explain one missed question, then agree on what to practise next.</p>
               </CardContent>
             </Card>
           )}

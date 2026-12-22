@@ -1,3 +1,4 @@
+import { assessmentNextStep } from '@/lib/assessment-workflow';
 import useAssessmentDraft from '@/hooks/useAssessmentDraft';
 import {useState,useEffect,useCallback} from 'react';
 import {useAuth} from '@/lib/AuthContext';
@@ -58,14 +59,15 @@ function TutorCentre({user}){
  </CardContent></Card>
  <Card className="min-w-0 overflow-hidden"><CardHeader><CardTitle>Assessment management and marking</CardTitle></CardHeader><CardContent className="space-y-4">
  {!items.length&&<p>No assessments created.</p>}
- {items.map(a=><div key={a.id} className="border rounded p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><div><strong>{a.title}</strong><p>{a.kind} · {a.subject} · {a.max_marks} marks · {a.status} · Review: {a.moderation_status||'pending'}</p>{a.moderation_reason&&<p className="text-sm">Moderator: {a.moderation_reason}</p>}<p className="text-xs">Due {new Date(a.due_at).toLocaleString()}</p></div>{a.status==='draft'&&a.moderation_status==='approved'?<Button disabled={busy} onClick={()=>changeStatus(a,'published')}>Publish</Button>:a.status==='draft'&&a.moderation_status==='rejected'?<Button disabled={busy} variant="outline" onClick={()=>resubmit(a)}>Request another review</Button>:a.status==='published'?<Button disabled={busy} variant="outline" onClick={()=>changeStatus(a,'closed')}>Close</Button>:null}</div>
+ {items.map(a=>{const nextStep=assessmentNextStep(a,subs);return <div key={a.id} className="border rounded-xl p-3 space-y-3"><div className="flex flex-wrap justify-between gap-2"><div><strong>{a.title}</strong><p>{a.kind} · {a.subject} · {a.max_marks} marks · {a.status} · Review: {a.moderation_status||'pending'}</p>{a.moderation_reason&&<p className="text-sm">Moderator: {a.moderation_reason}</p>}<p className="text-xs">Due {new Date(a.due_at).toLocaleString()}</p></div>{a.status==='draft'&&a.moderation_status==='approved'?<Button disabled={busy} onClick={()=>changeStatus(a,'published')}>Publish</Button>:a.status==='draft'&&a.moderation_status==='rejected'?<Button disabled={busy} variant="outline" onClick={()=>resubmit(a)}>Request another review</Button>:a.status==='published'?<Button disabled={busy} variant="outline" onClick={()=>changeStatus(a,'closed')}>Close</Button>:null}</div>
+ {nextStep&&<p className="rounded-lg bg-muted/50 p-3 text-sm font-medium">{nextStep}</p>}
  {subs.filter(s=>s.assessment_id===a.id).map(s=><div key={s.id} className="bg-muted/30 rounded p-3 space-y-2"><p className="text-sm">{students.find(x=>x.id===s.student_id)?.name||'Learner'} · {s.status} {s.score!==null?'· '+s.score+'/'+a.max_marks:''}</p>
  {s.status!=='in_progress'&&<>{a.questions.map((q,i)=><p key={i} className="text-sm"><strong>Question {i+1}:</strong> {q.prompt} — {String(s.answers?.[i]??'No answer')}</p>)}
  {s.attachment_path&&<Button variant="outline" onClick={()=>openFile(s.attachment_path)}>View uploaded work</Button>}
  <Input aria-label="Mark" type="number" min="0" max={a.max_marks} placeholder="Score" value={marking[s.id]?.score??s.score??''} onChange={e=>setMarking(m=>({...m,[s.id]:{...m[s.id],score:e.target.value}}))}/>
- <Textarea aria-label="Feedback" placeholder="Tutor feedback" maxLength={5000} value={marking[s.id]?.feedback??s.feedback??''} onChange={e=>setMarking(m=>({...m,[s.id]:{...m[s.id],feedback:e.target.value}}))}/>
+ <Textarea aria-label="Feedback" placeholder="What went well? What should the learner try next?" maxLength={5000} value={marking[s.id]?.feedback??s.feedback??''} onChange={e=>setMarking(m=>({...m,[s.id]:{...m[s.id],feedback:e.target.value}}))}/>
  <Button disabled={busy} onClick={()=>mark(s,a)}>Save mark and feedback</Button></>}
- </div>)}</div>)}
+ </div>)}</div>;})}
  </CardContent></Card></div>;
 }
 function StudentCentre(){

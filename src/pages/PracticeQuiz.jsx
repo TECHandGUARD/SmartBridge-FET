@@ -33,6 +33,8 @@ export default function PracticeQuiz() {
   const [quizTitle, setQuizTitle] = useState('');
   const [quizId, setQuizId] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [quizNotice, setQuizNotice] = useState(null);
+  const selectionKey = JSON.stringify([subject, grade, term, quizSet]);
 
   const loadPastResults = useCallback(async () => {
     if (!user?.email) return;
@@ -62,6 +64,7 @@ export default function PracticeQuiz() {
       return;
     }
 
+    setQuizNotice(null);
     setLoading(true);
     try {
       // Try to find a published quiz for this subject
@@ -85,7 +88,7 @@ export default function PracticeQuiz() {
         qId = data[0].id;
         setQuizMetadata(data[0].metadata || {});
       } else {
-        toast.info('No published practice quiz is available for this subject, grade, term and set yet.');
+        setQuizNotice({ kind: 'missing', selectionKey });
         return;
       }
 
@@ -100,7 +103,7 @@ export default function PracticeQuiz() {
       setStage('quiz');
     } catch (err) {
       console.error('Error starting quiz:', err);
-      toast.error('Failed to start quiz');
+      setQuizNotice({ kind: 'error', selectionKey });
     } finally {
       setLoading(false);
     }
@@ -177,12 +180,12 @@ export default function PracticeQuiz() {
     setSelected(null);
   };
 
-  if (stage === 'select') return <SelectStage subject={subject} setSubject={setSubject} grade={grade} setGrade={setGrade} term={term} setTerm={setTerm} quizSet={quizSet} setQuizSet={setQuizSet} onStart={startQuiz} pastResults={pastResults} loading={loading} />;
+  if (stage === 'select') return <SelectStage subject={subject} setSubject={setSubject} grade={grade} setGrade={setGrade} term={term} setTerm={setTerm} quizSet={quizSet} setQuizSet={setQuizSet} onStart={startQuiz} pastResults={pastResults} loading={loading} notice={quizNotice?.selectionKey === selectionKey ? quizNotice.kind : null} />;
   if (stage === 'quiz') return <QuizStage questions={questions} currentQ={currentQ} selected={selected} showExplanation={showExplanation} quizTitle={quizTitle} metadata={quizMetadata} subject={subject} onAnswer={handleAnswer} onNext={handleNext} saving={loading} />;
   if (stage === 'result') return <ResultStage answers={answers} questions={questions} quizTitle={quizTitle} metadata={quizMetadata} subject={subject} onReset={resetQuiz} />;
 }
 
-function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quizSet, setQuizSet, onStart, pastResults, loading }) {
+function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quizSet, setQuizSet, onStart, pastResults, loading, notice }) {
   const bySubject = pastResults.reduce((acc, r) => {
     if (!acc[r.subject]) acc[r.subject] = [];
     acc[r.subject].push(r.percentage);
@@ -203,7 +206,7 @@ function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quiz
         <CardContent className="p-6 space-y-4">
           <div>
             <label htmlFor="quiz-subject" className="text-sm font-medium mb-1.5 block">Subject *</label>
-            <Select value={subject} onValueChange={setSubject}>
+            <Select disabled={loading} value={subject} onValueChange={setSubject}>
               <SelectTrigger id="quiz-subject"><SelectValue placeholder="Choose a subject…" /></SelectTrigger>
               <SelectContent>
                 {SUBJECTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
@@ -212,7 +215,7 @@ function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quiz
           </div>
           <div>
             <label htmlFor="quiz-grade" className="text-sm font-medium mb-1.5 block">Grade *</label>
-            <Select value={grade} onValueChange={setGrade}>
+            <Select disabled={loading} value={grade} onValueChange={setGrade}>
               <SelectTrigger id="quiz-grade"><SelectValue placeholder="Choose your grade" /></SelectTrigger>
               <SelectContent>
                 {GRADES.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
@@ -221,12 +224,12 @@ function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quiz
           </div>
           <div>
             <label htmlFor="quiz-term" className="text-sm font-medium mb-1.5 block">Term *</label>
-            <Select value={term} onValueChange={setTerm}>
+            <Select disabled={loading} value={term} onValueChange={setTerm}>
               <SelectTrigger id="quiz-term"><SelectValue /></SelectTrigger>
               <SelectContent>{['2', '3', '4'].map(t => <SelectItem key={t} value={t}>Term {t}{t === '4' ? ' · Year-end practice' : ''}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          <fieldset className="space-y-3">
+          <fieldset className="space-y-3" disabled={loading}>
             <legend className="text-sm font-medium mb-2">Choose your quiz set</legend>
             {[
               { id: 'A', title: 'Term-focused practice', detail: 'Five questions on selected topics in your chosen term.' },
@@ -244,6 +247,18 @@ function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quiz
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChevronRight className="w-4 h-4" />}
             {loading ? 'Loading...' : 'Start Quiz'}
           </Button>
+          {notice === 'missing' && (
+            <div role="status" className="rounded-xl border bg-muted/50 p-4 text-sm">
+              <p className="font-semibold">No published quiz for {grade} {subject}, Term {term}, Set {quizSet}.</p>
+              <p className="mt-1">Try the other set, or browse study guides. Guides cover selected topics; check the topic before you start.</p>
+              <Link to="/learn" className="mt-2 inline-flex min-h-11 items-center font-medium text-primary underline">Browse study guides</Link>
+            </div>
+          )}
+          {notice === 'error' && (
+            <p role="alert" className="rounded-xl border border-destructive/50 p-4 text-sm">
+              The quiz could not load. Your choices are still selected. Select Start Quiz to try again.
+            </p>
+          )}
         </CardContent>
       </Card>
 

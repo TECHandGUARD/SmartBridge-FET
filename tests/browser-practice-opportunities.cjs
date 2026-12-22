@@ -28,6 +28,7 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       const session = { access_token: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test', refresh_token: 'fixture-only', expires_at: 4102444800, expires_in: 3600, token_type: 'bearer', user: authUser };
       await context.addInitScript(({ session, key }) => localStorage.setItem(key, JSON.stringify(session)), { session, key: `sb-${project}-auth-token` });
       let savedDates = [];
+      let nextQuizResponse = null;
       await context.route('**/*', route => {
         const host = new URL(route.request().url()).hostname;
         return host === new URL(base).hostname || host.endsWith('.supabase.co') ? route.continue() : route.abort();
@@ -40,6 +41,14 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
         if (url.pathname === '/rest/v1/users') data = request.headers().accept?.includes('vnd.pgrst.object') ? profile : [profile];
         if (url.pathname === '/rest/v1/rpc/my_feature_access') data = [{ feature_key: 'opportunities', is_enabled: true }];
         if (url.pathname === '/rest/v1/quizzes') {
+          if (nextQuizResponse === 'error') {
+            nextQuizResponse = null;
+            return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'Fixture unavailable' }) });
+          }
+          if (nextQuizResponse === 'missing') {
+            nextQuizResponse = null;
+            return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+          }
           queries.push(url);
           assert.equal(url.searchParams.get('is_published'), 'eq.true');
           assert.equal(url.searchParams.get('quiz_type'), 'eq.practice');
@@ -66,7 +75,16 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       await page.getByLabel('Term *', { exact: true }).click();
       await page.getByRole('option', { name: 'Term 3', exact: true }).click();
       await page.getByRole('radio', { name: /Set B/ }).check();
-      await page.getByRole('button', { name: 'Start Quiz', exact: true }).click();
+      const start = page.getByRole('button', { name: 'Start Quiz', exact: true });
+      nextQuizResponse = 'missing';
+      await start.click();
+      await page.getByText('No published quiz for Grade 12 isiZulu HL, Term 3, Set B.', { exact: true }).waitFor();
+      assert.equal(await page.getByRole('link', { name: 'Browse study guides' }).getAttribute('href'), '/learn');
+      nextQuizResponse = 'error';
+      await start.click();
+      await page.getByRole('alert').filter({ hasText: 'Your choices are still selected' }).waitFor();
+      assert.ok(await page.getByRole('radio', { name: /Set B/ }).isChecked());
+      await start.click();
       const quiz = quizzes.find(q => q.subject === 'isiZulu HL' && q.grade === 'Grade 12' && q.metadata.term === 3 && q.metadata.set_id === 'B');
       await page.getByText(quiz.questions[0].question, { exact: true }).waitFor();
       assert.equal(await page.locator('[lang="zu"]').count(), 1);
