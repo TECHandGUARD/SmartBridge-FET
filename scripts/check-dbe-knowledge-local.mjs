@@ -11,23 +11,45 @@ import { edgeRuntime, fakeClient } from '../tests/helpers/edge-runtime.js';
 import { indexedTrialTransport, pilotModel, trialCredential } from './lib/learner-trial-provider.mjs';
 import { localTrialTransport, localTrialModel, localTrialCredential } from './lib/learner-local-trial-provider.mjs';
 
+import { lunaTrialTransport, lunaTrialModel, lunaTrialCredential } from './lib/learner-openai-trial-provider.mjs';
+
 const [pdfDir, mode, evidencePath] = process.argv.slice(2);
 const local = mode === '--local-model-indexed';
-const real = local || mode === '--real-indexed';
-const model = local ? localTrialModel : pilotModel;
+const openai = mode === '--openai-indexed';
+const prepare = mode === '--prepare-comparison';
+const real = local || openai || prepare || mode === '--real-indexed';
+const model = local ? localTrialModel : openai ? lunaTrialModel : pilotModel;
 if (!pdfDir || (mode && !real) || (real && !evidencePath) || process.argv.length > 5) {
-  throw new Error('Usage: node scripts/check-dbe-knowledge-local.mjs <verified-pdf-directory> [--real-indexed|--local-model-indexed <new-evidence-file>]');
+  throw new Error('Usage: node scripts/check-dbe-knowledge-local.mjs <verified-pdf-directory> [--real-indexed|--openai-indexed|--local-model-indexed|--prepare-comparison <new-evidence-file>]');
 }
-const credential = local ? localTrialCredential : real ? trialCredential(process.env) : null;
+const credential = local ? localTrialCredential : openai ? lunaTrialCredential(process.env) :
+  prepare ? 'fixture-not-a-credential' : real ? trialCredential(process.env) : null;
+const hashPrompt = messages => createHash('sha256').update(JSON.stringify(messages)).digest('hex');
 const captured = [];
-const transport = local ? localTrialTransport(async (target, options) => {
+let capturePreparedBody;
+const capture = async (target, options) => {
+  const response = await fetch(target, options);
+  const result = await response.clone().json().catch(() => null);
+  captured.push({usage:result?.usage ?? null});
+  return response;
+};
+let preparedCalls = 0;
+const transport = prepare ? {
+  get calls(){return preparedCalls;}, stopped:false, forSubject(){return async (target, options) => {
+    assert.equal(target, 'https://api.groq.com/openai/v1/chat/completions');
+    assert.ok(preparedCalls < 4);
+    preparedCalls++;
+    capturePreparedBody = JSON.parse(options.body).messages;
+    return Response.json({choices:[{message:{content:'{"questions":[]}'}}]});
+  }}
+} : openai ? lunaTrialTransport(credential, capture) : local ? localTrialTransport(async (target, options) => {
   const start = Date.now();
   const response = await fetch(target, options);
   const result = await response.clone().json().catch(() => null);
   captured.push({duration_seconds: Math.round((Date.now() - start) / 1000),
     finish_reason:result?.choices?.[0]?.finish_reason, content:result?.choices?.[0]?.message?.content});
   return response;
-}) : real ? indexedTrialTransport(credential) : null;
+}) : real ? indexedTrialTransport(credential, capture) : null;
 
 const manifest = JSON.parse(readFileSync('docs/curriculum/dbe-fet-source-manifest.json', 'utf8'));
 assert.deepEqual(manifest.subjects.map(item => [item.code, item.subject]), SUBJECTS.map(item => [item.code, item.name]));
@@ -110,7 +132,7 @@ try {
   const executePilot = async (sample, { topic = sample.topic, web = false, fixtureOutput = sample } = {}) => {
     const learner = fakeClient();
     const fallbackRpc = learner.rpc;
-    let retrieved = [], searches = 0, generations = 0;
+    let retrieved = [], searches = 0, generations = 0, requestFingerprint = null;
     learner.rpc = async (fn, args) => {
       if (fn !== 'search_learning_knowledge') return fallbackRpc(fn, args);
       assert.equal(args.p_subject, sample.subject);
@@ -123,7 +145,10 @@ try {
     const runtime = edgeRuntime('generateQuiz', {
       client: learner, env: {LEARNER_PRIVATE_PRACTICE_ENABLED: 'true',
         ...(real ? { GROQ_API_KEY: credential, GROQ_MODEL: model } : {}) },
-      ...(real ? { fetch: transport.forSubject(), research: async () => {
+      ...(real ? { fetch: ((send) => async (target, options) => {
+        requestFingerprint ??= hashPrompt(JSON.parse(options.body).messages);
+        return send(target, options);
+      })(transport.forSubject()), research: async () => {
         throw new Error('Web search is disabled for the indexed-only real-provider trial.');
       }} : {
       research: async () => {
@@ -155,7 +180,7 @@ try {
       body:JSON.stringify({grade:'Grade 10',subject:sample.subject,topic,question_count:real ? 3 : 1,mode:'private_practice'})
     }));
     assert.equal(learner.calls.some(call => ['insert','update','upsert'].includes(call.operation)), false, 'No application writes from quiz handler');
-    return {status:response.status, payload:await response.json(), searches, generations, retrieved};
+    return {status:response.status, payload:await response.json(), searches, generations, retrieved, requestFingerprint};
   };
 
   if (real) {
@@ -165,7 +190,7 @@ try {
     writeFileSync(evidencePath, JSON.stringify({mode:mode.slice(2), model, createdAt:now, results:[]}, null, 2), {mode:0o600,flag:'wx'});
     for (const sample of selectedPilot) {
       if (transport.stopped) break;
-      if (!local && transport.calls > 0) await new Promise(resolve => setTimeout(resolve, 7100));
+      if (!local && !openai && !prepare && transport.calls > 0) await new Promise(resolve => setTimeout(resolve, 7100));
       const priorCaptureCount = captured.length;
       const result = await executePilot(sample);
       const valid = result.status === 200 && result.payload.basis === 'indexed_caps' &&
@@ -173,16 +198,20 @@ try {
         result.payload.resources_used.every((citation, index) => citation.page === result.retrieved[index]?.page_number);
       evidence.push({subject:sample.subject,grade:'Grade 10',topic:sample.topic,
         httpStatus:result.status,shapeAndPageCheck:valid,needsTeacherReview:true,
+        requestFingerprint:result.requestFingerprint,
+        ...(prepare ? {messages:capturePreparedBody, pdf: manifest.subjects.find(row => row.subject === sample.subject).atp.find(row => row.grade === 'Grade 10').url,
+          sourcePages:result.retrieved.map(({page_number}) => page_number)} : {}),
+        ...(!prepare && !local ? {usage:captured.length > priorCaptureCount ? captured.at(-1).usage : null} : {}),
         ...(valid ? {draft:result.payload} : {}),
         ...(local ? {transport: captured.length > priorCaptureCount ? captured.at(-1) : null,
           sourcePages:result.retrieved.map(({page_number}) => page_number)} : {})});
       writeFileSync(evidencePath, JSON.stringify({mode:mode.slice(2),model,createdAt:now,results:evidence}, null, 2));
-      console.log(`${valid ? 'PASS technical checks' : 'NOT VERIFIED'}: ${sample.subject}. Teacher review remains required.`);
+      console.log(prepare ? `Prepared matching prompt: ${sample.subject}` : `${valid ? 'PASS technical checks' : 'NOT VERIFIED'}: ${sample.subject}. Teacher review remains required.`);
     }
-    if (evidence.length !== selectedPilot.length || evidence.some(caseResult => !caseResult.shapeAndPageCheck)) {
+    if (evidence.length !== selectedPilot.length || evidence.some(caseResult => prepare ? !caseResult.requestFingerprint || !caseResult.messages : !caseResult.shapeAndPageCheck)) {
       process.exitCode = 1;
     }
-    console.log(`Completed ${evidence.length}/${selectedPilot.length} isolated cases using ${transport.calls} model requests. No web search or hosted app writes.`);
+    console.log(`Completed ${evidence.length}/${selectedPilot.length} isolated cases using ${prepare ? 0 : transport.calls} model requests. No web search or hosted app writes.`);
   } else {
   for (const sample of pilot) {
     const run = await executePilot(sample);
