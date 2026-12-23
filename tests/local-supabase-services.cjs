@@ -335,6 +335,18 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  ok(await chatParent.client.rpc('send_direct_message',{to_user:student.id,message_text:'Linked parent message',client_request_id:randomUUID()}));
  ok(await student.client.rpc('respond_parent_link',{link_id:messageLink.id,decision:'revoked'}));
  assert.ok((await chatParent.client.rpc('send_direct_message',{to_user:student.id,message_text:'Revoked link message',client_request_id:randomUUID()})).error);
+ // Unused legacy discussions must deny all direct client operations.
+ for (const client of [createClient(url,status.ANON_KEY,options),student.client,other.client,parent.client,tutor.client]) {
+   for (const table of ['discussion_posts','discussion_answers']) {
+     const denied=await client.from(table).select('id').limit(1);
+     assert.ok(denied.error,'Legacy discussion read must be denied for '+table);
+     assert.ok((await client.from(table).insert({id:randomUUID()})).error,'Legacy discussion insert must be denied for '+table);
+     assert.ok((await client.from(table).update({id:randomUUID()}).eq('id',randomUUID())).error,'Legacy discussion update must be denied for '+table);
+     assert.ok((await client.from(table).delete().eq('id',randomUUID())).error,'Legacy discussion delete must be denied for '+table);
+   }
+ }
+ for (const table of ['discussion_posts','discussion_answers']) assert.ok(!(await admin.from(table).select('id').limit(1)).error,'Trusted service retains operational access');
+ console.log('PASS: retired discussion API denied to anonymous and signed-in roles; active forum tested next');
  const forum=ok(await student.client.from('forum_posts').insert({title:'Free forum discussion',category:'General',body:'Ordinary non-AI question',author_id:student.id,author_email:student.email,author_name:'Disposable learner',is_removed:false}).select('id').single());
  const commentArgs={target_post:forum.id,comment_text:'Free ordinary parent reply',client_request_id:randomUUID()};
  const forumReply=ok(await chatParent.client.rpc('submit_forum_comment',commentArgs));
