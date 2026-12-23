@@ -4,7 +4,7 @@ import {formatOpportunityDate} from '@/lib/opportunity-dates';
 import FileLink from '@/components/operations/FileLink';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { GitCompareArrows, X, ExternalLink, CheckCircle2, AlertCircle, Info, GraduationCap, Loader2 } from 'lucide-react';
+import { GitCompareArrows, X, ExternalLink, AlertCircle, Info, GraduationCap, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 const VERIFIED_GUIDANCE={
