@@ -418,9 +418,12 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  ok(await student.client.rpc('join_study_room',{chosen_room:'math'}));
  const intent={room_id:'math',type:'Note',title:'Local runtime note',body:'Disposable fixture',request_id:randomUUID()};
  async function post(){const result=await fetch(url+'/functions/v1/moderate-post',{method:'POST',headers:{Authorization:'Bearer '+student.token,apikey:status.ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify(intent)});assert.equal(result.status,200);return result.json();}
- const submitted=await post();assert.equal(submitted.status,'pending');assert.equal((await post()).id,submitted.id);
+ const submitted=await post();assert.equal(submitted.status,'approved');assert.equal((await post()).id,submitted.id);
  assert.deepEqual(ok(await other.client.from('study_room_posts').select('id').eq('id',submitted.id)),[]);
- console.log('PASS: real Edge authorization/runtime, queued study content and idempotent retry');
+ ok(await other.client.rpc('join_study_room',{chosen_room:'math'}));
+ assert.equal(ok(await other.client.from('study_room_posts').select('id').eq('id',submitted.id)).length,1,'Joined peer must see new post immediately');
+ const privateId=await other.client.from('study_room_posts').select('author_id').eq('id',submitted.id);assert.ok(privateId.error,'Peer must not receive author account ID');
+ console.log('PASS: real Edge authorization/runtime, immediately published study content, peer privacy and idempotent retry');
  const notificationResponse=await fetch(url+'/functions/v1/dispatch-notifications',{method:'POST',headers:{Authorization:'Bearer '+student.token,apikey:status.ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({event_ids:cancelled.notification_ids})});
  assert.equal(notificationResponse.status,200);const queued=await notificationResponse.json();assert.equal(queued.failed,2);assert.equal(queued.delivered,false);
  assert.equal(ok(await admin.from('action_notifications').select('email_status').eq('id',cancelled.notification_ids[0]).single()).email_status,'failed');
