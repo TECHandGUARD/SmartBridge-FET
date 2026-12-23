@@ -23,7 +23,7 @@ async function prepare(file){
   throw new Error('The processed image is too large. Choose a smaller image.');
  }finally{URL.revokeObjectURL(source);}
 }
-export function StudyImagePicker({images,onChange,disabled=false,label='Images (optional)',onBusy}){
+export function StudyImagePicker({images,onChange,disabled=false,uploadsEnabled=true,label='Images (optional)',onBusy}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const change=async event=>{
   const files=Array.from(event.target.files||[]);event.target.value='';setError('');
@@ -35,10 +35,11 @@ export function StudyImagePicker({images,onChange,disabled=false,label='Images (
  };
  return <fieldset className="space-y-2 min-w-0" disabled={disabled||busy}><legend className="text-sm font-medium">{label}</legend>
  <p className="text-xs text-muted-foreground">Share only schoolwork. Up to 3 JPEG, PNG or WebP images, each strictly below 1 MB. Do not share faces, contact details or private documents.</p>
- <input aria-label={label} type="file" multiple accept="image/jpeg,image/png,image/webp" className="block w-full min-w-0 text-sm" onChange={change} disabled={images.length>=3}/>
+ <input aria-label={label} type="file" multiple accept="image/jpeg,image/png,image/webp" className="block w-full min-w-0 text-sm" onChange={change} disabled={!uploadsEnabled||images.length>=3}/>{!uploadsEnabled&&<p role="status" className="text-xs">New image uploads are paused. You can remove attached images and send text.</p>}
  {busy&&<p role="status" className="text-xs">Preparing images…</p>}{error&&<p role="alert" className="text-sm">{error}</p>}
  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{images.map((base64,index)=><div key={index} className="min-w-0 space-y-1"><img src={'data:image/jpeg;base64,'+base64} alt={'Selected study image '+(index+1)} className="w-full h-28 object-contain border rounded"/><Button type="button" variant="outline" size="sm" onClick={()=>onChange(images.filter((_,i)=>i!==index))}>Remove image {index+1}</Button></div>)}</div></fieldset>;
 }
+export async function loadStudyImageMode(){const {data,error}=await supabase.rpc('study_image_mode');if(error||typeof data?.uploads_enabled!=='boolean'||typeof data?.peer_reads_enabled!=='boolean')throw new Error('Study image controls unavailable');return data;}
 export async function loadStudyImagePaths(postIds=[],replyIds=[]){
  const {data,error}=await supabase.rpc('study_image_paths',{post_ids:postIds,reply_ids:replyIds});
  if(error||!Array.isArray(data))throw new Error('Study images unavailable');
