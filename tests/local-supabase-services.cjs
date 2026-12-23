@@ -427,6 +427,12 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  const fixtureJpeg='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD6pooooA//2Q==';
  const imageIntent={room_id:'math',type:'Note',title:'Synthetic image note',body:'Private fixture',request_id:randomUUID(),images:[fixtureJpeg,fixtureJpeg,fixtureJpeg]};
  const sendImage=async(body)=>fetch(url+'/functions/v1/moderate-post',{method:'POST',headers:{Authorization:'Bearer '+student.token,apikey:status.ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const initialMode=ok(await student.client.rpc('study_image_mode'));
+ assert.equal(initialMode.uploads_enabled,false,'Initial pilot starts with image uploads paused');
+ assert.equal(initialMode.peer_reads_enabled,false,'Initial pilot starts with image delivery paused');
+ assert.equal((await sendImage({...imageIntent,request_id:randomUUID()})).status,403,'Actual Edge denies image uploads before admin activation');
+ ok(await operator.client.rpc('set_study_image_controls',{allow_uploads:true,allow_peer_reads:true,reason:'Disposable initial enablement'}));
+ console.log('PASS: initial text-only pilot denies images until authenticated administrator activation');
  let uploadedStudyImage=await sendImage(imageIntent);assert.equal(uploadedStudyImage.status,200,await uploadedStudyImage.clone().text());const imagePost=await uploadedStudyImage.json();
  uploadedStudyImage=await sendImage(imageIntent);assert.equal(uploadedStudyImage.status,200);assert.equal((await uploadedStudyImage.json()).id,imagePost.id);
  const imagePaths=ok(await other.client.rpc('study_image_paths',{post_ids:[imagePost.id],reply_ids:[]}));assert.equal(imagePaths.length,3);
