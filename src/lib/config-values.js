@@ -42,10 +42,12 @@ export function readPublicConfig(env = {}, currentOrigin = '') {
   };
   const bankValues = Object.values(bank);
   if (bankValues.some(Boolean) && !bankValues.every(Boolean)) errors.push('EFT requires all four VITE_EFT_* settings.');
-  let supportEmail = value('VITE_SUPPORT_EMAIL') || 'aneleq@techandguard.co.za';
+  let supportEmail = value('VITE_SUPPORT_EMAIL') || 'info@techandguard.co.za';
+  // Retired deployment values must not expose an inactive contact.
+  if (supportEmail.toLowerCase() === 'aneleq@techandguard.co.za') supportEmail = 'info@techandguard.co.za';
   if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(supportEmail)) {
     errors.push('VITE_SUPPORT_EMAIL must be a valid email address.');
-    supportEmail = 'aneleq@techandguard.co.za';
+    supportEmail = 'info@techandguard.co.za';
   }
   if(value('VITE_PAYMENTS_API_ENABLED') && !['true','false'].includes(value('VITE_PAYMENTS_API_ENABLED'))) errors.push('VITE_PAYMENTS_API_ENABLED must be true or false.');
   const config = {

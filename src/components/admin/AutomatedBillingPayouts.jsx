@@ -104,7 +104,7 @@ export default function AutomatedBillingPayouts() {
 
                 <p>Payments are processed every Thursday. Please allow 1–2 business days for the funds to reflect in your bank account.</p>
 
-                <p>If you have any questions, contact <a href="mailto:aneleq@techandguard.co.za" style="color: #0F766E;">aneleq@techandguard.co.za</a></p>
+                <p>If you have any questions, contact <a href="mailto:${appConfig.company.supportEmail}" style="color: #0F766E;">${appConfig.company.supportEmail}</a></p>
 
                 <hr style="margin: 20px 0; border-color: #e5e7eb;">
 

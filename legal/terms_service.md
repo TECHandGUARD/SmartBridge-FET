@@ -1,9 +1,9 @@
 # Terms of Service
 
 SmartBridge FET | TECH AND GUARD (Pty) Ltd
-Version 2.0 | Effective 17 October 2026
+Version 2.1 | Terms effective 17 October 2026 | Contact details corrected 23 December 2026
 
-Operator: TECH AND GUARD (Pty) Ltd, CIPC registration 2026/155090/07. Registered office: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa. Support: aneleq@techandguard.co.za. SmartBridge FET is the platform brand; no registered trademark status is claimed.
+Operator: TECH AND GUARD (Pty) Ltd, CIPC registration 2026/155090/07. CIPC registration address on file: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa (not a public office or walk-in location). Support: info@techandguard.co.za. SmartBridge FET is the platform brand; no registered trademark status is claimed.
 
 ## The service
 SmartBridge FET provides a learning platform, resources, progress tools and a marketplace for independently provided tutoring. Features offered are those shown as available. We do not guarantee examination results, CAPS certification, school admission, scholarships, employment or uninterrupted internet access. Tutors may not represent themselves as employees or authorised agents unless separately appointed in writing.
@@ -45,6 +45,6 @@ Non-urgent account termination requires appropriate notice and an opportunity to
 You keep ownership of your original materials. You give us a non-exclusive licence only as needed to host, format, display and deliver the material to its intended audience for the service. This does not give us unrestricted permission to use a child's work or likeness in advertising. Tell support about suspected copyright infringement with the relevant link, your rights and the basis of your report. We may restrict disputed content while reviewing; legal reporting and response rights remain.
 
 ## Complaints and notices
-Send service, safety, privacy and contract notices to aneleq@techandguard.co.za; use "Safeguarding" for a safety report and "Privacy — Information Officer" for a privacy request. Include a reference, facts and requested remedy; do not send passwords or full payment credentials. We aim to acknowledge ordinary complaints within two business days and provide a response or progress update within ten business days. These are service targets, not a restriction on earlier statutory remedies. Safety reports are prioritised, but the inbox is not an emergency service or guaranteed to be monitored continuously.
+Send service, safety, privacy and contract notices to info@techandguard.co.za; use "Safeguarding" for a safety report and "Privacy — Information Officer" for a privacy request. Include a reference, facts and requested remedy; do not send passwords or full payment credentials. We aim to acknowledge ordinary complaints within two business days and provide a response or progress update within ten business days. These are service targets, not a restriction on earlier statutory remedies. Safety reports are prioritised, but the inbox is not an emergency service or guaranteed to be monitored continuously.
 
 You may approach the Information Regulator for data-protection matters, the National Consumer Commission or an applicable consumer forum, and a competent court as permitted by law. No mandatory private arbitration, shortened statutory deadline or internal-review prerequisite is imposed. South African law applies. These terms do not establish any unverified accreditation or a guarantee of legal compliance.

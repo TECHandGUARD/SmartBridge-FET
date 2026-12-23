@@ -1,3 +1,4 @@
+import { appConfig } from '@/lib/config';
 import ShareLinks from '@/components/marketing/ShareLinks';
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -284,7 +285,7 @@ function Guide() {
             <a
               className="learn-text-link"
               href={
-                "mailto:aneleq@techandguard.co.za?subject=" +
+                "mailto:" + appConfig.company.supportEmail + "?subject=" +
                 encodeURIComponent("Study guide correction: " + p.id)
               }
             >
@@ -304,7 +305,7 @@ function Footer() {
       <div>
         <Link to="/privacy">Privacy</Link>
         <Link to="/terms">Terms</Link>
-        <a href="mailto:aneleq@techandguard.co.za">Contact</a>
+        <a href={"mailto:" + appConfig.company.supportEmail}>Contact</a>
       </div>
     </footer>
   );

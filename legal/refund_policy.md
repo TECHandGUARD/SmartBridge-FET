@@ -1,9 +1,9 @@
 # Subscription and Booking Cancellation Policy
 
 SmartBridge FET | TECH AND GUARD (Pty) Ltd
-Version 2.0 | Effective 17 October 2026
+Version 2.1 | Terms effective 17 October 2026 | Contact details corrected 23 December 2026
 
-Operator: TECH AND GUARD (Pty) Ltd, CIPC registration 2026/155090/07. Registered office: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa. Support: aneleq@techandguard.co.za. SmartBridge FET is the platform brand; no registered trademark status is claimed.
+Operator: TECH AND GUARD (Pty) Ltd, CIPC registration 2026/155090/07. CIPC registration address on file: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa (not a public office or walk-in location). Support: info@techandguard.co.za. SmartBridge FET is the platform brand; no registered trademark status is claimed.
 
 ## Subscription fees
 Subscription fees pay for the selected service/access period and contribute to server hosting, database operation, security, maintenance, support and other services that keep the app working. A change-of-mind request after the agreed service has begun is assessed against the service already supplied, the purchase disclosures and applicable law. Access having started does not by itself remove a cooling-off right. Cancellation of renewal stops future charges in line with disclosed renewal terms; it does not automatically reverse an already supplied period. These fees are not an indefinite personal-data-storage fee and do not override privacy/deletion obligations.

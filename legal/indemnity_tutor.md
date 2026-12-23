@@ -1,9 +1,9 @@
 # Tutor Participation and Limited Indemnity Form
 
 SmartBridge FET | TECH AND GUARD (Pty) Ltd
-Version 2.0 | Effective 17 October 2026
+Version 2.1 | Terms effective 17 October 2026 | Contact details corrected 23 December 2026
 
-Operator: TECH AND GUARD (Pty) Ltd, CIPC registration 2026/155090/07. Registered office: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa. Support: aneleq@techandguard.co.za. SmartBridge FET is the platform brand; no registered trademark status is claimed.
+Operator: TECH AND GUARD (Pty) Ltd, CIPC registration 2026/155090/07. CIPC registration address on file: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa (not a public office or walk-in location). Support: info@techandguard.co.za. SmartBridge FET is the platform brand; no registered trademark status is claimed.
 
 ## Read before signing
 This form accompanies the Tutor Policies, general service terms and shared refund policy. It does not determine employment status or remove non-excludable legal rights.

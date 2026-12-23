@@ -62,7 +62,7 @@ export default function AboutTechAndGuard() {
             About Tech & GUARD
           </h1>
           <p className="text-sm font-medium text-slate-400 mt-1">
-            The secure architectural foundation behind the SmartBridge FET platform.
+            The South African technology company behind SmartBridge FET. We operate online and do not have a public walk-in office.
           </p>
         </div>
       </div>

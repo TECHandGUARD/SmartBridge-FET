@@ -1,10 +1,10 @@
 # Service, Media and AI Privacy Addendum
 
 SmartBridge FET | TECH AND GUARD (Pty) Ltd
-Version 2.0 | Effective 17 October 2026
+Version 2.1 | Terms effective 17 October 2026 | Contact details corrected 23 December 2026
 
 ## Relationship to the privacy notice
-This addendum supplements the Privacy Notice — Learners and All Users. Support and privacy requests: [aneleq@techandguard.co.za](mailto:aneleq@techandguard.co.za).
+This addendum supplements the Privacy Notice — Learners and All Users. Support and privacy requests: [info@techandguard.co.za](mailto:info@techandguard.co.za).
 
 ## Service providers and information flows
 Supabase provides account, database and storage infrastructure; AWS Amplify hosts the web app. Enabled email services handle necessary recipients and message content. Payment processing, when available, uses the provider identified at checkout. Access must be limited to each provider's function and subject to appropriate contractual/security safeguards. Provider regions and subprocessors may involve international transfers; we must establish a lawful basis and appropriate protections before sharing. These documents do not certify that all vendor or security reviews have been completed.
