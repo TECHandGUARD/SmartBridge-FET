@@ -14,6 +14,7 @@ const assert=require('node:assert/strict');
  const page=await context.newPage(); page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message)});
  const bookmarkResource='00000000-0000-4000-8000-000000009901',bookmarkId='00000000-0000-4000-8000-000000009902';let bookmarkFixture=false,bookmarkPresent=true;
  let resourceFixture=false, resourceFailure=false;const resourceRequests=[];
+ let privateRating=null;const feedbackWrites=[];const rawRatingRequests=[];
  let profile={id:'00000000-0000-4000-8000-000000000101',email:'learner@example.test',full_name:'Test Learner',role:'user',onboarding_complete:false,is_active:true,is_super_admin:false};
  const authUser={id:profile.id,email:profile.email,user_metadata:{full_name:profile.full_name},aud:'authenticated',role:'authenticated'};
  const session={access_token:'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:authUser};
@@ -37,6 +38,15 @@ const assert=require('node:assert/strict');
   if(deferredTables.includes(url.pathname.split('/').at(-1))) deferredRequests.push(url.pathname);
   if(url.pathname==='/rest/v1/resources'&&url.searchParams.get('select')==='id,title,subject,grade,type,is_premium'&&dashboardResourcesFail){status=503;data={message:'Fixture resource outage'};}
   if(url.pathname==='/rest/v1/platform_announcements'&&dashboardAnnouncementsFail){status=503;data={message:'Fixture announcement outage'};}
+  if(url.pathname==='/rest/v1/resource_ratings') {rawRatingRequests.push(url.pathname);status=403;data={message:'Raw rating table denied'};}
+  if(url.pathname==='/rest/v1/rpc/resource_rating_summary') {
+   assert.deepEqual(Object.keys(req.postDataJSON()),['p_resource_id']);
+   data={count:privateRating?3:2,average:privateRating?4.33:4,mine:privateRating};
+  }
+  if(url.pathname==='/rest/v1/rpc/save_resource_feedback') {
+   const body=req.postDataJSON();assert.deepEqual(Object.keys(body).sort(),['p_comment','p_rating','p_resource_id','p_update_comment']);
+   feedbackWrites.push(body);privateRating={rating:body.p_rating,comment:body.p_comment};data=true;
+  }
   if(url.pathname==='/rest/v1/caps_documents'&&resourceFixture){
    assert.equal(req.method(),'GET','Learners must not write document download counters');
    resourceRequests.push(url.searchParams.toString());
@@ -240,6 +250,17 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByText('Shared FET policy fixture',{exact:true}).waitFor();
  assert.ok(resourceRequests.some(q=>{const grade=new URLSearchParams(q).get('grade');return grade?.startsWith('in.(')&&grade.includes('All Grades')&&grade.includes('Grade 12');}),'Grade filter includes shared curriculum');
  assert.ok(resourceRequests.every(q=>q.includes('is_active=eq.true')));
+ await page.getByRole('button',{name:/Rate & review/}).first().click();
+ await page.getByText('Other learners see only combined star ratings, never your name, email or written feedback.').waitFor();
+ const ratingInput=page.getByPlaceholder(/Optional private comment/);
+ await page.getByRole('button',{name:'Rate 5 stars',exact:true}).click();
+ await ratingInput.fill('Private fixture feedback');
+ await page.getByRole('button',{name:'Submit Rating',exact:true}).click();
+ await page.getByText('Update your rating',{exact:true}).waitFor();
+ assert.equal(await ratingInput.inputValue(),'Private fixture feedback');
+ assert.deepEqual(feedbackWrites,[{p_resource_id:'caps-shared',p_rating:5,p_comment:'Private fixture feedback',p_update_comment:true}]);
+ assert.deepEqual(rawRatingRequests,[]);
+ console.log('PASS: private document feedback UI uses only protected RPCs, not raw table or client identity');
  await page.setViewportSize({width:320,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Resource library must fit 320px');
  await page.setViewportSize(resourceViewport);resourceFixture=false;
