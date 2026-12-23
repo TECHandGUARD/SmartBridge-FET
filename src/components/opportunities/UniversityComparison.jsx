@@ -1,126 +1,19 @@
 import ReleaseGate from '@/components/operations/ReleaseGate';
+import {sameUniversity,universityIdentity,safeHttps} from '@/lib/admission-planning';
+import {formatOpportunityDate} from '@/lib/opportunity-dates';
+import FileLink from '@/components/operations/FileLink';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { GitCompareArrows, X, ExternalLink, CheckCircle2, AlertCircle, Info, GraduationCap, Loader2 } from 'lucide-react';
+import { GitCompareArrows, X, ExternalLink, AlertCircle, Info, GraduationCap, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
-const UNI_KNOWLEDGE = {
-  "university of cape town": {
-    short: "UCT",
-    nbt: "Required for all applicants. AL + QL mandatory; MAT required for Science, Commerce, Engineering.",
-    nbt_level: "High",
-    faculties: "Engineering: APS 42+, NSC Maths 80%+\nCommerce: APS 38+, NSC Maths 70%+\nHumanities: APS 36+\nHealth Sciences: APS 42+, NSC Maths 80%+",
-    apply_url: "https://www.uct.ac.za/apply",
-    province: "Western Cape"
-  },
-  "university of the witwatersrand": {
-    short: "Wits",
-    nbt: "Required. AL + QL for all; MAT required for Science, Engineering, Commerce.",
-    nbt_level: "High",
-    faculties: "Engineering: APS 42+, Maths 75%+\nCommerce: APS 38+, Maths 60%+\nScience: APS 40+\nHealth Sciences: APS 44+",
-    apply_url: "https://www.wits.ac.za/apply",
-    province: "Gauteng"
-  },
-  "university of pretoria": {
-    short: "UP",
-    nbt: "Required for most programmes. AL + QL compulsory; MAT for STEM faculties.",
-    nbt_level: "High",
-    faculties: "Engineering: APS 30+, Maths 70%+\nLaw: APS 30+\nEducation: APS 24+\nVeterinary Science: APS 34+",
-    apply_url: "https://www.up.ac.za/apply",
-    province: "Gauteng"
-  },
-  "stellenbosch university": {
-    short: "SU",
-    nbt: "Recommended for competitive programmes. AL + QL; MAT for Engineering and Science.",
-    nbt_level: "Medium",
-    faculties: "Engineering: APS 34+, Maths 70%+\nMedicine: APS 40+\nCommerce: APS 30+\nArts: APS 28+",
-    apply_url: "https://www.sun.ac.za/apply",
-    province: "Western Cape"
-  },
-  "university of johannesburg": {
-    short: "UJ",
-    nbt: "Required for selected programmes. AL + QL; MAT for STEM.",
-    nbt_level: "Medium",
-    faculties: "Engineering: APS 28+, Maths 60%+\nLaw: APS 30+\nEducation: APS 24+\nBusiness: APS 26+",
-    apply_url: "https://www.uj.ac.za/apply",
-    province: "Gauteng"
-  },
-  "ukzn": {
-    short: "UKZN",
-    nbt: "Required for all first-time applicants.",
-    nbt_level: "Medium",
-    faculties: "Medicine: APS 42+\nEngineering: APS 32+\nLaw: APS 30+\nCommerce: APS 26+",
-    apply_url: "https://www.ukzn.ac.za/apply",
-    province: "KwaZulu-Natal"
-  },
-  "nelson mandela university": {
-    short: "NMU",
-    nbt: "Recommended but not mandatory for all programmes.",
-    nbt_level: "Low",
-    faculties: "Engineering: APS 28+\nLaw: APS 26+\nEducation: APS 22+\nBusiness: APS 24+",
-    apply_url: "https://www.mandela.ac.za/apply",
-    province: "Eastern Cape"
-  },
-  "university of the western cape": {
-    short: "UWC",
-    nbt: "Required for Health Sciences and Dentistry programmes.",
-    nbt_level: "Medium",
-    faculties: "Dentistry: APS 34+\nPharmacy: APS 28+\nLaw: APS 26+\nNatural Sciences: APS 24+",
-    apply_url: "https://www.uwc.ac.za/apply",
-    province: "Western Cape"
-  },
-  "rhodes university": {
-    short: "Rhodes",
-    nbt: "Not currently required.",
-    nbt_level: "None",
-    faculties: "Humanities: APS 30+\nScience: APS 32+\nLaw: APS 30+\nEducation: APS 24+",
-    apply_url: "https://www.ru.ac.za/apply",
-    province: "Eastern Cape"
-  },
-  "unisa": {
-    short: "UNISA",
-    nbt: "Not required (distance learning institution).",
-    nbt_level: "None",
-    faculties: "Open entry for most diplomas. Degrees vary by faculty. No fixed APS — NSC pass sufficient for many programmes.",
-    apply_url: "https://www.unisa.ac.za/apply",
-    province: "National"
-  },
-  "cape peninsula university of technology": {
-    short: "CPUT",
-    nbt: "Not mandatory but recommended for Science & Engineering.",
-    nbt_level: "Low",
-    faculties: "Engineering: APS 26+\nBusiness: APS 24+\nInformatics: APS 24+",
-    apply_url: "https://www.cput.ac.za/apply",
-    province: "Western Cape"
-  },
-  "tshwane university of technology": {
-    short: "TUT",
-    nbt: "Not currently required.",
-    nbt_level: "None",
-    faculties: "Engineering: APS 24+\nBusiness: APS 22+\nICT: APS 22+",
-    apply_url: "https://www.tut.ac.za/apply",
-    province: "Gauteng"
-  }
+const VERIFIED_GUIDANCE={
+ uct:{short:'UCT',province:'Western Cape',source:'https://degree.uct.ac.za/students/applications-admission-requirements/eligibility-admission',detail:'Percentage-based APS and faculty-specific scores; confirm your programme’s requirements.'},
+ wits:{short:'Wits',province:'Gauteng',source:'https://www.wits.ac.za/undergraduate/entry-requirements/',detail:'Own APS points table with LO and required subjects; programme selection varies.'},
+ up:{short:'UP',province:'Gauteng',source:'https://drupalwebprod-files.up.ac.za/Public/2026-03/Undergraduate%20Brochure%202027%20-%20Theology%20and%20Religion_Feb%202026.pdf?VersionId=jN5SNgQmWWHdv4wnGOFpyV0846V0dTMB#page=6',detail:'Six recognised 20-credit subjects, LO excluded; check the specific programme.'},
+ su:{short:'SU',province:'Western Cape',source:'https://statistics-and-actuarial-science.sun.ac.za/programmes/actuarial-science/undergraduate/',detail:'Programme-specific percentage average and selection rules.'}
 };
-const NBT_BADGE = {
-  High: "bg-red-100 text-red-700",
-  Medium: "bg-amber-100 text-amber-800",
-  Low: "bg-blue-100 text-blue-700",
-  None: "bg-gray-100 text-gray-600"
-};
-const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
-function fuzzyMatch(name, key) {
-  const n = name.toLowerCase();
-  const k = key.toLowerCase();
-  return n.includes(k) || k.includes(n) || n.split(' ').some(w => k.includes(w) && w.length > 3);
-}
-function getKnowledge(uniName) {
-  const name = uniName.toLowerCase();
-  for (const [key, val] of Object.entries(UNI_KNOWLEDGE)) {
-    if (fuzzyMatch(name, key)) return val;
-  }
-  return null;
-}
+function getKnowledge(uniName){return VERIFIED_GUIDANCE[universityIdentity(uniName)]||null;}
 function Cell({
   children,
   className = ''
@@ -144,8 +37,9 @@ function UniversityComparisonImplementation({
   const [prospectuses, setProspectuses] = useState([]);
   const [selected, setSelected] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error,setError]=useState(false);
   const loadData = useCallback(async () => {
-    setLoading(true);
+    setLoading(true);setError(false);
     try {
       let apps = [];
       if (userEmail) {
@@ -174,6 +68,7 @@ function UniversityComparisonImplementation({
       if (prosError) throw prosError;
       setProspectuses(pros || []);
     } catch (err) {
+      setError(true);setTrackedApps([]);setDeadlines([]);setProspectuses([]);
       console.error('Error loading comparison data:', err);
       toast.error('Failed to load university data');
     } finally {
@@ -191,21 +86,9 @@ function UniversityComparisonImplementation({
     });
   };
   const trackedUniNames = [...new Set(trackedApps.map(a => a.university_name).filter(Boolean))];
-  const getDeadlinesFor = uniName => {
-    return deadlines.filter(d => {
-      const du = (d.university || '').toLowerCase();
-      const un = uniName.toLowerCase();
-      return du && (du.includes(un.split(' ')[0]) || un.includes(du.split(' ')[0]));
-    }).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  };
-  const getProspectusFor = uniName => {
-    return prospectuses.find(p => {
-      const pu = (p.university_name || '').toLowerCase();
-      const un = uniName.toLowerCase();
-      return pu.includes(un.split(' ')[0]) || un.includes(pu.split(' ')[0]);
-    });
-  };
-  const getAppFor = uniName => trackedApps.find(a => a.university_name === uniName);
+  const getDeadlinesFor=uniName=>deadlines.filter(d=>sameUniversity(d.university,uniName)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  const getProspectusFor=uniName=>prospectuses.find(p=>sameUniversity(p.university_name,uniName)&&!p.is_faculty_prospectus)||prospectuses.find(p=>sameUniversity(p.university_name,uniName));
+  const getAppFor=uniName=>trackedApps.find(a=>a.university_name===uniName);
   const comparisonData = selected.map(uniName => ({
     uniName,
     knowledge: getKnowledge(uniName),
@@ -218,6 +101,7 @@ function UniversityComparisonImplementation({
         <Loader2 className="w-6 h-6 animate-spin text-primary" />
       </div>;
   }
+  if(error)return <div role="alert" className="rounded-lg border p-4 text-sm">University comparison could not be loaded. <button type="button" className="underline font-medium" onClick={loadData}>Retry comparison</button></div>;
   return <div>
       <div className="flex items-center gap-2 mb-4">
         <GitCompareArrows className="w-5 h-5 text-primary" />
@@ -295,11 +179,7 @@ function UniversityComparisonImplementation({
                                 <div>
                                   <div className="text-xs font-medium leading-tight">{d.event_name}</div>
                                   <div className="text-xs text-muted-foreground">
-                                    {new Date(d.date).toLocaleDateString('en-ZA', {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric'
-                        })}
+                                    {formatOpportunityDate(d.date)}
                                   </div>
                                 </div>
                               </div>)}
@@ -309,11 +189,7 @@ function UniversityComparisonImplementation({
                                 <div className="text-xs">
                                   <div className="font-medium">Custom deadline</div>
                                   <div className="text-muted-foreground">
-                                    {new Date(app.deadline).toLocaleDateString('en-ZA', {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric'
-                        })}
+                                    {formatOpportunityDate(app.deadline)}
                                   </div>
                                 </div>
                               </div> : <span className="text-muted-foreground text-xs">No deadlines on record</span>}
@@ -323,33 +199,11 @@ function UniversityComparisonImplementation({
 
                   {}
                   <tr className="hover:bg-muted/20">
-                    <RowLabel label="NBT Required" />
-                    {comparisonData.map(({
-                uniName,
-                knowledge
-              }) => <Cell key={uniName}>
-                        {knowledge ? <div className="space-y-1.5">
-                            <Badge className={`text-xs ${NBT_BADGE[knowledge.nbt_level]}`}>
-                              {knowledge.nbt_level} requirement
-                            </Badge>
-                            <p className="text-xs text-muted-foreground leading-relaxed">{knowledge.nbt}</p>
-                          </div> : <span className="text-muted-foreground text-xs">Check university website</span>}
-                      </Cell>)}
-                  </tr>
-
-                  {}
-                  <tr className="hover:bg-muted/20">
-                    <RowLabel label="Faculty APS" sub="key programmes" />
-                    {comparisonData.map(({
-                uniName,
-                knowledge
-              }) => <Cell key={uniName}>
-                        {knowledge?.faculties ? <div className="space-y-1">
-                            {knowledge.faculties.split('\n').map((line, i) => <div key={i} className="text-xs text-muted-foreground leading-snug">
-                                {line}
-                              </div>)}
-                          </div> : <span className="text-muted-foreground text-xs">—</span>}
-                      </Cell>)}
+                    <RowLabel label="Admissions & NBT" sub="programme-specific" />
+                    {comparisonData.map(({uniName,knowledge})=><Cell key={uniName}>
+                      <p className="text-xs">Check the selected programme’s subject minimums, selection score and NBT rules.</p>
+                      {knowledge&&<><p className="mt-1 text-xs text-muted-foreground">{knowledge.detail}</p><a href={knowledge.source} target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline">Official reference</a></>}
+                    </Cell>)}
                   </tr>
 
                   {}
@@ -360,10 +214,7 @@ function UniversityComparisonImplementation({
                 prospectus,
                 knowledge
               }) => <Cell key={uniName}>
-                        {prospectus ? <a href={prospectus.file_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-medium">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-green-600" />
-                            {prospectus.year} Prospectus <ExternalLink className="w-3 h-3" />
-                          </a> : <span className="text-xs text-muted-foreground">Not in library</span>}
+                        {prospectus ? <FileLink reference={prospectus.file_url}>{String(prospectus.year)+' prospectus'+(prospectus.is_faculty_prospectus?' (faculty)':'')}</FileLink> : <span className="text-xs text-muted-foreground">Not in library</span>}
                       </Cell>)}
                   </tr>
 
@@ -376,10 +227,10 @@ function UniversityComparisonImplementation({
                 knowledge,
                 prospectus
               }) => {
-                const url = app?.application_link || prospectus?.application_link || knowledge?.apply_url;
+                const url=safeHttps(prospectus?.application_link)||safeHttps(app?.application_link);
                 return <Cell key={uniName}>
                           {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-medium">
-                              Apply Now <ExternalLink className="w-3 h-3" />
+                              Open saved application link <ExternalLink className="w-3 h-3" />
                             </a> : <span className="text-xs text-muted-foreground">—</span>}
                         </Cell>;
               })}
@@ -389,7 +240,7 @@ function UniversityComparisonImplementation({
             </div>}
 
           {selected.length >= 2 && <p className="text-xs text-muted-foreground mt-3 text-center">
-              * APS and NBT data is indicative. Always verify on the official university website before applying.
+              Programme requirements and deadlines change. Verify application links, year and exact programme on the institution’s official website, and distinguish personal tracking dates from published deadlines.
             </p>}
         </>}
     </div>;
