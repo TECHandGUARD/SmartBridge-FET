@@ -47,7 +47,8 @@ function safeJpeg(encoded:unknown):Uint8Array {
  if(!scan)failure(400,'Invalid JPEG');const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let pos=0;for(const p of parts){out.set(p,pos);pos+=p.length;}return out;
 }
 async function imageHash(bytes:Uint8Array):Promise<string>{
- return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+ const buffer=new ArrayBuffer(bytes.byteLength);new Uint8Array(buffer).set(bytes);
+ return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),x=>x.toString(16).padStart(2,'0')).join('');
 }
 async function attachImages(client:any,actor:string,action:'posts'|'replies',payload:Record<string,unknown>,images:unknown){
  if(images===undefined)return;
