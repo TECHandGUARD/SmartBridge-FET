@@ -7,7 +7,7 @@ const people=['student','tutor'].map((role,i)=>({id:'00000000-0000-4000-8000-000
   full_name:'Fixture '+role,is_active:true,onboarding_complete:true}));
 const id='00000000-0000-4000-8000-000000000079';
 const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirmed',amount:0,
-  subject:'Mathematics',date:'2027-01-15',time:'12:00:00',duration_hours:0.5,session_link:app+'/live-classroom/'+id};
+  student_email:people[0].email,tutor_email:people[1].email,tutor_name:'Fixture tutor',subject:'Mathematics',date:'2027-01-15',time:'12:00:00',duration_hours:0.5,session_link:app+'/live-classroom/'+id};
 (async()=>{
  const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5189','--strictPort'],
    {env:{...process.env,VITE_SUPABASE_URL:api,VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',VITE_SUPABASE_ANON_KEY:''},stdio:'ignore'});
@@ -43,7 +43,7 @@ const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirme
   assert.equal(new Set(sounds.map(s=>Math.round(s.signature))).size,3,'three distinct actual waveforms');
   console.log('PASS: real Web Audio renders all three short, non-silent, distinct tones',sounds);
   await audioContext.close();
-  for(const person of people){
+  for(const person of people) for(const missedReminder of [false,true]){
    const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'America/Los_Angeles'});
    let gateCalls=0, expectedFilter=0, allowRing=person.role==='student';
    const errors=[];
@@ -52,7 +52,7 @@ const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirme
     Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>window.fixturePageHidden?'hidden':'visible'});
     if(navigator.mediaDevices)navigator.mediaDevices.getUserMedia=()=>{window.fixtureCapture++;throw Error('Ringing must not open devices');};
     window.AudioContext=class {
-     constructor(){this.state='suspended';this.currentTime=0;this.destination={};}
+     constructor(){this.state='suspended';this.currentTime=0;this.destination={};window.fixtureLastAudio=this;}
      async resume(){this.state='running';}
      async close(){this.state='closed';}
      createGain(){return {connect(){},disconnect(){},gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}}};}
@@ -84,7 +84,15 @@ const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirme
    await page.goto(app+'/login');await page.getByPlaceholder('Email address').fill(person.email);
    await page.getByPlaceholder('Password',{exact:true}).fill('FixtureOnly123');await page.getByRole('button',{name:'Sign In',exact:true}).click();
    await page.waitForURL('**/'+person.role+'-dashboard');
-   await page.clock.install({time:new Date(start-30000)});
+   const bookingPath=person.role==='student'?'/bookings':'/tutor-dashboard/bookings';
+   await page.clock.install({time:new Date(start-(missedReminder?21*60000:30000))});
+   if(missedReminder){
+    await page.goto(app+bookingPath);
+    await page.getByText('Classroom opens 15 Jan, 11:40 SAST.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Join classroom',exact:true}).count(),0);
+    await page.clock.fastForward(20*60000+30000);
+    await page.getByRole('link',{name:'Join classroom',exact:true}).waitFor();
+   }
    const ring=page.getByRole('button',{name:'Classroom ring · off',exact:true});
    await ring.click();
    assert.equal(await page.getByLabel('Ring tone').locator('option').count(),3);
@@ -94,6 +102,7 @@ const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirme
    await page.waitForRequest(req=>req.url().includes('/rest/v1/tutor_bookings')&&req.url().includes('status=eq.confirmed'),{timeout:1500}).catch(()=>{});
    assert.ok(expectedFilter>0);
    assert.equal(gateCalls,0,'do not ring or check the room early');
+   if(missedReminder)await page.evaluate(()=>{window.fixtureLastAudio.state='suspended';});
    if(person.role==='student'){
     await page.evaluate(()=>{window.fixturePageHidden=true;document.dispatchEvent(new Event('visibilitychange'));});
     await page.clock.fastForward(34000);
@@ -110,16 +119,28 @@ const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirme
     await page.clock.fastForward(31000);
    }
    await page.getByText('Your lesson is starting',{exact:true}).waitFor();
-   await page.waitForFunction(()=>window.fixtureTones.length===6);
+   if(missedReminder){
+    await page.getByText('Sound may be blocked in this tab. You can still join.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.fixtureTones.length),3,'no audio when browser sound is suspended');
+   }else await page.waitForFunction(()=>window.fixtureTones.length===6);
    assert.ok(!page.url().includes('/live-classroom/'));
    assert.equal(await page.evaluate(()=>window.fixtureCapture),0);
    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
    await page.clock.runFor(1000);
    assert.equal(gateCalls,person.role==='student'?1:2,'already delivered slot should not ring again');
-   await page.getByRole('button',{name:'Join classroom',exact:true}).click();
+   if(missedReminder){
+    await page.getByRole('button',{name:'Join classroom',exact:true}).waitFor();
+    await page.clock.runFor(17000);
+    await page.getByText('Your lesson is starting',{exact:true}).waitFor({state:'hidden'});
+    const persistent=page.getByRole('link',{name:'Join classroom',exact:true});
+    assert.equal(await persistent.getAttribute('href'),'/live-classroom/'+id);
+    assert.notEqual(await persistent.getAttribute('target'),'_blank');
+    await persistent.focus();await page.keyboard.press('Enter');
+   }else await page.getByRole('button',{name:'Join classroom',exact:true}).click();
    await page.waitForURL('**/live-classroom/'+id);
    assert.equal(await page.evaluate(()=>window.fixtureCapture),0,'the reminder opens the lobby only');
    await page.getByRole('link',{name:'Back to bookings'}).click();
+   await page.waitForURL('**'+bookingPath);
    const afterDelivery=gateCalls;
    await page.reload();await page.getByRole('button',{name:'Classroom ring · on'}).waitFor();
    await page.getByText('Visual reminders on. Tap to re-enable sound in this tab.',{exact:true}).waitFor();
@@ -129,6 +150,14 @@ const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirme
    await page.clock.runFor(1000);
    assert.equal(gateCalls,afterDelivery,'reload does not request a second ring for the same booking start');
    assert.equal(await page.getByText('Your lesson is starting',{exact:true}).count(),0);
+   if(missedReminder){
+    await page.getByRole('link',{name:'Join classroom',exact:true}).waitFor();
+    await page.clock.fastForward(65*60000);
+    await page.getByText('The classroom has closed.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Join classroom',exact:true}).count(),0);
+    assert.equal(await page.evaluate(()=>window.fixtureCapture),0);
+    console.log('PASS: missed silent reminder, persistent keyboard join, role-specific return and closed window for '+person.role);
+   }
    assert.deepEqual(errors,[]);
    await context.close();
   }

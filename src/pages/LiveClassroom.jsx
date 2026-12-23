@@ -9,6 +9,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 import { supabase } from '@/lib/supabaseClient';
 import {withTimeout} from '@/lib/auth-utils';
+import {TUTOR_ROLES} from '@/lib/navigation';
 
 import {requestCallMedia,callMediaError} from '@/lib/call-media';
 import {useSlidePresentation} from '@/lib/use-slide-presentation';
@@ -420,7 +421,7 @@ export default function LiveClassroom() {
 
   return <main className="studio-page">
     <header className="studio-page-header">
-      <div><Link to="/bookings" className="studio-back"><ArrowLeft size={16} aria-hidden="true"/> Back to bookings</Link><span className="studio-eyebrow">Your learning space</span><h1>SmartBridge Live</h1><p>{booking ? booking.subject+' · '+booking.date+' · '+booking.time+' (SAST)' : 'Private booked tutoring classroom'}</p></div>
+      <div><Link to={role === 'tutor' || TUTOR_ROLES.includes(user?.role) ? '/tutor-dashboard/bookings' : '/bookings'} className="studio-back"><ArrowLeft size={16} aria-hidden="true"/> Back to bookings</Link><span className="studio-eyebrow">Your learning space</span><h1>SmartBridge Live</h1><p>{booking ? booking.subject+' · '+booking.date+' · '+booking.time+' (SAST)' : 'Private booked tutoring classroom'}</p></div>
       <span className="studio-badge"><ShieldCheck size={16} aria-hidden="true"/> Booking-protected · No recording</span>
     </header>
     <CallWorkspace title="Your classroom" subtitle={booking?.is_intro?'Free introductory session · One-to-one learning':'One-to-one learning · Your tutor, your pace'} joined={joined}>
