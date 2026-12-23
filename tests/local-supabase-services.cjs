@@ -433,6 +433,14 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  for(const item of imagePaths){const file=ok(await other.client.storage.from('study-room-images').download(item.name));assert.ok(file.size>0&&file.size<1000000);assert.ok((await parent.client.storage.from('study-room-images').download(item.name)).error,'Parent not a room member must not receive image');}
  assert.equal((await sendImage({...imageIntent,request_id:randomUUID(),images:[fixtureJpeg,fixtureJpeg,fixtureJpeg,fixtureJpeg]})).status,400);
  const studyImageDirect=await other.client.storage.from('study-room-images').upload(randomUUID()+'.jpg',Uint8Array.from(Buffer.from(fixtureJpeg,'base64')),{contentType:'image/jpeg'});assert.ok(studyImageDirect.error,'Client must not upload directly to private study bucket');
+ const replyWithImageResponse=await fetch(url+'/functions/v1/moderate-reply',{method:'POST',headers:{Authorization:'Bearer '+other.token,apikey:status.ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({post_id:imagePost.id,body:'Synthetic reply image',request_id:randomUUID(),images:[fixtureJpeg]})});
+ assert.equal(replyWithImageResponse.status,200,await replyWithImageResponse.clone().text());const imageReply=await replyWithImageResponse.json();
+ const replyPaths=ok(await student.client.rpc('study_image_paths',{post_ids:[],reply_ids:[imageReply.id]}));assert.equal(replyPaths.length,1);
+ assert.ok(ok(await student.client.storage.from('study-room-images').download(replyPaths[0].name)).size>0);
+ ok(await operator.client.rpc('review_study_content',{kind:'reply',target:imageReply.id,decision:'rejected'}));
+ assert.equal(ok(await student.client.rpc('study_image_paths',{post_ids:[],reply_ids:[imageReply.id]})).length,0);
+ assert.ok((await student.client.storage.from('study-room-images').download(replyPaths[0].name)).error,'Removed reply image must not be accessible to peer');
+ assert.ok(ok(await operator.client.storage.from('study-room-images').download(replyPaths[0].name)).size>0,'Authorized moderator retains image evidence');
  console.log('PASS: real private Study Room image storage, three-image limit, retry identity, peer-only reads and direct upload denial');
  const notificationResponse=await fetch(url+'/functions/v1/dispatch-notifications',{method:'POST',headers:{Authorization:'Bearer '+student.token,apikey:status.ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({event_ids:cancelled.notification_ids})});
  assert.equal(notificationResponse.status,200);const queued=await notificationResponse.json();assert.equal(queued.failed,2);assert.equal(queued.delivered,false);
