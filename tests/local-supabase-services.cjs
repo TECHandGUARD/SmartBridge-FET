@@ -276,6 +276,30 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  }).select('id').single());
  assert.equal(ok(await tutor.client.from('resources').delete().eq('id',approvedResource.id).select('id').maybeSingle()),null,
   'Tutor cannot delete an approved resource');
+ // Real resource feedback: only the owner sees their private note; peers see aggregate stars.
+ const feedbackArgs={p_resource_id:approvedResource.id,p_rating:4,p_comment:'Disposable private feedback',p_update_comment:true};
+ assert.ok((await anonymous.rpc('resource_rating_summary',{p_resource_id:approvedResource.id})).error,'Signed-out summary denied');
+ assert.ok((await anonymous.rpc('save_resource_feedback',feedbackArgs)).error,'Signed-out write denied');
+ assert.equal(ok(await student.client.rpc('save_resource_feedback',feedbackArgs)),true);
+ const ownFeedback=ok(await student.client.rpc('resource_rating_summary',{p_resource_id:approvedResource.id}));
+ assert.equal(ownFeedback.mine.rating,4);assert.equal(ownFeedback.mine.comment,'Disposable private feedback');
+ const peerFeedback=ok(await other.client.rpc('resource_rating_summary',{p_resource_id:approvedResource.id}));
+ assert.deepEqual(Object.keys(peerFeedback).sort(),['average','count','mine']);
+ assert.equal(peerFeedback.count,1);assert.equal(peerFeedback.average,4);assert.equal(peerFeedback.mine,null);
+ assert.equal((await other.client.from('resource_ratings').select('user_email,user_id,comment')).error?.code,'42501');
+ assert.equal((await other.client.from('resource_ratings').insert({resource_id:approvedResource.id,user_id:student.id,user_email:student.email,rating:5})).error?.code,'42501');
+ assert.equal((await student.client.from('resource_ratings').update({is_hidden:false}).eq('resource_id',approvedResource.id)).error?.code,'42501');
+ assert.equal((await student.client.from('resource_ratings').delete().eq('resource_id',approvedResource.id)).error?.code,'42501');
+ assert.equal((await other.client.rpc('admin_resource_feedback')).error?.code,'42501');
+ assert.ok((await student.client.rpc('save_resource_feedback',{...feedbackArgs,p_rating:6})).error);
+ assert.ok((await student.client.rpc('save_resource_feedback',{...feedbackArgs,p_resource_id:randomUUID()})).error);
+ assert.ok((await student.client.rpc('save_resource_feedback',{...feedbackArgs,p_comment:'x'.repeat(1001)})).error);
+ assert.equal(ok(await student.client.rpc('save_resource_feedback',{p_resource_id:approvedResource.id,p_rating:5})),true);
+ const revisedFeedback=ok(await student.client.rpc('resource_rating_summary',{p_resource_id:approvedResource.id}));
+ assert.equal(revisedFeedback.count,1);assert.equal(revisedFeedback.mine.rating,5);assert.equal(revisedFeedback.mine.comment,'Disposable private feedback');
+ const adminFeedback=ok(await operator.client.rpc('admin_resource_feedback')).find(row=>row.resource_id===approvedResource.id);
+ assert.equal(adminFeedback.comment,'Disposable private feedback');assert.deepEqual(Object.keys(adminFeedback).sort(),['comment','created_at','id','rating','resource_id']);
+ console.log('PASS: resource feedback private note/owner, explicit aggregate, direct access denial, secure admin projection and idempotent update');
  const savedResource=ok(await student.client.from('resource_bookmarks').insert({
   user_id:student.id,user_email:student.email,resource_id:approvedResource.id,resource_uuid:approvedResource.id,resource_title:'Disposable approved resource',subject:'Mathematics',grade:'Grade 12'
  }).select('id,resource_uuid').single());
