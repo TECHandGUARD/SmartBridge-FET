@@ -6,7 +6,7 @@ import ReleaseGate from '@/components/operations/ReleaseGate';
 import { useDashboardSection } from '@/lib/useDashboardSection';
 import ParentChildLink from '@/components/parent/ParentChildLink';
 import { useAuth } from '@/lib/AuthContext';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
 import { readStudyProfile, StudyProfileEditor } from '@/components/student/LearnerStudyProfile';
@@ -15,12 +15,7 @@ import usePremiumAccess from '@/hooks/usePremiumAccess';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { GraduationCap, BookOpen, Star, TrendingUp, ArrowRight, MessageCircle, Crown, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
-import { toast } from 'sonner';
+import { GraduationCap, BookOpen, Star, TrendingUp, ArrowRight, Crown } from 'lucide-react';
 import StudentQuickActions from '@/components/student/StudentQuickActions';
 import DashboardPremiumGate from '@/components/ui/DashboardPremiumGate';
 import GradeProgressTracker from '@/components/student/GradeProgressTracker';
@@ -38,7 +33,6 @@ import AIStudyAssistant from '@/components/student/AIStudyAssistant';
 import StudentProgressDashboard from '@/components/student/StudentProgressDashboard';
 import SyllabusTopicTracker from '@/components/student/SyllabusTopicTracker';
 import ApplicationTracker from '@/components/opportunities/ApplicationTracker';
-import CounselorChat from '@/components/counselor/CounselorChat';
 import { AnnouncementBanner } from '@/components/admin/AnnouncementManager';
 
 export default function StudentDashboard() {
@@ -50,108 +44,43 @@ export default function StudentDashboard() {
   const studentPrice = subscriptionPrices.data?.find(item => item.product === 'student')?.amount_cents / 100;
   const priceLabel = Number.isFinite(studentPrice) ? `R${studentPrice}/month` : 'View current price';
   const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading } = usePremiumAccess(user);
-  const [resources, setResources] = useState([]);
-  const [counselorInfo, setCounselorInfo] = useState(null);
-  const [counselorChat, setCounselorChat] = useState(false);
-  const [activeSection, toggleSection] = useDashboardSection('student');
-  const [announcements, setAnnouncements] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [resources,setResources]=useState([]);
+  const [resourceLoading,setResourceLoading]=useState(true);
+  const [resourceError,setResourceError]=useState(false);
+  const [resourceRetry,setResourceRetry]=useState(0);
+  const [activeSection,toggleSection]=useDashboardSection('student');
+  const [announcements,setAnnouncements]=useState([]);
+  const [announcementError,setAnnouncementError]=useState(false);
+  const [announcementRetry,setAnnouncementRetry]=useState(0);
 
-  const loadData = useCallback(async () => {
-    if (!user?.email) {
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    try {
-      // Load resources
-      let resourceQuery = supabase
-        .from('resources')
-        .select('*')
-        .eq('is_approved', true);
-      if (mySubjects.length) resourceQuery = resourceQuery.eq('grade', profile.grade).in('subject', mySubjects.map(s => s.name));
-      const { data: resourcesData, error: resourcesError } = await resourceQuery
-        .order('created_at', { ascending: false })
-        .limit(6);
-
-      if (resourcesError) throw resourcesError;
-
-      // Load announcements
-      const { data: announcementsData, error: announcementsError } = await supabase
-        .from('platform_announcements')
-        .select('*')
-        .eq('is_active', true)
-        .order('created_at', { ascending: false })
-        .limit(10);
-
-      if (!announcementsError) {
-        const filtered = (announcementsData || []).filter(a => {
-          const aud = a.audience || [];
-          return aud.includes('all') || aud.includes('student');
-        });
-        setAnnouncements(filtered);
-      }
-
-      // Load counselor info
-      const { data: counselorData, error: counselorError } = await supabase
-        .from('school_counselors')
-        .select('*');
-
-      if (!counselorError) {
-        const mine = (counselorData || []).find(c => {
-          const emails = c.student_emails || [];
-          const schoolEmails = (c.schools || []).flatMap(s => s.student_emails || []);
-          return emails.includes(user.email) || schoolEmails.includes(user.email);
-        });
-        if (mine) {
-          const school = (mine.schools || []).find(s => (s.student_emails || []).includes(user.email));
-          setCounselorInfo({
-            email: mine.counselor_email,
-            name: mine.counselor_email.split('@')[0],
-            schoolName: school?.name || mine.school_name || 'School Counselor',
-          });
-        }
-      }
-
-      setResources(resourcesData || []);
-    } catch (err) {
-      console.error('Error loading dashboard data:', err);
-      setError('Failed to load dashboard data');
-      toast.error('Failed to load dashboard');
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.email, profile.grade, mySubjects]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  const [deletingAccount, setDeletingAccount] = useState(false);
-
-  const handleDeleteAccount = async () => {
-    setDeletingAccount(true);
-    try {
-      // Update user profile to mark as deleted
-      const { error } = await supabase
-        .from('users')
-        .update({ role: 'deleted', updated_at: new Date().toISOString() })
-        .eq('email', user.email);
-
-      if (error) throw error;
-
-      // Sign out
-      await supabase.auth.signOut();
-      window.location.href = '/';
-    } catch (err) {
-      console.error('Delete account error:', err);
-      toast.error('Failed to delete account. Please contact support.');
-      setDeletingAccount(false);
-    }
-  };
+  useEffect(()=>{
+    const controller=new AbortController();
+    if(!user?.id){setResources([]);setResourceLoading(false);return ()=>controller.abort();}
+    setResources([]);setResourceLoading(true);setResourceError(false);
+    (async()=>{
+      try{
+        let query=supabase.from('resources').select('id,title,subject,grade,type,is_premium').eq('is_approved',true);
+        if(mySubjects.length)query=query.eq('grade',profile.grade).in('subject',mySubjects.map(s=>s.name));
+        const {data,error}=await query.order('created_at',{ascending:false}).limit(6).abortSignal(controller.signal);
+        if(controller.signal.aborted)return;if(error)throw error;setResources(data||[]);
+      }catch{if(!controller.signal.aborted)setResourceError(true);}
+      finally{if(!controller.signal.aborted)setResourceLoading(false);}
+    })();
+    return ()=>controller.abort();
+  },[user?.id,profile.grade,mySubjects,resourceRetry]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    if(!user?.id){setAnnouncements([]);return ()=>controller.abort();}
+    setAnnouncements([]);setAnnouncementError(false);
+    (async()=>{
+      try{
+        const {data,error}=await supabase.from('platform_announcements').select('*').eq('is_active',true).order('created_at',{ascending:false}).limit(10).abortSignal(controller.signal);
+        if(controller.signal.aborted)return;if(error)throw error;
+        setAnnouncements((data||[]).filter(a=>(a.audience||[]).includes('all')||(a.audience||[]).includes('student')));
+      }catch{if(!controller.signal.aborted)setAnnouncementError(true);}
+    })();
+    return ()=>controller.abort();
+  },[user?.id,announcementRetry]);
 
   if (!user) {
     return (
@@ -162,28 +91,6 @@ export default function StudentDashboard() {
           <p className="text-muted-foreground mb-6">Please sign in to access your student dashboard.</p>
           <Button onClick={() => window.location.href = '/login'} className="bg-primary">Sign In</Button>
         </div>
-      </div>
-    );
-  }
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <Card className="max-w-md w-full border-destructive/20 bg-destructive/5">
-          <CardContent className="pt-6 text-center">
-            <AlertTriangle className="w-12 h-12 text-destructive mx-auto mb-3" />
-            <p className="text-destructive font-medium mb-4">{error}</p>
-            <Button onClick={loadData} variant="outline">Retry</Button>
-          </CardContent>
-        </Card>
       </div>
     );
   }
@@ -219,6 +126,7 @@ export default function StudentDashboard() {
         <ParentChildLink user={user} />
 
         {/* Platform Announcements */}
+        {announcementError&&<div role="status" className="rounded-lg border p-3 text-sm mb-3">Announcements could not be loaded. Other learner tools remain available. <Button size="sm" variant="outline" onClick={()=>setAnnouncementRetry(n=>n+1)}>Retry announcements</Button></div>}
         {announcements.length > 0 && (
           <div className="mb-5 space-y-2">
             {announcements.map(a => <AnnouncementBanner key={a.id} announcement={a} />)}
@@ -317,26 +225,6 @@ export default function StudentDashboard() {
         {/* Messages */}
         {activeSection === 'messages' && (
           <div className="mb-6 space-y-4">
-            {/* Message Counselor */}
-            {counselorInfo && (
-              <Card className="border-primary/20 bg-primary/5">
-                <CardContent className="py-4 px-5 flex items-center justify-between gap-4 flex-wrap">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-primary/15 flex items-center justify-center text-primary font-bold text-sm">
-                      {counselorInfo.name[0].toUpperCase()}
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold">{counselorInfo.schoolName}</p>
-                      <p className="text-xs text-muted-foreground">Your school counselor is available to chat</p>
-                    </div>
-                  </div>
-                  <Button size="sm" className="gap-1.5" onClick={() => setCounselorChat(true)}>
-                    <MessageCircle className="w-3.5 h-3.5" /> Message Counselor
-                  </Button>
-                </CardContent>
-              </Card>
-            )}
-
             <MessagingInbox user={user}/>
             <Link className="text-sm underline" to="/forum">Open the free community forum</Link>
           </div>
@@ -365,7 +253,7 @@ export default function StudentDashboard() {
               {[
                 { label: 'Subjects', value: mySubjects.length, icon: BookOpen, color: 'bg-primary/10 text-primary' },
                 { label: 'My grade', value: profile.track === 'postschool' ? 'Post-school' : profile.grade || 'Choose grade', icon: GraduationCap, color: 'bg-blue-100 text-blue-700' },
-                { label: 'Recent resources', value: resources.length, icon: TrendingUp, color: 'bg-green-100 text-green-700' },
+                { label: 'Recent resources', value: resourceLoading?'…':resourceError?'—':resources.length, icon: TrendingUp, color: 'bg-green-100 text-green-700' },
                 { label: 'My Status', value: isPremium ? (isOnTrial ? 'Trial' : 'Premium') : 'Free', icon: Star, color: 'bg-amber-100 text-amber-700' },
               ].map(({ label, value, icon: Icon, color }) => (
                 <Card key={label} className="border-border">
@@ -387,12 +275,14 @@ export default function StudentDashboard() {
                 </Button>
               </CardHeader>
               <CardContent className="space-y-2">
-                {resources.length === 0 && <p className="text-sm text-muted-foreground">{mySubjects.length ? 'No approved resources match your grade and subjects yet. You can still browse the library.' : 'There are no recent resources to show.'}</p>}
+                {resourceLoading&&<p role="status" className="text-sm text-muted-foreground">Loading study resources…</p>}
+                {resourceError&&<div role="alert" className="text-sm">Recent resources could not be loaded. <Button size="sm" variant="outline" onClick={()=>setResourceRetry(n=>n+1)}>Retry recent resources</Button></div>}
+                {!resourceLoading&&!resourceError&&resources.length === 0 && <p className="text-sm text-muted-foreground">{mySubjects.length ? 'No approved resources match your grade and subjects yet. You can still browse the library.' : 'There are no recent resources to show.'}</p>}
                 {resources.slice(0, 5).map((r) => (
                   <div key={r.id} className="flex items-center gap-2 text-sm">
                     <span className="text-base">{SUBJECTS.find(s => s.name === r.subject)?.icon || '📄'}</span>
                     <div className="flex-1 min-w-0">
-                      <p className="truncate font-medium">{r.title}</p>
+                      <p className="font-medium break-words">{r.title}</p>
                       <p className="text-xs text-muted-foreground">{r.grade} • {r.type}</p>
                     </div>
                     {r.is_premium && !isPremium && <Star className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />}
@@ -401,48 +291,19 @@ export default function StudentDashboard() {
               </CardContent>
             </Card>
 
-            {/* Account Deletion */}
+            {/* Use the canonical, verified deletion-request flow, not a profile role mutation. */}
             <ReleaseGate feature="accountDeletion">
-            <div className="border border-destructive/20 rounded-2xl p-5">
-              <p className="text-sm font-semibold text-destructive flex items-center gap-1.5 mb-1">
-                <AlertTriangle className="w-4 h-4" /> Danger Zone
-              </p>
-              <p className="text-xs text-muted-foreground mb-3">Permanently delete your account and all associated data. This cannot be undone.</p>
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="destructive" size="sm" className="gap-2" disabled={deletingAccount}>
-                    <Trash2 className="w-4 h-4" /> Delete My Account
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This will permanently delete your student account and all your progress, bookmarks, and data. This action cannot be undone.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={handleDeleteAccount}
-                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    >
-                      {deletingAccount ? 'Deleting...' : 'Yes, delete my account'}
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
+              <div className="border border-destructive/20 rounded-2xl p-5">
+                <p className="text-sm font-semibold text-destructive mb-1">Account and data deletion</p>
+                <p className="text-xs text-muted-foreground mb-3">Request verified deletion review. Some records may need to be retained as required by law; data is not instantly erased.</p>
+                <Button asChild variant="outline" size="sm"><Link to="/account-deletion">Request account deletion</Link></Button>
+              </div>
             </ReleaseGate>
           </div>
         )}
       </div>
 
-      {/* Floating chats */}
-      {counselorChat && counselorInfo && (
-        <CounselorChat user={user} counselorEmail={counselorInfo.email} counselorName={counselorInfo.name}
-          schoolName={counselorInfo.schoolName} onClose={() => setCounselorChat(false)} />
-      )}
+
     </div>
   );
 }

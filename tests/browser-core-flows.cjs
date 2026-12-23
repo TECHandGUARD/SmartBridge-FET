@@ -23,7 +23,8 @@ const assert=require('node:assert/strict');
  let counselorRosterApproved=true; let counselorLinkState='';
  let legalRows=[];
  const deferredRequests=[];
- const deferredTables=['simulations','sim_quizzes','flashcards','weak_concepts','student_analytics','forum_answers','chat_rooms','chat_typing_status','tutor_applications','student_requests','tutor_verification_requests','school_subject_averages','booking_reschedule_requests'];
+ let dashboardResourcesFail=false,dashboardAnnouncementsFail=false;
+ const deferredTables=['school_counselors','simulations','sim_quizzes','flashcards','weak_concepts','student_analytics','forum_answers','chat_rooms','chat_typing_status','tutor_applications','student_requests','tutor_verification_requests','school_subject_averages','booking_reschedule_requests'];
  const tutor={id:'tutor-1',user_id:'tutor-user',user_email:'tutor@example.test',full_name:'Test Tutor',hourly_rate:100,subjects:['Mathematics'],grades:['Grade 12'],is_verified:true,is_active:true,rating:5};
  const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,roomReplies=[];
 
@@ -32,6 +33,8 @@ const assert=require('node:assert/strict');
  await context.route('https://smartbridge-test.supabase.co/**', async route=>{
   const req=route.request(),url=new URL(req.url()); let data=[];let status=200;
   if(deferredTables.includes(url.pathname.split('/').at(-1))) deferredRequests.push(url.pathname);
+  if(url.pathname==='/rest/v1/resources'&&url.searchParams.get('select')==='id,title,subject,grade,type,is_premium'&&dashboardResourcesFail){status=503;data={message:'Fixture resource outage'};}
+  if(url.pathname==='/rest/v1/platform_announcements'&&dashboardAnnouncementsFail){status=503;data={message:'Fixture announcement outage'};}
   if(url.pathname==='/rest/v1/syllabus_progress') {
     if(req.method()==='POST') {const value=req.postDataJSON();const row=Array.isArray(value)?value[0]:value;assert.equal(row.student_id,profile.id);topicRows=[row];data=topicRows;}
     else if(req.method()==='DELETE') {assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);topicRows=[];data=[];}
@@ -180,6 +183,22 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('combobox').filter({hasText:'Grade 12'}).first().waitFor();
  assert.deepEqual(authUser.user_metadata.learner_study_profile,{grade:'Grade 12',subjects:['math','phsc']});
  console.log('PASS: login -> guided onboarding -> learner dashboard');
+ dashboardResourcesFail=true;dashboardAnnouncementsFail=true;
+ await page.goto('http://127.0.0.1:5173/student-dashboard');
+ await page.getByText('Recent resources could not be loaded.',{exact:false}).waitFor();
+ await page.getByText('Announcements could not be loaded.',{exact:false}).waitFor();
+ await page.getByRole('button',{name:'My Progress',exact:true}).click();
+ await page.getByRole('button',{name:'Track',exact:true}).waitFor();
+ await page.goto('http://127.0.0.1:5173/student-dashboard');
+ await page.getByRole('button',{name:'Retry recent resources',exact:true}).waitFor();
+ dashboardResourcesFail=false;dashboardAnnouncementsFail=false;
+ await page.getByRole('button',{name:'Retry recent resources',exact:true}).click();
+ await page.getByText(/No approved resources match your grade and subjects yet/).waitFor();
+ await page.getByRole('button',{name:'Retry announcements',exact:true}).click();
+ await page.getByRole('button',{name:'Retry announcements',exact:true}).waitFor({state:'hidden'});
+ assert.ok(!deferredRequests.some(p=>p.includes('school_counselors')),'Legacy roster must never be queried from learner dashboard');
+ console.log('PASS: dashboard navigation remains usable during independent resource/announcement outages, retries recover, legacy roster not fetched');
+
  await page.goto('http://127.0.0.1:5173/quiz');
  const selectors=page.getByRole('combobox');
  await selectors.nth(0).click();await page.getByRole('option',{name:'Mathematics',exact:true}).click();

@@ -429,6 +429,11 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  const assigned=ok(await moderator.client.rpc('assign_counselor',{counselor_email:staff.email,learner_email:student.email,school_name:'Disposable School'}));
  assert.equal(ok(await staff.client.rpc('get_counselor_dashboard')).students.length,0);
  assert.ok((await other.client.rpc('assign_counselor',{counselor_email:staff.email,learner_email:other.email,school_name:'Forged School'})).error);
+ const legacyCounselor=ok(await admin.from('school_counselors').insert({counselor_email:staff.email,counselor_id:staff.id,school_name:'Disposable legacy profile',student_emails:[student.email,other.email],schools:[{name:'Disposable school',student_emails:[student.email,other.email]}]}).select('id').single());
+ for(const learner of [student,other]) assert.deepEqual(ok(await learner.client.from('school_counselors').select('student_emails,schools').eq('id',legacyCounselor.id)),[],'No learner can read peer roster even if listed on the legacy profile');
+ assert.equal(ok(await staff.client.from('school_counselors').select('id').eq('id',legacyCounselor.id)).length,1);
+ assert.equal(ok(await operator.client.from('school_counselors').select('id').eq('id',legacyCounselor.id)).length,1);
+ console.log('PASS: legacy roster denied to listed learners; authorized counselor and administrator remain permitted');
  ok(await student.client.rpc('respond_counselor_link',{link_id:assigned,decision:'approved'}));
  const application=ok(await student.client.from('university_applications').insert({student_id:student.id,student_email:student.email,university_name:'Disposable University',stage:'Saved',created_by:student.id}).select('id').single());
  const staffReport=ok(await staff.client.rpc('get_counselor_dashboard'));
