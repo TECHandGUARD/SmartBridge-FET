@@ -14,12 +14,10 @@ Scope: the learner's authenticated **Bookings** page and the handoff into SmartB
 - `npm run test:e2e:payments` checks checkout recovery using synthetic responses. No payment gateway was contacted or real booking placed.
 - `CLASSROOM_LAYOUT_ONLY=1 npm run test:e2e:live` checks the classroom layout and authenticated entry with fixture accounts. `npm run test:e2e:live` also checks real browser media using synthetic camera/microphone input; licensed/provider TURN validation requires an independently approved test environment.
 
-Before release, repeat on a physical iPhone, with isolated hosted test accounts, including tutor-to-learner audio and video across different networks, permissions, relay and reconnect. Nothing here modifies production or authorizes a live booking or charge.
+## Staged rollout
 
-## First isolated results
+This first release includes only booking guidance, retry and same-tab handoff. It does not change the LiveClassroom component, media, relay, RLS, or database migrations. The existing signed-in classroom checks still enforce admission. Re-run the booking fixtures and existing application checks before release. The separate classroom recovery, scheduled tones and retention changes remain on PR #138, where physical phone and isolated cross-network testing is still outstanding. No real bookings or payments are used.
 
-The phone-sized booking-to-lobby check passed at 320 and 390 CSS pixels. The local database test executed the existing classroom access function against synthetic bookings and matched the client display for payment and time-window cases. The payment recovery fixture and fixture-configured build also passed.
+## Classroom recovery and scheduled ring candidate (not deployed)
 
-The full local media run did not establish audio/video. The two browsers exchanged an offer and answer, but the local-only diagnostic did not gather media connection candidates before timeout. This result does not diagnose a production failure or pass the media gate. The branch does not change relay, media or payment services.
-
-The classroom layout-only run passed, including the 320/390 px checks and denial of the room to an unbooked fixture account.
+PR #138 is being reconciled with the latest booking, directory and finance controls. Preserve profile-ID booking, Yoco payout/refund approval, and the server admission check. Physical timed-ring and actual-device tutor-to-learner calls on isolated networks remain required. Browser fixture or synthetic audio success is not a substitute. Neither a live charge nor a live booking is needed.

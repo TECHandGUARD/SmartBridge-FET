@@ -1,10 +1,10 @@
 # Privacy Policy - Tutor Addendum
 
 SmartBridge FET | TECH AND GUARD (Pty) Ltd
-Version 2.0 | Effective 17 October 2026
+Version 2.1 | Terms effective 17 October 2026 | Contact details corrected 23 December 2026
 
 ## Scope and contact
-Read this with the Privacy Notice — Learners and All Users. TECH AND GUARD (Pty) Ltd operates SmartBridge FET and determines how platform personal information is used. Existing company records identify registration 2026/155090/07 and office 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa. Contact: [aneleq@techandguard.co.za](mailto:aneleq@techandguard.co.za). Address privacy correspondence to the Information Officer through that contact.
+Read this with the Privacy Notice — Learners and All Users. TECH AND GUARD (Pty) Ltd operates SmartBridge FET and determines how platform personal information is used. Existing company records identify registration 2026/155090/07 and the CIPC registration address on file: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa (not a public office or walk-in location). Contact: [info@techandguard.co.za](mailto:info@techandguard.co.za). Address privacy correspondence to the Information Officer through that contact.
 
 ## Application and account records
 We use your account details, stated university status, qualifications, subject competence, relevant SACE information, availability, rates and application records to assess and administer tutoring access. Verification may require proportionate supporting evidence supplied privately and checks with the relevant institution or issuing body where lawful. No applicant is guaranteed approval, bookings or income. Do not submit a criminal-history or health record unless a specific lawful and secure process has been explained.

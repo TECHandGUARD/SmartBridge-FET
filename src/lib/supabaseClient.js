@@ -448,7 +448,7 @@ export const fetchTutors = (limit = 5) => {
   return executeQuery(cacheKey, () =>
     supabase
       .from('tutor_directory')
-      .select('*')
+      .select('id,full_name,avatar_url,bio,subjects,grades,hourly_rate,rating,total_reviews,is_verified,video_url,subject_rates,offers_free_intro')
       .eq('is_verified', true)
       .limit(limit)
   );

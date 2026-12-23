@@ -62,7 +62,7 @@ export default function AboutTechAndGuard() {
             About Tech & GUARD
           </h1>
           <p className="text-sm font-medium text-slate-400 mt-1">
-            The secure architectural foundation behind the SmartBridge FET platform.
+            The South African technology company behind SmartBridge FET. We operate online and do not have a public walk-in office.
           </p>
         </div>
       </div>
@@ -71,6 +71,20 @@ export default function AboutTechAndGuard() {
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
 
         {}
+        <section id="mission-and-vision" aria-labelledby="smartbridge-about" className="space-y-4">
+          <h2 id="smartbridge-about" className="text-2xl font-bold tracking-tight text-slate-900">About SmartBridge FET</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border border-slate-200 bg-white p-5">
+              <h3 className="text-lg font-semibold text-slate-900">Our mission</h3>
+              <p className="mt-2 leading-relaxed text-slate-700">To help South African learners in Grades 10–12 understand what they’re taught, practise independently and get help when they’re stuck. We do this through CAPS-aligned learning resources and online tutoring, with tools that help parents support their children and tutors teach effectively.</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-5">
+              <h3 className="text-lg font-semibold text-slate-900">Our vision</h3>
+              <p className="mt-2 leading-relaxed text-slate-700">A South Africa where a learner’s postcode or ability to travel doesn’t decide whether they can get quality academic support, and every learner can approach matric and life after school with confidence.</p>
+            </div>
+          </div>
+        </section>
+
         <Card className="border-slate-200 shadow-md bg-white overflow-hidden">
           <CardContent className="p-6 space-y-3">
             <h2 className="text-sm font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">

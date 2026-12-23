@@ -56,7 +56,7 @@ SmartBridge FET is an EdTech platform built for South African learners, parents,
 
 ```bash
 # You MUST be added as a collaborator first
-# Contact: aneleq@techandguard.co.za
+# Contact: info@techandguard.co.za
 
 git clone [repository-url-provided-securely]
 cd smartbridge-fet

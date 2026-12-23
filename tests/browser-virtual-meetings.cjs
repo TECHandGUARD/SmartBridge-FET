@@ -26,7 +26,8 @@ const {chromium}=require('playwright');const {spawn}=require('node:child_process
     const req=route.request(),url=new URL(req.url());const args=req.postData()?req.postDataJSON():{};let data=[],status=200;
     if(url.pathname==='/auth/v1/user')data=auth;
     if(url.pathname==='/auth/v1/token')data=session;
-    if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];
+    if(url.pathname==='/rest/v1/rpc/admin_assurance_status')data={required:false,verified:false};
+  if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];
     if(url.pathname==='/rest/v1/tutor_profiles'){const p={user_id:person.id,is_verified:true,is_active:true};data=url.searchParams.has('user_id')?(req.headers().accept?.includes('vnd.pgrst.object')?p:[p]):[];}
     const rpc=url.pathname.split('/rpc/')[1];
     if(rpc==='list_virtual_meetings')data=meetings.filter(m=>m.participants.some(p=>p.user_id===person.id)).map(m=>details(m,person));

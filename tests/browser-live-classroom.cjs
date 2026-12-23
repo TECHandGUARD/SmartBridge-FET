@@ -66,6 +66,7 @@ const assert = require('node:assert/strict');
     // Proposal acceptance leaves session_link null: both participants still receive the default link.
     await learner.goto('http://127.0.0.1:5182/bookings');
     const openingLink=learner.getByRole('link',{name:'Join classroom',exact:true});
+    await openingLink.waitFor();
     assert.equal(await openingLink.getAttribute('href'),'/live-classroom/'+booking.id);
     await openingLink.click();
     await learner.waitForURL('**/live-classroom/'+booking.id);

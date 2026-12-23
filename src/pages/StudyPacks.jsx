@@ -1,3 +1,4 @@
+import { appConfig } from '@/lib/config';
 import ShareLinks from '@/components/marketing/ShareLinks';
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -41,24 +42,30 @@ function Header() {
 
   );
 }
-export function StudyPackLinks({ code = null }) {
-  const selected = packs.filter((p) => !code || p.code === code);
-  const previews = code ? selected : ['math-11', 'lisc-10', 'geo-12'].map(id => packs.find(p => p.id === id));
+export function StudyPackLinks({ code = null, grade = null, subjectCodes = [] }) {
+  const selected = packs.filter(p => (!code || p.code === code) && (!grade || p.grade === Number(grade)) && (!subjectCodes.length || subjectCodes.includes(p.code)));
+  const personalized = Boolean(grade && subjectCodes.length && !code);
+  const previews = code || personalized ? selected.slice(0,3) : ['math-11', 'lisc-10', 'geo-12'].map(id => packs.find(p => p.id === id)).filter(Boolean);
+  const collectionParams = new URLSearchParams();
+  if(code) collectionParams.set('subject',code);
+  if(grade) collectionParams.set('grade',String(grade));
+  const collectionLink = '/learn'+(collectionParams.size?'?'+collectionParams.toString():'')+'#collection';
   return (
     <section className="resource-discovery" aria-label="Visual study resources">
       <div className="resource-discovery-heading">
         <div><p className="learn-eyebrow">SEE IT. UNDERSTAND IT. TRY IT.</p>
-          <h2>Start with a picture of the idea.</h2>
+          <h2>{personalized ? 'Study guides for your grade and subjects' : 'Start with a picture of the idea.'}</h2>
           <p>{selected.length} free topic guides with diagrams, worked examples and answers.</p>
         </div>
-        <Link className="learn-button" to={code ? `/learn?subject=${code}#collection` : '/learn#collection'}>Browse guides <ArrowRight size={17} /></Link>
+        <Link className="learn-button" to={collectionLink}>Browse guides <ArrowRight size={17} /></Link>
       </div>
+      {personalized && <p className="resource-source-help">These are focused topic guides, not the complete syllabus. Subject-teacher and language review is pending. Choose Browse guides for the wider Grade {grade} collection.</p>}
       <div className="resource-visual-grid">{previews.map(p => <Link key={p.id} to={'/study-packs/' + p.id} className="resource-visual-card">
         <TopicVisual pack={p} preview />
         <div><span>Grade {p.grade} · {p.subject}</span><h3>{p.title}</h3><span>Explore the diagram and lesson →</span></div>
       </Link>)}</div>
       <div className="resource-learning-paths">
-        <Link to="/learn#collection"><BookOpen size={20} /><div><strong>Visual guides</strong><span>Read → follow an example → practise</span></div></Link>
+        <Link to={collectionLink}><BookOpen size={20} /><div><strong>Visual guides</strong><span>Read → follow an example → practise</span></div></Link>
         <Link to="/search"><Search size={20} /><div><strong>Find a resource</strong><span>Search by subject, grade and type</span></div></Link>
         <Link to="/student-dashboard?section=ai"><GraduationCap size={20} /><div><strong>Ask the study assistant</strong><span>Premium AI tools · check source references</span></div></Link>
       </div>
@@ -109,7 +116,7 @@ function Guide() {
   if (!p)
     return (
       <div className="learn-page">
-        <Header /><div className="max-w-6xl mx-auto px-6 pt-4"><ShareLinks path={window.location.pathname+window.location.search} title="Free SmartBridge FET study guides"/></div>
+        <Header /><div className="max-w-6xl mx-auto px-6 pt-4"><ShareLinks path={window.location.pathname} title="Free SmartBridge FET study guides"/></div>
         <main className="learn-shell">
           <h1>Guide not found</h1>
           <Link to="/learn#collection">Browse available guides</Link>
@@ -119,7 +126,7 @@ function Guide() {
   const f = fileById.get(p.id);
   return (
     <div className="learn-page">
-      <Header /><div className="max-w-6xl mx-auto px-6 pt-4"><ShareLinks path={window.location.pathname+window.location.search} title="Free SmartBridge FET study guides"/></div>
+      <Header /><div className="max-w-6xl mx-auto px-6 pt-4"><ShareLinks path={window.location.pathname} title="Free SmartBridge FET study guides"/></div>
       <main
         className="learn-shell learn-reader"
         lang={
@@ -284,7 +291,7 @@ function Guide() {
             <a
               className="learn-text-link"
               href={
-                "mailto:aneleq@techandguard.co.za?subject=" +
+                "mailto:" + appConfig.company.supportEmail + "?subject=" +
                 encodeURIComponent("Study guide correction: " + p.id)
               }
             >
@@ -304,7 +311,7 @@ function Footer() {
       <div>
         <Link to="/privacy">Privacy</Link>
         <Link to="/terms">Terms</Link>
-        <a href="mailto:aneleq@techandguard.co.za">Contact</a>
+        <a href={"mailto:" + appConfig.company.supportEmail}>Contact</a>
       </div>
     </footer>
   );
@@ -333,7 +340,7 @@ export default function StudyPacks() {
   };
   return (
     <div className="learn-page">
-      <Header /><div className="max-w-6xl mx-auto px-6 pt-4"><ShareLinks path={window.location.pathname+window.location.search} title="Free SmartBridge FET study guides"/></div>
+      <Header /><div className="max-w-6xl mx-auto px-6 pt-4"><ShareLinks path={window.location.pathname} title="Free SmartBridge FET study guides"/></div>
       <main>
         <section className="learn-hero learn-shell">
           <div>
@@ -359,6 +366,11 @@ export default function StudyPacks() {
             <p className="learn-caption">
               Free guides · No card required · Download once, study offline
             </p>
+            <details className="mt-5"><summary className="cursor-pointer font-semibold">How do I prepare for an exam?</summary>
+              <p className="mt-3">In Grades 10 and 11, check the term topics with your teacher. Try one example without notes, explain each step and redo the question you missed a day later.</p>
+              <p className="mt-3">In Grade 12, choose a subject from the <a className="underline" rel="noreferrer" href="https://www.education.gov.za/Curriculum/NationalSeniorCertificate%28NSC%29Examinations/PastExamPapers.aspx">DBE past papers</a>. Time one section, mark it with the memo and list the steps that cost you marks.</p>
+              <p className="mt-3">Applying to university? Check how your chosen programme calculates its admission point score (APS), whether it requires the <a className="underline" rel="noreferrer" href="https://nbt.ac.za/content/faq-0">National Benchmark Tests</a> and when applications close. Check bursary deadlines separately with each funder.</p>
+            </details>
           </div>
           <div className="learn-preview">
             <p className="learn-eyebrow">INSIDE THE COLLECTION / GRADE 12</p>
@@ -542,7 +554,7 @@ export default function StudyPacks() {
                     href={p.pdfUrl}
                     download
                     aria-label={
-                      "Download " + p.subject + " Grade " + p.grade + " PDF"
+                      Math.ceil(fileById.get(p.id).bytes / 1024) + " KB — Download " + p.subject + " Grade " + p.grade + " PDF"
                     }
                   >
                     <Download size={16} />{" "}

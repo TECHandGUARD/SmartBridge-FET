@@ -1,9 +1,9 @@
 # Parent/Guardian Participation and Limited Indemnity Form
 
 SmartBridge FET | TECH AND GUARD (Pty) Ltd
-Version 2.0 | Effective 17 October 2026
+Version 2.1 | Terms effective 17 October 2026 | Contact details corrected 23 December 2026
 
-Operator: TECH AND GUARD (Pty) Ltd, CIPC registration 2026/155090/07. Registered office: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa. Support: aneleq@techandguard.co.za. SmartBridge FET is the platform brand; no registered trademark status is claimed.
+Operator: TECH AND GUARD (Pty) Ltd, CIPC registration 2026/155090/07. CIPC registration address on file: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa (not a public office or walk-in location). Support: info@techandguard.co.za. SmartBridge FET is the platform brand; no registered trademark status is claimed.
 
 ## Authority and supervision
 I declare that the authority I describe below is accurate and can be verified through a secure process. I understand a completed form alone does not grant access to a learner's account. I will arrange age-appropriate supervision and discuss safe online conduct with the learner.

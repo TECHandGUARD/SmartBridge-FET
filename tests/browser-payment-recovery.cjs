@@ -8,7 +8,8 @@ try{
   const gateways=[{provider:'yoco',name:'Yoco',enabled:true,ready:true,test_ready:true,live_ready:true,mode:'live',priority:0,webhook:'yoco-webhook'}];
   await context.route('**/*',r=>['127.0.0.1','smartbridge-test.supabase.co'].includes(new URL(r.request().url()).hostname)?r.continue():r.abort());
   await context.route('https://smartbridge-test.supabase.co/**',async route=>{const req=route.request(),url=new URL(req.url()),args=req.postData()?req.postDataJSON():{};let data=[],status=200;
-   if(url.pathname==='/auth/v1/user')data=user;if(url.pathname==='/auth/v1/token')data=session;if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];
+   if(url.pathname==='/auth/v1/user')data=user;if(url.pathname==='/auth/v1/token')data=session;if(url.pathname==='/rest/v1/rpc/admin_assurance_status')data={required:false,verified:false};
+  if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];
    if(url.pathname==='/rest/v1/subscription_prices')data=[{product:'student',amount_cents:2900},{product:'parent',amount_cents:5900},{product:'tutor_pro',amount_cents:35000}];
    if(url.pathname==='/functions/v1/payment-gateways'){if(hangList)return;data={checkout_active:true,gateways};if(args.action==='save'){if(hangSave)return;saved++;}}
    if(url.pathname==='/functions/v1/create-checkout'){checkoutRequests.push(args);status=503;data={error:'Provider temporarily unavailable'};}

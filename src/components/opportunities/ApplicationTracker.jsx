@@ -1,5 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
+import {useAuth} from '@/lib/AuthContext';
+import {safeHttps} from '@/lib/admission-planning';
+import {formatOpportunityDate} from '@/lib/opportunity-dates';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -55,6 +58,7 @@ function AddApplicationForm({
       toast.error('University name is required');
       return;
     }
+    if(link.trim()&&!safeHttps(link.trim())){toast.error('Use a valid HTTPS application link.');return;}
     setSaving(true);
     try {
       const {
@@ -69,7 +73,7 @@ function AddApplicationForm({
         student_id: identity.user.id,
         university_name: name.trim(),
         course: course.trim() || null,
-        application_link: link.trim() || null,
+        application_link: safeHttps(link.trim()),
         deadline: deadline || null,
         stage: 'Saved',
         created_at: new Date().toISOString()
@@ -94,10 +98,10 @@ function AddApplicationForm({
           <Plus className="w-4 h-4" /> Track a University
         </Button> : <div className="border rounded-xl p-4 bg-muted/30 space-y-3">
           <p className="font-semibold text-sm">Add University to Track</p>
-          <Input placeholder="University name *" value={name} onChange={e => setName(e.target.value)} />
-          <Input placeholder="Course / programme (optional)" value={course} onChange={e => setCourse(e.target.value)} />
-          <Input placeholder="Application link (optional)" value={link} onChange={e => setLink(e.target.value)} />
-          <Input type="date" placeholder="Deadline (optional)" value={deadline} onChange={e => setDeadline(e.target.value)} />
+          <Input aria-label="University name" placeholder="University name *" value={name} onChange={e => setName(e.target.value)} />
+          <Input aria-label="Course or programme" placeholder="Course / programme (optional)" value={course} onChange={e => setCourse(e.target.value)} />
+          <Input aria-label="Application link" placeholder="Application link (optional)" value={link} onChange={e => setLink(e.target.value)} />
+          <Input aria-label="Personal deadline" type="date" placeholder="Deadline (optional)" value={deadline} onChange={e => setDeadline(e.target.value)} />
           <div className="flex gap-2">
             <Button size="sm" className="flex-1" disabled={!name.trim() || saving} onClick={handleAdd}>
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
@@ -116,15 +120,17 @@ function ApplicationCard({
   const [expanded, setExpanded] = useState(false);
   const [notes, setNotes] = useState(app.notes || '');
   const [savingNotes, setSavingNotes] = useState(false);
+  const [confirmRemove,setConfirmRemove]=useState(false);const [busy,setBusy]=useState(false);
   const setStage = async stage => {
+    if(busy)return;setBusy(true);
     try {
       const {
-        error
+        data,error
       } = await supabase.from('university_applications').update({
         stage,
         updated_at: new Date().toISOString()
-      }).eq('id', app.id);
-      if (error) throw error;
+      }).eq('id', app.id).eq('student_id',app.student_id).select('id');
+      if (error||data?.length!==1) throw error||new Error('No saved record changed');
       onUpdate({
         ...app,
         stage
@@ -133,18 +139,18 @@ function ApplicationCard({
     } catch (err) {
       console.error('Error updating stage:', err);
       toast.error(`Failed to update: ${err.message}`);
-    }
+    }finally{setBusy(false);}
   };
   const saveNotes = async () => {
     setSavingNotes(true);
     try {
       const {
-        error
+        data,error
       } = await supabase.from('university_applications').update({
         notes,
         updated_at: new Date().toISOString()
-      }).eq('id', app.id);
-      if (error) throw error;
+      }).eq('id', app.id).eq('student_id',app.student_id).select('id');
+      if (error||data?.length!==1) throw error||new Error('No saved record changed');
       onUpdate({
         ...app,
         notes
@@ -158,17 +164,16 @@ function ApplicationCard({
     }
   };
   const handleDelete = async () => {
+    if(!confirmRemove||busy)return;setBusy(true);
     try {
-      const {
-        error
-      } = await supabase.from('university_applications').delete().eq('id', app.id);
-      if (error) throw error;
+      const {data,error}=await supabase.from('university_applications').delete().eq('id',app.id).eq('student_id',app.student_id).select('id');
+      if(error||data?.length!==1)throw error||new Error('No saved record removed');
       onDelete(app.id);
       toast.success(`${app.university_name} removed`);
     } catch (err) {
       console.error('Error deleting application:', err);
       toast.error(`Failed to delete: ${err.message}`);
-    }
+    }finally{setBusy(false);}
   };
   return <div className="border rounded-xl bg-card overflow-hidden">
       <div className="p-4">
@@ -180,31 +185,32 @@ function ApplicationCard({
             </div>
             {app.course && <p className="text-xs text-muted-foreground mt-0.5">{app.course}</p>}
             {app.deadline && <p className="text-xs text-muted-foreground mt-0.5">
-                Deadline: <span className="font-medium">{new Date(app.deadline).toLocaleDateString('en-ZA')}</span>
+                Personal deadline: <span className="font-medium">{formatOpportunityDate(app.deadline)}</span>
               </p>}
-            <ProgressBar stage={app.stage} />
+            <p className="text-xs text-muted-foreground mt-1">Manually tracked status, not an official university response.</p>
           </div>
           <div className="flex items-center gap-1 flex-shrink-0">
-            {app.application_link && <a href={app.application_link} target="_blank" rel="noopener noreferrer">
-                <Button size="icon" variant="ghost" className="h-8 w-8">
+            {safeHttps(app.application_link) && <a href={safeHttps(app.application_link)} target="_blank" rel="noopener noreferrer">
+                <Button size="icon" variant="ghost" className="h-9 w-9" aria-label="Open saved application link">
                   <ExternalLink className="w-3.5 h-3.5" />
                 </Button>
               </a>}
-            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setExpanded(e => !e)}>
+            <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Toggle application details" aria-expanded={expanded} onClick={() => setExpanded(e => !e)}>
               {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </Button>
-            <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive" onClick={handleDelete}>
+            <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive" disabled={busy} aria-label="Remove tracked application" onClick={()=>setConfirmRemove(true)}>
               <Trash2 className="w-3.5 h-3.5" />
             </Button>
           </div>
         </div>
       </div>
 
+      {confirmRemove && <div role="alert" className="p-3 m-3 border rounded-lg text-sm"><p>Remove this tracked application? Associated saved application records may also be removed. This does not withdraw your actual university application.</p><div className="flex gap-2 mt-2"><Button variant="outline" size="sm" disabled={busy} onClick={()=>setConfirmRemove(false)}>Cancel removal</Button><Button variant="destructive" size="sm" disabled={busy} onClick={handleDelete}>Confirm removal</Button></div></div>}
       {expanded && <div className="border-t bg-muted/20 p-4 space-y-3">
           <div>
             <p className="text-xs font-semibold text-muted-foreground mb-2">Update Stage</p>
             <div className="flex flex-wrap gap-1.5">
-              {STAGES.map(stage => <button key={stage} onClick={() => setStage(stage)} className={`px-2.5 py-1 rounded-full text-xs border font-medium transition-all ${app.stage === stage ? STAGE_STYLES[stage] + ' ring-2 ring-offset-1 ring-current' : 'bg-background border-border text-muted-foreground hover:bg-muted'}`}>
+              {STAGES.map(stage => <button key={stage} disabled={busy} onClick={() => setStage(stage)} className={`px-2.5 py-1 rounded-full text-xs border font-medium transition-all ${app.stage === stage ? STAGE_STYLES[stage] + ' ring-2 ring-offset-1 ring-current' : 'bg-background border-border text-muted-foreground hover:bg-muted'}`}>
                   {stage}
                 </button>)}
             </div>
@@ -226,30 +232,33 @@ function ApplicationCard({
 export default function ApplicationTracker({
   userEmail
 }) {
+  const {user}=useAuth();
   const [applications, setApplications] = useState([]);
+  const [loadError,setLoadError]=useState(false);
   const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
-    if (!userEmail) {
+    if (!user?.id) {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    setLoading(true);setLoadError(false);
     try {
       const {
         data,
         error
-      } = await supabase.from('university_applications').select('*').eq('student_email', userEmail).order('created_at', {
+      } = await supabase.from('university_applications').select('*').eq('student_id', user.id).order('created_at', {
         ascending: false
       });
       if (error) throw error;
       setApplications(data || []);
     } catch (err) {
+      setLoadError(true);setApplications([]);
       console.error('Error loading applications:', err);
       toast.error(`Failed to load: ${err.message}`);
     } finally {
       setLoading(false);
     }
-  }, [userEmail]);
+  }, [user?.id]);
   useEffect(() => {
     load();
   }, [load]);
@@ -285,7 +294,8 @@ export default function ApplicationTracker({
           <CardTitle className="font-playfair flex items-center gap-2">
             <GraduationCap className="w-5 h-5 text-primary" /> My Application Tracker
           </CardTitle>
-          {applications.length > 0 && <div className="flex gap-3 mt-1 text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">Plan and manually record progress. SmartBridge does not submit applications or confirm offers on your behalf.</p>
+          {applications.length > 0 && <div className="flex flex-wrap gap-3 mt-1 text-xs text-muted-foreground">
               <span>{summary.total} universities tracked</span>
               <span>·</span>
               <span>{summary.submitted} submitted</span>
@@ -294,7 +304,7 @@ export default function ApplicationTracker({
         </CardHeader>
         <CardContent className="space-y-3">
           <AddApplicationForm userEmail={userEmail} onAdded={load} />
-          {applications.length === 0 ? <p className="text-sm text-muted-foreground text-center py-4">
+          {loadError ? <div role="alert" className="text-sm">Tracked applications could not be loaded. <Button size="sm" variant="outline" onClick={load}>Retry tracker</Button></div> : applications.length === 0 ? <p className="text-sm text-muted-foreground text-center py-4">
               No universities tracked yet. Add one above to start tracking your applications.
             </p> : applications.map(app => <ApplicationCard key={app.id} app={app} onUpdate={handleUpdate} onDelete={handleDelete} />)}
         </CardContent>

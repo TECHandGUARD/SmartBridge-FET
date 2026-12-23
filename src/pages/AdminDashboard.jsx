@@ -1,3 +1,4 @@
+import FinanceApprovalInbox, {useAdminMoneyQueue} from '@/components/finance/FinanceApprovalInbox';
 import MarketingPanel from '@/components/admin/MarketingPanel';
 import StaffAccountsPanel from '@/components/admin/StaffAccountsPanel';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -284,6 +285,7 @@ export default function AdminDashboard() {
     return next;
   });
   const { user, isAdmin } = useAuth();
+  const financeQueue = useAdminMoneyQueue(user?.id,isAdmin);
 
   // ---------- State ----------
   const [users, setUsers] = useState([]);
@@ -769,10 +771,12 @@ export default function AdminDashboard() {
           </Button>}
         >
           <nav aria-label="Admin workspace shortcuts" className="flex flex-wrap gap-x-5 gap-y-1">
+            <Link to="/admin/security" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Account security</Link>
             <Link to="/meetings" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Virtual Meetings</Link>
             <Link to="/presentations" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Presentation Studio</Link>
           </nav>
         </WorkspaceHeader>
+        <FinanceApprovalInbox queue={financeQueue} userId={user?.id}/>
 
         {/* Summary stats */}
         <dl data-tour="dashboard-stats" className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5">
@@ -929,7 +933,7 @@ export default function AdminDashboard() {
           <p className="text-xs text-muted-foreground">Live receipts are verified payments less confirmed full refunds, including payments for canceled bookings awaiting refunds. They are not platform profit. Test amounts are simulated and excluded. Yoco refunds require live payments; test payments cannot be refunded.</p>
         </div>
             <SafeSubComponent>
-              <TutorPayoutDashboard />
+              <TutorPayoutDashboard financeQueue={financeQueue}/>
             </SafeSubComponent>
           </TabsContent>
 

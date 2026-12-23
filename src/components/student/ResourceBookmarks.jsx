@@ -22,13 +22,14 @@ export default function ResourceBookmarks({ user }) {
   const [bookmarks, setBookmarks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [removing,setRemoving]=useState(null);
 
   // ============================================================
   // Load Bookmarks
   // ============================================================
 
   const loadBookmarks = useCallback(async () => {
-    if (!user?.email) {
+    if (!user?.id) {
       setLoading(false);
       return;
     }
@@ -37,11 +38,10 @@ export default function ResourceBookmarks({ user }) {
     setError(null);
 
     try {
-      // ✅ Using student_email to match other tables
       const { data, error: queryError } = await supabase
         .from('resource_bookmarks')
-        .select('*')
-        .eq('student_email', user.email)  // ✅ Fixed field name
+        .select('id,resource_id,resource_uuid,resource_title,subject,grade,created_at')
+        .eq('user_id', user.id)
         .order('created_at', { ascending: false });
 
       if (queryError) throw queryError;
@@ -53,7 +53,7 @@ export default function ResourceBookmarks({ user }) {
     } finally {
       setLoading(false);
     }
-  }, [user?.email]);
+  }, [user?.id]);
 
   useEffect(() => {
     loadBookmarks();
@@ -64,40 +64,14 @@ export default function ResourceBookmarks({ user }) {
   // ============================================================
 
   const removeBookmark = async (id) => {
+    if(removing || !user?.id)return;
+    setRemoving(id);
     try {
-      const { error: deleteError } = await supabase
-        .from('resource_bookmarks')
-        .delete()
-        .eq('id', id);
-
-      if (deleteError) throw deleteError;
-
-      const removed = bookmarks.find(b => b.id === id);
-      setBookmarks(prev => prev.filter(b => b.id !== id));
-      toast.success('Bookmark removed');
-
-      // Log activity for POPIA compliance
-      if (removed) {
-        await Promise.resolve(supabase
-          .from('activity_log')
-          .insert({
-            event_type: 'bookmark_removed',
-            user_email: user.email,
-            user_id: user.id || null,
-            description: `Removed bookmark: ${removed.resource_title || 'Resource'}`,
-            metadata: {
-              resource_id: removed.resource_id,
-              resource_title: removed.resource_title,
-              subject: removed.subject
-            }
-          }))
-          .catch(() => {});
-      }
-
-    } catch (err) {
-      console.error('Error removing bookmark:', err);
-      toast.error('Failed to remove bookmark');
-    }
+      const { data, error: deleteError }=await supabase.from('resource_bookmarks').delete().eq('id',id).eq('user_id',user.id).select('id');
+      if(deleteError||data?.length!==1)throw new Error('Bookmark could not be removed');
+      setBookmarks(prev=>prev.filter(b=>b.id!==id));toast.success('Bookmark removed');
+    } catch(err){console.error('Error removing bookmark:',err);toast.error('Failed to remove bookmark. Please retry.');}
+    finally{setRemoving(null);}
   };
 
   // ============================================================
@@ -150,14 +124,14 @@ export default function ResourceBookmarks({ user }) {
           </div>
         )}
 
-        {bookmarks.length === 0 ? (
+        {error && bookmarks.length===0 ? null : bookmarks.length === 0 ? (
           <div className="text-center py-8">
             <Bookmark className="w-10 h-10 text-muted-foreground mx-auto mb-2 opacity-40" />
             <p className="text-sm text-muted-foreground">No saved resources yet.</p>
             <p className="text-xs text-muted-foreground mt-1">
               Bookmark resources you want to revisit later.
             </p>
-            <Link to="/subjects">
+            <Link to="/resources-library">
               <Button size="sm" variant="outline" className="mt-3 text-xs gap-1">
                 <BookOpen className="w-3 h-3" /> Browse Resources
               </Button>
@@ -167,11 +141,14 @@ export default function ResourceBookmarks({ user }) {
           <div className="space-y-1.5 max-h-[400px] overflow-y-auto pr-1">
             {bookmarks.map(b => {
               const sub = SUBJECTS.find(s => s.name === b.subject);
+              const target=b.resource_uuid||b.resource_id;
+              const canOpen=typeof target==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(target);
               return (
                 <div key={b.id} className="flex items-center gap-2 p-2.5 rounded-xl bg-muted/40 hover:bg-muted transition-colors group">
                   <span className="text-base flex-shrink-0">{sub?.icon || '📄'}</span>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{b.resource_title || 'Resource'}</p>
+                    <p className="text-sm font-medium break-words">{b.resource_title || 'Resource'}</p>
+                    {canOpen?<Link className="text-xs font-medium text-primary underline" to={'/search?resource='+encodeURIComponent(target)}>Open saved resource</Link>:<Link className="text-xs font-medium text-primary underline" to="/resources-library">Find resource in library</Link>}
                     <div className="flex items-center gap-2">
                       {(b.subject || b.grade) && (
                         <p className="text-xs text-muted-foreground">
@@ -188,8 +165,10 @@ export default function ResourceBookmarks({ user }) {
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="h-7 w-7 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive hover:bg-red-50 dark:hover:bg-red-950/20 transition-all"
+                    className="h-10 w-10 text-muted-foreground hover:text-destructive hover:bg-red-50 dark:hover:bg-red-950/20 transition-all"
                     onClick={() => removeBookmark(b.id)}
+                    aria-label={`Remove bookmark ${b.resource_title||"Resource"}`}
+                    disabled={removing!==null}
                     title="Remove bookmark"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

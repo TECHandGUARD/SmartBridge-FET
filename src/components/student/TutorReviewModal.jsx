@@ -4,14 +4,11 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Star, Loader2, X, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
-const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
 const MAX_COMMENT_LENGTH = 500;
-export default function TutorReviewModal({
-  booking,
-  user,
-  onClose,
-  onReviewed
-}) {
+export default function TutorReviewModal(props) {
+  return <VerifiedReviewForm key={`${props.booking?.id || ''}:${props.user?.id || ''}`} {...props} />;
+}
+function VerifiedReviewForm({ booking, user, onClose, onReviewed }) {
   const [rating, setRating] = useState(0);
   const [hovered, setHovered] = useState(0);
   const [comment, setComment] = useState('');
@@ -33,61 +30,22 @@ export default function TutorReviewModal({
     setValidationStep('validating');
     setErrorMessage(null);
     try {
-      const {
-        data: existingReview,
-        error: lookupError
-      } = await supabase.from('tutor_reviews').select('id, created_at').eq('booking_id', booking.id).eq('student_email', user.email).maybeSingle();
-      if (lookupError) throw lookupError;
-      if (existingReview) {
-        const reviewDate = new Date(existingReview.created_at).toLocaleDateString('en-ZA');
-        setErrorMessage(`Duplicate Review Detected: You already reviewed this session on ${reviewDate}.`);
-        toast.error('You have already reviewed this session');
-        setIsSubmitting(false);
-        setValidationStep('idle');
+      if (!user?.id) throw new Error('Sign in to review your session.');
+      setValidationStep('submitting');
+      const { data, error } = await supabase.rpc('submit_verified_tutor_review', {
+        p_booking_id: booking.id, p_rating: rating, p_comment: comment.trim() || null
+      });
+      if (error) throw error;
+      if (data !== true) {
+        setErrorMessage('You have already reviewed this session.');
         return;
       }
-      setValidationStep('submitting');
-      await executeReviewSubmission();
-    } catch (error) {
-      console.error('Validation error:', error);
-      setErrorMessage(error.message || 'Validation failed. Please try again.');
-      toast.error('Failed to validate review');
-      setIsSubmitting(false);
-      setValidationStep('idle');
-    }
-  };
-  const executeReviewSubmission = async () => {
-    try {
-      const sanitizedComment = comment.trim().slice(0, MAX_COMMENT_LENGTH);
-      const {
-        data: reviewData,
-        error: insertError
-      } = await supabase.from('tutor_reviews').insert([{
-        booking_id: booking.id,
-        tutor_email: booking.tutor_email,
-        tutor_name: booking.tutor_name,
-        student_email: user.email,
-        student_name: user.full_name || user.email || 'Student',
-        rating: rating,
-        comment: sanitizedComment || null,
-        subject: booking.subject,
-        created_at: new Date().toISOString()
-      }]).select().single();
-      if (insertError) throw insertError;
-      await supabase.from('activity_log').insert([{
-        event_type: 'review_submitted',
-        user_email: user.email,
-        user_id: user.id,
-        description: `Left a verified ${rating}-star evaluation profile for SACE registered tutor: ${booking.tutor_name}`
-      }]);
-      toast.success('Evaluation cataloged into marketplace matrices successfully!');
+      toast.success('Verified session review saved.');
       if (onReviewed) onReviewed();
       onClose();
     } catch (error) {
-      console.error('Review submission error:', error);
-      setErrorMessage(error.message || 'Failed to submit review. Please try again.');
-      toast.error('Failed to submit review');
-      throw error;
+      console.error('Review submission failed:', error);
+      setErrorMessage('Could not submit the review. Confirm that your session is completed and try again.');
     } finally {
       setIsSubmitting(false);
       setValidationStep('idle');
@@ -146,11 +104,11 @@ export default function TutorReviewModal({
         {}
         <div className="space-y-1">
           <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-            Feedback (Optional)
+            Private feedback (optional)
           </label>
-          <Textarea placeholder="Share your experience with this tutor..." value={comment} disabled={isSubmitting} onChange={e => setComment(e.target.value.slice(0, MAX_COMMENT_LENGTH))} className="resize-none h-24 text-sm font-medium bg-background border-border text-foreground focus:ring-2 focus:ring-primary focus:outline-none rounded-xl p-3" />
+          <Textarea placeholder="Share your experience. Do not include names or contact details." value={comment} disabled={isSubmitting} onChange={e => setComment(e.target.value.slice(0, MAX_COMMENT_LENGTH))} className="resize-none h-24 text-sm font-medium bg-background border-border text-foreground focus:ring-2 focus:ring-primary focus:outline-none rounded-xl p-3" />
           <div className="flex justify-between text-[9px] text-muted-foreground">
-            <span>Feedback helps other students</span>
+            <span>Your tutor and authorised administrators can read feedback; peers see only combined stars.</span>
             <span className="font-medium">
               {comment.length} / {MAX_COMMENT_LENGTH}
             </span>
@@ -178,7 +136,7 @@ export default function TutorReviewModal({
         <div className="text-center border-t border-border pt-2 mt-1">
           <p className="text-[9px] text-muted-foreground flex items-center justify-center gap-1">
             <ShieldAlert className="w-3 h-3 text-green-500" />
-            All reviews are verified and comply with SACE Code of Conduct
+            Only completed bookings can be reviewed; your identity is not published.
           </p>
         </div>
 

@@ -1,3 +1,4 @@
+import MoneyRequestActions, {useMoneyRequestStatuses} from '@/components/finance/MoneyRequestActions';
 import { bookingClassroomState, bookingDateInSouthAfrica, internalClassroomLink } from '@/lib/booking-session';
 import { Link } from 'react-router-dom';
 import BookingPaymentStatus from '@/components/tutor/BookingPaymentStatus';
@@ -37,6 +38,7 @@ export default function Bookings() {
   const { user } = useAuth();
 
   const [bookings, setBookings] = useState([]);
+  const financeRequest = useMoneyRequestStatuses(bookings, user?.id);
   const [tutors, setTutors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [haveBookings, setHaveBookings] = useState(false);
@@ -49,7 +51,7 @@ export default function Bookings() {
   const [reviewTarget, setReviewTarget] = useState(null);
 
   const [form, setForm] = useState({
-    tutor_email: '',
+    tutor_profile_id: '',
     subject: 'Mathematics',
     date: '',
     time: '14:00',
@@ -92,7 +94,7 @@ export default function Bookings() {
 
       const [bookingsQuery, tutorsQuery] = await Promise.all([
         (user.role === 'parent' ? supabase.from('tutor_bookings').select('*') : supabase.from('tutor_bookings').select('*').eq('student_id', user.id)).order('created_at', { ascending: false }),
-        supabase.from('tutor_directory').select('*').eq('is_verified', true)
+        supabase.from('tutor_directory').select('id,user_id,full_name,subjects,hourly_rate,subject_rates,is_verified,offers_free_intro').eq('is_verified', true)
       ]);
 
       if (version !== bookingFetchVersion.current) return;
@@ -116,7 +118,7 @@ export default function Bookings() {
   };
 
   const bookingRequest = useRef(null);
-  const selectedTutor = tutors.find(t => t.user_email === form.tutor_email);
+  const selectedTutor = tutors.find(t => t.id === form.tutor_profile_id);
   const estimatedCost = bookingEstimate(selectedTutor, form);
 
   const handleCreateBooking = async () => {
@@ -133,7 +135,7 @@ export default function Bookings() {
       bookingRequest.current = null;
 
       toast.success('Booking request sent. Your tutor will confirm shortly.');
-      setForm({ tutor_email: '', subject: 'Mathematics', date: '', time: '14:00', duration_hours: '1', message: '', learner_id: '', is_intro: false, sponsorship_allocation_id: '' });
+      setForm({ tutor_profile_id: '', subject: 'Mathematics', date: '', time: '14:00', duration_hours: '1', message: '', learner_id: '', is_intro: false, sponsorship_allocation_id: '' });
       setShowForm(false);
       await fetchBookingDashboardData();
     } catch (err) {
@@ -204,13 +206,13 @@ export default function Bookings() {
                 {/* Tutor Dropdown Node */}
                 <div className="sm:col-span-2 space-y-1">
                   <Label className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Tutor *</Label>
-                  <Select value={form.tutor_email} onValueChange={v => setForm({ ...form, tutor_email: v, subject: tutors.find(t => t.user_email === v)?.subjects?.[0] || '', is_intro: false, sponsorship_allocation_id: '', duration_hours: '1' })}>
+                  <Select value={form.tutor_profile_id} onValueChange={v => setForm({ ...form, tutor_profile_id: v, subject: tutors.find(t => t.id === v)?.subjects?.[0] || '', is_intro: false, sponsorship_allocation_id: '', duration_hours: '1' })}>
                     <SelectTrigger aria-label="Tutor" className="text-sm h-11 bg-white border-slate-200">
                       <SelectValue placeholder="Select a verified tutor..." />
                     </SelectTrigger>
                     <SelectContent className="bg-white">
                       {tutors.map(t => (
-                        <SelectItem key={t.id} value={t.user_email} className="text-xs font-medium">
+                        <SelectItem key={t.id} value={t.id} className="text-xs font-medium">
                           {t.full_name} ({rateLabel(tutorRate(t))})
                         </SelectItem>
                       ))}
@@ -382,6 +384,7 @@ export default function Bookings() {
                           {b.amount > 0 && <span className="flex items-center gap-1 text-blue-600 font-bold">R{b.amount}</span>}
                         </div>
                         <BookingPaymentStatus booking={b} />
+                        <MoneyRequestActions key={user?.id+':'+b.id} booking={b} status={financeRequest.statuses[b.id]} refresh={financeRequest.refresh} viewerId={user?.id}/>
                         {canUseLearnerLink && classroom.kind === 'early' && <p className="mt-2 text-sm text-slate-700">Classroom opens {classroom.opensLabel}.</p>}
                         {canUseLearnerLink && classroom.kind === 'closed' && <p className="mt-2 text-sm text-slate-700">The classroom has closed.</p>}
                         {canUseLearnerLink && classroom.kind === 'payment' && <p className="mt-2 text-sm text-slate-700">The classroom is available only after payment is verified.</p>}

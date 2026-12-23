@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Loader2, AlertCircle, Shield } from 'lucide-react';
 import {
-  CheckCircle, Star, GraduationCap, BookOpen, Mail,
-  CalendarDays, MessageCircle, ShieldCheck, Award, Users, Sparkles, Globe, Video, User as UserIcon
+  CheckCircle, Star, GraduationCap, BookOpen,
+  CalendarDays, MessageCircle, Award, Users, Sparkles, Globe, Video, User as UserIcon
 } from 'lucide-react';
 import { toast } from 'sonner';
 import PropTypes from 'prop-types';
@@ -26,7 +26,6 @@ const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
 const propTypes = {
   tutor: PropTypes.shape({
     id: PropTypes.string,
-    user_email: PropTypes.string,
     full_name: PropTypes.string,
     avatar_url: PropTypes.string,
     video_url: PropTypes.string,
@@ -35,7 +34,6 @@ const propTypes = {
     rating: PropTypes.number,
     is_verified: PropTypes.bool,
     is_premium: PropTypes.bool,
-    sace_number: PropTypes.string,
     institution: PropTypes.string,
     study_field: PropTypes.string,
     study_year: PropTypes.string,
@@ -102,8 +100,11 @@ const getSpecializationsArray = (specializations) => {
 // Main Component
 // ============================================================
 
-export default function TutorProfileModal({ tutor, user, open, onClose, onBook, onChat }) {
-  const [reviews, setReviews] = useState([]);
+export default function TutorProfileModal(props) {
+  return <TutorProfileReview key={`${props.tutor?.id || ''}:${props.user?.id || ''}`} {...props} />;
+}
+function TutorProfileReview({ tutor, user, open, onClose, onBook, onChat }) {
+  const [reviewSummary, setReviewSummary] = useState(null);
   const [loadingReviews, setLoadingReviews] = useState(true);
   const [error, setError] = useState(null);
 
@@ -112,21 +113,17 @@ export default function TutorProfileModal({ tutor, user, open, onClose, onBook, 
   // ============================================================
 
   const loadReviews = useCallback(async () => {
-    if (!tutor?.user_email || !open) return;
+    if (!tutor?.id || !open) return;
 
     setLoadingReviews(true);
     setError(null);
 
     try {
-      const { data, error: reviewsError } = await supabase
-        .from('tutor_reviews')
-        .select('*')
-        .eq('tutor_email', tutor.user_email)
-        .order('created_at', { ascending: false })
-        .limit(5);
-
+      const { data, error: reviewsError } = await supabase.rpc('public_tutor_review_summary', { p_profile_ids: [tutor.id] });
       if (reviewsError) throw reviewsError;
-      setReviews(data || []);
+      const row = data?.find(item => item.profile_id === tutor.id);
+      if (!row) throw new Error('Ratings unavailable');
+      setReviewSummary(row);
     } catch (err) {
       console.error('Failed to load reviews:', err);
       setError('Failed to load reviews');
@@ -134,34 +131,15 @@ export default function TutorProfileModal({ tutor, user, open, onClose, onBook, 
     } finally {
       setLoadingReviews(false);
     }
-  }, [tutor?.user_email, open]);
+  }, [tutor?.id, open]);
 
-  useEffect(() => {
-    loadReviews();
-
-    // Log activity for POPIA compliance
-    if (open && tutor?.user_email && user?.email) {
-      Promise.resolve(supabase
-        .from('activity_log')
-        .insert({
-          event_type: 'tutor_profile_viewed',
-          user_email: user.email,
-          user_id: user.id || null,
-          description: `Viewed tutor profile: ${tutor.full_name || tutor.user_email}`,
-          metadata: {
-            tutor_email: tutor.user_email,
-            tutor_name: tutor.full_name
-          }
-        }))
-        .catch(() => {});
-    }
-  }, [loadReviews, open, tutor, user]);
+  useEffect(() => { loadReviews(); }, [loadReviews]);
 
   if (!tutor) return null;
 
   const qualificationsList = getQualificationsArray(tutor.qualifications);
   const specializationsList = getSpecializationsArray(tutor.specializations);
-  const totalReviews = tutor.total_reviews || reviews.length;
+  const totalReviews = Number(reviewSummary?.review_count || tutor.total_reviews || 0);
 
   // ============================================================
   // Render
@@ -186,26 +164,10 @@ export default function TutorProfileModal({ tutor, user, open, onClose, onBook, 
                   <DialogTitle className="font-playfair text-xl truncate">
                     {tutor.full_name}
                   </DialogTitle>
-                  {tutor.is_verified && (
-                    tutor.sace_number ? (
-                      <ShieldCheck className="w-5 h-5 text-green-600 flex-shrink-0" />
-                    ) : (
-                      <CheckCircle className="w-5 h-5 text-blue-600 flex-shrink-0" />
-                    )
-                  )}
+                  {tutor.is_verified && <CheckCircle className="w-5 h-5 text-blue-600 flex-shrink-0" aria-hidden="true" />}
                 </div>
                 <div className="flex items-center gap-2 mt-1 flex-wrap">
-                  {tutor.is_verified && (
-                    tutor.sace_number ? (
-                      <Badge className="bg-green-100 text-green-700 border-green-200 text-xs gap-1 dark:bg-green-950/30 dark:text-green-300 dark:border-green-800">
-                        <ShieldCheck className="w-3 h-3" /> SACE Verified
-                      </Badge>
-                    ) : (
-                      <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-xs gap-1 dark:bg-blue-950/30 dark:text-blue-300 dark:border-blue-800">
-                        <CheckCircle className="w-3 h-3" /> Admin Verified
-                      </Badge>
-                    )
-                  )}
+                  {tutor.is_verified && <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-xs gap-1 dark:bg-blue-950/30 dark:text-blue-300 dark:border-blue-800"><CheckCircle className="w-3 h-3" /> Admin Verified</Badge>}
                   {tutor.is_premium && (
                     <Badge className="bg-amber-100 text-amber-700 border-amber-200 text-xs gap-1 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800">
                       <Award className="w-3 h-3" /> Premium Tutor
@@ -273,17 +235,6 @@ export default function TutorProfileModal({ tutor, user, open, onClose, onBook, 
               <div>
                 {tutor.institution && <p className="text-sm font-semibold">{tutor.institution}</p>}
                 {tutor.study_field && <p className="text-xs text-muted-foreground">{tutor.study_field}{tutor.study_year ? ` · ${tutor.study_year}` : ''}</p>}
-              </div>
-            </div>
-          )}
-
-          {/* SACE number */}
-          {tutor.sace_number && (
-            <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-xl px-4 py-3 dark:bg-green-950/20 dark:border-green-800">
-              <ShieldCheck className="w-5 h-5 text-green-600 flex-shrink-0 dark:text-green-400" />
-              <div>
-                <p className="text-xs font-semibold text-green-700 dark:text-green-400">SACE Registration Number</p>
-                <p className="text-sm font-mono font-bold text-green-800 dark:text-green-300">{tutor.sace_number}</p>
               </div>
             </div>
           )}
@@ -378,38 +329,19 @@ export default function TutorProfileModal({ tutor, user, open, onClose, onBook, 
             </div>
           )}
 
-          {!loadingReviews && !error && reviews.length > 0 && (
+          {!loadingReviews && !error && reviewSummary && (
             <>
               <Separator />
               <div>
-                <h3 className="text-sm font-semibold flex items-center gap-1.5 mb-2">
-                  <Star className="w-4 h-4 text-amber-500" /> Student Reviews
-                </h3>
-                <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
-                  {reviews.map(r => (
-                    <div key={r.id} className="bg-muted/40 rounded-xl p-3 dark:bg-muted/20">
-                      <div className="flex items-center justify-between mb-1">
-                        <p className="text-xs font-semibold">{r.student_name || r.student_email?.split('@')[0]}</p>
-                        <StarRating rating={r.rating} />
-                      </div>
-                      {r.subject && <Badge variant="outline" className="text-[10px] px-1.5 py-0 mb-1">{r.subject}</Badge>}
-                      {r.comment && <p className="text-xs text-muted-foreground italic">"{r.comment}"</p>}
-                    </div>
-                  ))}
-                </div>
+                <h3 className="text-sm font-semibold flex items-center gap-1.5 mb-2"><Star className="w-4 h-4 text-amber-500" /> Verified Session Ratings</h3>
+                {totalReviews > 0 ? <p className="text-sm">{Number(reviewSummary.average).toFixed(1)} / 5 · {totalReviews} verified review{totalReviews === 1 ? '' : 's'}</p> : <p className="text-xs text-muted-foreground">No verified reviews yet.</p>}
+                <p className="text-xs text-muted-foreground mt-1">Written learner feedback is private, not published on tutor profiles.</p>
               </div>
             </>
           )}
 
           {/* Action Buttons */}
           <div className="flex gap-2 pt-1">
-            {tutor.user_email && (
-              <a href={`mailto:${tutor.user_email}`} className="flex-1">
-                <Button variant="outline" className="w-full gap-1.5 text-sm h-10">
-                  <Mail className="w-4 h-4" /> Email
-                </Button>
-              </a>
-            )}
             <Button
               variant="outline"
               className="flex-1 gap-1.5 text-sm h-10"
@@ -429,7 +361,7 @@ export default function TutorProfileModal({ tutor, user, open, onClose, onBook, 
           <div className="text-center border-t border-border pt-2 mt-1">
             <p className="text-[9px] text-muted-foreground flex items-center justify-center gap-1">
               <Shield className="w-3 h-3 text-green-500" />
-              Your personal information is secure and private
+              Use SmartBridge chat and booking tools to keep tutoring communication in the platform.
             </p>
           </div>
         </div>

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import { appConfig } from '@/lib/config';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
 
 export default function AccountDeletion() {
-  const address = 'aneleq@techandguard.co.za';
+  const address = appConfig.company.supportEmail;
   const subject = encodeURIComponent('SmartBridge FET account and data deletion request');
   const [signedIn, setSignedIn] = useState(false);
   const [status, setStatus] = useState('');

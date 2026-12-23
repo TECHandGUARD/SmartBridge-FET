@@ -1,3 +1,4 @@
+import MoneyRequestActions, {useMoneyRequestStatuses} from '@/components/finance/MoneyRequestActions';
 import { bookingSessionLink, hasBookingEnded } from '@/lib/booking-session';
 import BookingActivitySummary from './BookingActivitySummary';
 import BookingPaymentStatus, {bookingFundingReady} from './BookingPaymentStatus';
@@ -67,6 +68,7 @@ export default function BookingRequests({
   const [introTimes, setIntroTimes] = useState({});
   const [meetingChoices, setMeetingChoices] = useState({});
   const [bookings, setBookings] = useState([]);
+  const financeRequest = useMoneyRequestStatuses(bookings, user?.id);
   const [tutorProfile, setTutorProfile] = useState(null);
   const [processing, setProcessing] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -486,6 +488,7 @@ export default function BookingRequests({
                           </div>}
 
                         <BookingPaymentStatus booking={b} />
+                        <MoneyRequestActions key={user?.id+':'+b.id} booking={b} status={financeRequest.statuses[b.id]} refresh={financeRequest.refresh} viewerId={user?.id}/>
                         {b.is_intro && b.status === 'pending' && <div className="flex flex-wrap gap-2 mt-2"><label className="text-xs">Propose date<input type="date" className="block border rounded p-1 bg-background" value={introTimes[b.id]?.date || ''} onChange={e=>setIntroTimes(v=>({...v,[b.id]:{...v[b.id],date:e.target.value}}))}/></label><label className="text-xs">Propose time<input type="time" className="block border rounded p-1 bg-background" value={introTimes[b.id]?.time || ''} onChange={e=>setIntroTimes(v=>({...v,[b.id]:{...v[b.id],time:e.target.value}}))}/></label><Button size="sm" variant="outline" onClick={()=>arrangeIntroduction(b.id,'propose',introTimes[b.id]?.date,introTimes[b.id]?.time).then(loadData).catch(error=>toast.error(error.message))}>Propose introduction time</Button>{b.proposed_date && <p>Awaiting learner approval: {b.proposed_date} at {b.proposed_time}</p>}</div>}
                         {b.message && <p className="text-xs text-muted-foreground mt-1 italic">"{b.message}"</p>}
                         {b.cancellation_reason && <p className="text-xs text-red-600 mt-1 dark:text-red-400">Cancelled: {b.cancellation_reason}</p>}

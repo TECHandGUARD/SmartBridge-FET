@@ -1,9 +1,9 @@
 # Parent and Guardian Terms of Service
 
 SmartBridge FET | TECH AND GUARD (Pty) Ltd
-Version 2.0 | Effective 17 October 2026
+Version 2.1 | Terms effective 17 October 2026 | Contact details corrected 23 December 2026
 
-Operator: TECH AND GUARD (Pty) Ltd, CIPC registration 2026/155090/07. Registered office: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa. Support: aneleq@techandguard.co.za. SmartBridge FET is the platform brand; no registered trademark status is claimed.
+Operator: TECH AND GUARD (Pty) Ltd, CIPC registration 2026/155090/07. CIPC registration address on file: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa (not a public office or walk-in location). Support: info@techandguard.co.za. SmartBridge FET is the platform brand; no registered trademark status is claimed.
 
 ## Authority and learner access
 Provide accurate contact details and confirm your authority to act for the learner. Submit evidence only through an approved secure process if requested; do not upload identity documents to public areas. A signed form does not automatically establish guardianship or grant database access. Routine report access follows the approved learner-parent link; questions involving a minor's competent-person consent require review under applicable law.

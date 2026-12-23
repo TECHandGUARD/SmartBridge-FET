@@ -1,4 +1,8 @@
 import KnowledgeBookShelf from '@/components/resources/KnowledgeBookShelf';
+import OfficialCurriculumLibrary from '@/components/resources/OfficialCurriculumLibrary';
+import FileLink from '@/components/operations/FileLink';
+import { readStudyProfile } from '@/components/student/LearnerStudyProfile';
+import { SUBJECTS } from '@/lib/subjects';
 import {StudyPackLinks} from './StudyPacks';
 import { useAuth } from '@/lib/AuthContext';
 import { useState, useEffect, useCallback } from 'react';
@@ -12,7 +16,7 @@ import { FileText, Download, Search, BookOpen, Loader2, Archive, X, ChevronDown,
 import { toast } from 'sonner';
 import CAPSDocRating from '@/components/resources/CAPSDocRating';
 const CONFIG = {
-  SUBJECTS: (import.meta.env.VITE_CAPS_SUBJECTS || 'All Subjects,Mathematics,Mathematical Literacy,Physical Sciences,Life Sciences,Geography,History,Accounting,Business Studies,Economics,English Home Language,Life Orientation').split(',').map(s => s.trim()),
+  SUBJECTS: ['All Subjects', ...new Set([...SUBJECTS.map(s=>s.name), ...(import.meta.env.VITE_CAPS_SUBJECTS || '').split(',').map(s=>s.trim()).filter(Boolean)])],
   GRADES: (import.meta.env.VITE_CAPS_GRADES || 'All Grades,Grade 10,Grade 11,Grade 12').split(',').map(g => g.trim()),
   DOC_TYPES: (import.meta.env.VITE_CAPS_DOC_TYPES || 'All Types,CAPS,ATP,Revised ATP,DBE Workbook,LTSM Catalogue,Study Guide,Guidelines').split(',').map(t => t.trim()),
   TYPE_COLORS: {
@@ -42,7 +46,6 @@ const CONFIG = {
 };
 function DocumentCard({
   doc,
-  onDownload,
   user
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -54,7 +57,7 @@ function DocumentCard({
             <FileText className="w-5 h-5 text-primary" />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-sm leading-snug">{doc.title}</p>
                 {doc.description && <div className="mt-0.5">
@@ -77,9 +80,7 @@ function DocumentCard({
                 </div>
               </div>
               <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
-                <Button size="sm" className="gap-1.5 bg-primary hover:bg-primary/90 h-8 text-xs" onClick={() => onDownload(doc)}>
-                  <Download className="w-3.5 h-3.5" /> Download
-                </Button>
+                <FileLink reference={doc.file_url} className="inline-flex min-h-10 items-center gap-1 rounded-md border px-3 text-xs font-medium text-primary hover:bg-muted">Open document</FileLink>
                 <span className="text-xs text-muted-foreground flex items-center gap-0.5">
                   <Download className="w-2.5 h-2.5" /> {doc.download_count || 0}
                 </span>
@@ -95,7 +96,9 @@ export default function ResourcesLibrary() {
   const {
     user
   } = useAuth() || {};
+  const profile = readStudyProfile(user?.user_metadata?.learner_study_profile);
   const [docs, setDocs] = useState([]);
+  const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterSubject, setFilterSubject] = useState('All Subjects');
@@ -104,18 +107,20 @@ export default function ResourcesLibrary() {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState(null);
   const [viewMode, setViewMode] = useState('list');
-  const loadDocs = useCallback(async () => {
+  const loadDocs = useCallback(async (signal) => {
     setLoading(true);
     setError(null);
+    setDocs([]);
     try {
-      let query = supabase.from('caps_documents').select('*').order('created_at', {
+      let query = supabase.from('caps_documents').select('*').eq('is_active',true).order('created_at', {
         ascending: false
       });
       if (filterSubject !== 'All Subjects') {
-        query = query.eq('subject', filterSubject);
+        const aliases = filterSubject.endsWith(' HL') ? [filterSubject,filterSubject.replace(' HL',' Home Language')] : [filterSubject];
+        query = query.in('subject', [...aliases,'All Subjects']);
       }
       if (filterGrade !== 'All Grades') {
-        query = query.eq('grade', filterGrade);
+        query = query.in('grade', [filterGrade, 'All Grades']);
       }
       if (filterType !== 'All Types') {
         query = query.eq('document_type', filterType);
@@ -126,35 +131,27 @@ export default function ResourcesLibrary() {
       const {
         data,
         error: fetchError
-      } = await query.limit(CONFIG.RESULTS_LIMIT);
+      } = await query.limit(CONFIG.RESULTS_LIMIT).abortSignal(signal);
+      if (signal.aborted) return;
       if (fetchError) throw fetchError;
       setDocs(data || []);
     } catch (err) {
+      if (signal.aborted) return;
       console.error('Error loading CAPS documents:', err);
       setError(CONFIG.MESSAGES.LOAD_FAILED);
       toast.error(CONFIG.MESSAGES.LOAD_FAILED);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [filterSubject, filterGrade, filterType, search]);
   useEffect(() => {
-    loadDocs();
-  }, [loadDocs]);
-  const handleDownload = async doc => {
-    try {
-      await supabase.from('caps_documents').update({
-        download_count: (doc.download_count || 0) + 1
-      }).eq('id', doc.id);
-      window.open(doc.file_url, '_blank');
-      toast.success(CONFIG.MESSAGES.DOWNLOAD_SUCCESS);
-    } catch (err) {
-      console.error('Download error:', err);
-      toast.error(CONFIG.MESSAGES.DOWNLOAD_FAILED);
-    }
-  };
+    const controller=new AbortController();
+    void loadDocs(controller.signal);
+    return ()=>controller.abort();
+  }, [loadDocs,retry]);
   const handleDownloadAll = async () => {
-    if (!CONFIG.ENABLE_ZIP_DOWNLOAD) {
-      toast.warning('ZIP download is currently disabled.');
+    if (!CONFIG.ENABLE_ZIP_DOWNLOAD || !canArchive) {
+      toast.warning('ZIP is available only for exact unfiltered or document-type collections. Open individual files from filtered results.');
       return;
     }
     const subject = filterSubject === 'All Subjects' ? 'all' : filterSubject;
@@ -209,6 +206,7 @@ export default function ResourcesLibrary() {
   };
   const hasFilters = search.trim() || filterSubject !== 'All Subjects' || filterGrade !== 'All Grades' || filterType !== 'All Types';
   const filtered = docs;
+  const canArchive = !loading && !error && !search.trim() && filterGrade === 'All Grades' && filterSubject === 'All Subjects';
   const grouped = filtered.reduce((acc, doc) => {
     const key = doc.subject || 'Uncategorized';
     if (!acc[key]) acc[key] = [];
@@ -221,7 +219,7 @@ export default function ResourcesLibrary() {
 
         {}
         <div className="mb-8">
-          <div className="flex items-center gap-3 mb-2">
+          <div className="flex flex-wrap items-center gap-3 mb-2">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center shadow-md">
               <BookOpen className="w-5 h-5 text-primary-foreground" />
             </div>
@@ -232,7 +230,7 @@ export default function ResourcesLibrary() {
               </p>
             </div>
             <Badge className="ml-auto bg-green-100 text-green-700 border-green-200 text-xs gap-1">
-              <Sparkles className="w-3 h-3" /> {filtered.length} documents
+              <Sparkles className="w-3 h-3" /> Free learning references
             </Badge>
           </div>
           <div className="mt-4 p-3 bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800 rounded-xl text-sm text-green-800 dark:text-green-400 flex items-center gap-2">
@@ -242,33 +240,34 @@ export default function ResourcesLibrary() {
         </div>
 
         {}
-        <StudyPackLinks />
-        <KnowledgeBookShelf />
-        <div className="mb-5"><h2 className="font-playfair text-2xl font-bold">Official curriculum documents</h2><p className="text-sm text-muted-foreground mt-2">Find CAPS references, teaching plans and other curriculum documents below. Use the visual guides above to study a specific topic.</p></div>
+        <StudyPackLinks grade={profile.grade ? profile.grade.replace('Grade ','') : null} subjectCodes={profile.subjects} />
+        <OfficialCurriculumLibrary key={user?.id || 'visitor'} user={user}/>
+        <KnowledgeBookShelf key={user?.id || 'visitor'} grade={profile.grade} subjectCodes={profile.subjects} />
+        <div className="mb-5"><h2 className="font-playfair text-2xl font-bold">Additional library documents</h2><p className="text-sm text-muted-foreground mt-2">Browse administrator-managed curriculum documents and additional resources. The official DBE links above remain available even during a library connection issue.</p></div>
         <Card className="mb-6 border-border shadow-sm">
           <CardContent className="pt-4 pb-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input placeholder="Search documents…" className="pl-9 pr-9" value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => e.key === 'Enter' && loadDocs()} aria-label="Search documents" />
+                <Input placeholder="Search documents…" className="pl-9 pr-9" value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => e.key === 'Enter' && setRetry(n=>n+1)} aria-label="Search documents" />
                 {search && <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label="Clear search">
                     <X className="w-4 h-4" />
                   </button>}
               </div>
               <Select value={filterSubject} onValueChange={setFilterSubject}>
-                <SelectTrigger><SelectValue placeholder="Subject" /></SelectTrigger>
+                <SelectTrigger aria-label="Additional document subject"><SelectValue placeholder="Subject" /></SelectTrigger>
                 <SelectContent>
                   {CONFIG.SUBJECTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                 </SelectContent>
               </Select>
               <Select value={filterGrade} onValueChange={setFilterGrade}>
-                <SelectTrigger><SelectValue placeholder="Grade" /></SelectTrigger>
+                <SelectTrigger aria-label="Additional document grade"><SelectValue placeholder="Grade" /></SelectTrigger>
                 <SelectContent>
                   {CONFIG.GRADES.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
                 </SelectContent>
               </Select>
               <Select value={filterType} onValueChange={setFilterType}>
-                <SelectTrigger><SelectValue placeholder="Type" /></SelectTrigger>
+                <SelectTrigger aria-label="Additional document type"><SelectValue placeholder="Type" /></SelectTrigger>
                 <SelectContent>
                   {CONFIG.DOC_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
                 </SelectContent>
@@ -277,8 +276,9 @@ export default function ResourcesLibrary() {
 
             <div className="flex items-center justify-between mt-3 flex-wrap gap-2">
               <div className="flex items-center gap-3">
-                <p className="text-sm text-muted-foreground">
-                  {filtered.length} document{filtered.length !== 1 ? 's' : ''} found
+                <p className="text-sm text-muted-foreground" role="status">
+                  {loading ? "Loading documents…" : error ? "Documents unavailable" : `${filtered.length} document${filtered.length !== 1 ? "s" : ""} found`}
+                  
                 </p>
                 {totalDownloads > 0 && <span className="text-xs text-muted-foreground flex items-center gap-0.5">
                     <Download className="w-3 h-3" /> {totalDownloads} total downloads
@@ -287,16 +287,16 @@ export default function ResourcesLibrary() {
                     <X className="w-3 h-3" /> Clear
                   </Button>}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                 <Button size="sm" variant={viewMode === 'list' ? 'default' : 'ghost'} onClick={() => setViewMode('list')} className="h-7 w-7 p-0" aria-label="List view">
                   <List className="w-3.5 h-3.5" />
                 </Button>
                 <Button size="sm" variant={viewMode === 'grid' ? 'default' : 'ghost'} onClick={() => setViewMode('grid')} className="h-7 w-7 p-0" aria-label="Grid view">
                   <Grid3x3 className="w-3.5 h-3.5" />
                 </Button>
-                {CONFIG.ENABLE_ZIP_DOWNLOAD && filtered.length > 0 && <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={handleDownloadAll} disabled={downloading || filtered.length === 0 || filtered.length > CONFIG.ZIP_MAX_DOCS}>
+                {CONFIG.ENABLE_ZIP_DOWNLOAD && filtered.length > 0 && <Button variant="outline" size="sm" className="h-auto min-h-8 min-w-0 max-w-full gap-1.5 whitespace-normal text-left text-xs" onClick={handleDownloadAll} disabled={!canArchive || downloading || filtered.length === 0 || filtered.length > CONFIG.ZIP_MAX_DOCS}>
                     {downloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Archive className="w-3.5 h-3.5" />}
-                    Download All ({filtered.length})
+                    {canArchive ? 'Download collection ('+filtered.length+')' : 'Open filtered files individually'}
                   </Button>}
               </div>
             </div>
@@ -304,7 +304,7 @@ export default function ResourcesLibrary() {
             {error && <div className="mt-3 p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-2 text-xs text-red-700 dark:text-red-400">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{error}</span>
-                <Button variant="ghost" size="sm" onClick={loadDocs} className="h-6 text-xs ml-auto">
+                <Button variant="ghost" size="sm" onClick={()=>setRetry(n=>n+1)} className="h-6 text-xs ml-auto">
                   <RefreshCw className="w-3 h-3 mr-1" /> Retry
                 </Button>
               </div>}
@@ -331,7 +331,7 @@ export default function ResourcesLibrary() {
                   <span className="text-sm font-normal text-muted-foreground">({subjectDocs.length})</span>
                 </h2>
                 <div className={viewMode === 'grid' ? 'grid grid-cols-1 gap-3' : 'space-y-3'}>
-                  {subjectDocs.map(doc => <DocumentCard key={doc.id} doc={doc} onDownload={handleDownload} user={user} />)}
+                  {subjectDocs.map(doc => <DocumentCard key={doc.id} doc={doc} user={user} />)}
                 </div>
               </div>)}
           </div>}
