@@ -8,12 +8,15 @@ import { ArrowLeft, Camera, CameraOff, Mic, MicOff, MonitorUp, PhoneOff, Refresh
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 import { supabase } from '@/lib/supabaseClient';
+import {withTimeout} from '@/lib/auth-utils';
+import {TUTOR_ROLES} from '@/lib/navigation';
 
 import {requestCallMedia,callMediaError} from '@/lib/call-media';
 import {useSlidePresentation} from '@/lib/use-slide-presentation';
 const SlidePresentation=lazy(()=>import('@/components/live/SlidePresentation'));
 
 
+const CONNECTION_HINT_DELAY = 18_000;
 const SIGNAL_KINDS = new Set(['offer','answer','ice','ready','leave']);
 const liveWindowMessage = 'The classroom opens 20 minutes before a confirmed session and closes 30 minutes after it ends.';
 const errors = error => error instanceof Error ? error.message : 'Unable to connect. Try again.';
@@ -28,6 +31,14 @@ export default function LiveClassroom() {
   const {transport,received}=useSlidePresentation(bookingId,user?.id,booking?[booking.tutor_id]:[]);
   const [status, setStatus] = useState('Checking your booking…');
   const [error, setError] = useState('');
+  const [accessRevision, setAccessRevision] = useState(0);
+  const [canRecheckAccess, setCanRecheckAccess] = useState(false);
+  const [mediaConnected, setMediaConnected] = useState(false);
+  const [slowConnection, setSlowConnection] = useState(false);
+  const [offline, setOffline] = useState(() => navigator.onLine === false);
+  const [isLowData, setIsLowData] = useState(false);
+  const rejoinHeading = useRef(null);
+  const focusJoinOptions = useRef(false);
   const [authorized, setAuthorized] = useState(false);
   const [joined, setJoined] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -96,6 +107,7 @@ export default function LiveClassroom() {
     transport.detach(recipientId);
     chat.transport.detach(recipientId);
     peer.current?.close();
+    setMediaConnected(false);
     pendingIce.current = [];
     sentOffer.current = false;
     const pc = new RTCPeerConnection({iceServers:iceConfig.current.iceServers,iceTransportPolicy:relayOnlyRef.current?'relay':'all'});
@@ -110,6 +122,7 @@ export default function LiveClassroom() {
       pc.onicecandidate = event => { if (event.candidate && active.current && peer.current === pc) send('ice',{ candidate: event.candidate.toJSON() }).catch(e=>setError(errors(e))); };
       pc.onconnectionstatechange = () => {
         if (!active.current || peer.current !== pc) return;
+        setMediaConnected(pc.connectionState==='connected');
         if (pc.connectionState==='connected') { clearTimeout(restartTimer.current);restartTimer.current=null;applyCallQuality(pc,qualityRef.current);selectedCallRoute(pc).then(value=>{if(active.current&&peer.current===pc)setRoute(value);}).catch(()=>{});setError(''); setStatus('Live — secure peer-to-peer connection'); }
         if(['failed','disconnected'].includes(pc.connectionState)&&!restartTimer.current)restartTimer.current=setTimeout(()=>{restartTimer.current=null;networkResume.current?.();},pc.connectionState==='failed'?500:3000);
         if(pc.connectionState==='failed')setError('Reconnecting this call. Try relay connection mode or audio and slides if the network stays blocked.');
@@ -175,7 +188,7 @@ export default function LiveClassroom() {
   const stop = useCallback(() => {
     transport.reset();
     chat.transport.reset();
-    clearTimeout(restartTimer.current);restartTimer.current=null;networkResume.current=null;setRoute(null);setPlaybackBlocked(false);
+    clearTimeout(restartTimer.current);restartTimer.current=null;networkResume.current=null;lastRestart.current=0;setRoute(null);setPlaybackBlocked(false);
     active.current = false;
     generation.current += 1;
     joining.current = false;
@@ -198,6 +211,9 @@ export default function LiveClassroom() {
     if (localVideo.current) localVideo.current.srcObject = null;
     if (remoteVideo.current) remoteVideo.current.srcObject = null;
     setJoined(false);
+    setMediaConnected(false);
+    setSlowConnection(false);
+    setIsLowData(false);
     setConnecting(false);
     setMuted(false);
     setCameraOff(false);
@@ -208,42 +224,75 @@ export default function LiveClassroom() {
   useEffect(() => {
     stop();
     setAuthorized(false);
+    setCanRecheckAccess(false);
     setBooking(null);
     setError('');
     setStatus('Checking your booking…');
     let cancelled = false;
     const load = async () => {
       if (!user?.id || !bookingId) return;
-      const { data: allowed, error: permissionError } = await supabase.rpc('can_join_live_classroom', { booking_key: bookingId });
+      const { data: allowed, error: permissionError } = await withTimeout(supabase.rpc('can_join_live_classroom', { booking_key: bookingId }), 8000);
       if (cancelled) return;
-      if (permissionError || !allowed) { setStatus(liveWindowMessage); setError('Access denied or session not ready. The booking must be confirmed and within the joining window. Paid sessions also require verified payment.'); return; }
-      const { data, error: bookingError } = await supabase.from('tutor_bookings').select('id,tutor_id,student_id,subject,date,time,duration_hours,status').eq('id',bookingId).single();
+      if (permissionError) throw permissionError;
+      if (!allowed) { setStatus(liveWindowMessage); setCanRecheckAccess(true); setError('Access denied or session not ready. The booking must be confirmed and within the joining window. Paid sessions also require verified payment.'); return; }
+      const { data, error: bookingError } = await withTimeout(supabase.from('tutor_bookings').select('id,tutor_id,student_id,subject,date,time,duration_hours,status,is_intro').eq('id',bookingId).single(), 8000);
       if (cancelled) return;
-      if (bookingError || !data || ![data.tutor_id,data.student_id].includes(user.id)) { setError('This booking is unavailable.'); return; }
+      if (bookingError) throw bookingError;
+      if (!data || ![data.tutor_id,data.student_id].includes(user.id)) { setError('This booking is unavailable.'); return; }
       setBooking(data);
       setAuthorized(true);
       setStatus('Ready to join your private classroom');
     };
-    load().catch(e => { if (!cancelled) setError(errors(e)); });
+    load().catch(() => { if (!cancelled) {
+      setStatus('Booking check interrupted');
+      setError('We couldn’t check your booking. Check your connection and try again.');
+      setCanRecheckAccess(true);
+    } });
     return () => { cancelled = true; stop(); };
-  }, [bookingId,user?.id,stop]);
+  }, [bookingId,user?.id,stop,accessRevision]);
 
+  useEffect(() => {
+    setSlowConnection(false);
+    if (!joined || mediaConnected) return;
+    const timer = setTimeout(() => setSlowConnection(true), CONNECTION_HINT_DELAY);
+    return () => clearTimeout(timer);
+  }, [joined, mediaConnected]);
+  useEffect(() => {
+    const update = () => setOffline(navigator.onLine === false);
+    window.addEventListener('offline', update);
+    window.addEventListener('online', update);
+    return () => { window.removeEventListener('offline', update); window.removeEventListener('online', update); };
+  }, []);
+  useEffect(() => {
+    if (!joined && !connecting && focusJoinOptions.current) {
+      focusJoinOptions.current = false;
+      rejoinHeading.current?.focus();
+    }
+  }, [joined, connecting]);
   useEffect(()=>{qualityRef.current=quality;if(peer.current)applyCallQuality(peer.current,quality);},[quality]);
   useEffect(()=>{const resume=()=>{if(active.current)networkResume.current?.();};const visible=()=>{if(document.visibilityState==='visible'&&peer.current?.connectionState!=='connected')resume();};const connection=/** @type {any} */(navigator).connection;window.addEventListener('online',resume);document.addEventListener('visibilitychange',visible);connection?.addEventListener?.('change',resume);return()=>{window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',visible);connection?.removeEventListener?.('change',resume);};},[]);
   const join = async (mode='video') => {
-    if (!authorized || !booking || joining.current || active.current) return;
+    if (!authorized || !booking || offline || joining.current || active.current) return;
     joining.current = true;
     setConnecting(true);
     const attempt = ++generation.current;
     setError('');
-    setStatus('Requesting camera and microphone…');
+    const lowData = mode === 'audioSlides' || mode === 'listenSlides';
+    const captureMode = mode === 'listenSlides' ? 'listen' : lowData ? 'audio' : mode;
+    setStatus(captureMode === 'listen' ? 'Checking your booking…' : captureMode === 'audio' ? 'Requesting microphone…' : 'Requesting camera and microphone…');
     try {
-      const stream = await getMedia(mode==='audioSlides'?'audio':mode);receiveVideo.current=mode!=='audioSlides';
+      // Capture follows the user's tap directly, for browsers that require a gesture.
+      const stream = await getMedia(captureMode);
       if (attempt !== generation.current) { stream.getTracks().forEach(track => track.stop()); return; }
+      receiveVideo.current = !lowData;
       localStream.current = stream;
-      const { data: allowed, error: checkError } = await supabase.rpc('can_join_live_classroom', { booking_key: booking.id });
-      if (checkError || !allowed) throw new Error(liveWindowMessage);
+      const { data: allowed, error: checkError } = await withTimeout(supabase.rpc('can_join_live_classroom', { booking_key: booking.id }), 8000);
       if (attempt !== generation.current) return;
+      if (checkError) throw new Error('We couldn’t verify your booking. Try joining again.');
+      if (!allowed) {
+        stop(); setAuthorized(false); setCanRecheckAccess(true); setError(liveWindowMessage);
+        return;
+      }
       const config=await getCallIceConfig(supabase,'classroom',booking.id);setNetwork(config);if(attempt!==generation.current)return;if(relayOnly&&!config.relayAvailable)throw new Error('The relay is unavailable. Try automatic connection mode or retry shortly.');iceConfig.current=config;lastRotation.current=Date.now();
       setMuted(!stream.getAudioTracks().length);setCameraOff(!stream.getVideoTracks().length);
       if (localVideo.current) localVideo.current.srcObject = stream;
@@ -263,6 +312,7 @@ export default function LiveClassroom() {
           if(role==='tutor'&&pc.signalingState==='stable'){sentOffer.current=false;await makeOffer(true);}else if(role!=='tutor')await send('ready',{restart:true});
         }).catch(e=>{if(active.current)setError(errors(e));});
       };
+      setIsLowData(lowData);
       setJoined(true);
       setStatus('Waiting for the other participant…');
       // Serialize SDP and ICE operations; realtime and recovery may deliver duplicates.
@@ -294,11 +344,25 @@ export default function LiveClassroom() {
       };
       // Recovery also works when WebSocket subscription is unavailable.
       pollTimer.current = setInterval(recover, 2000);
+      let checkingAccess = false;
       accessTimer.current = setInterval(async () => {
-        const { data: stillAllowed, error: accessError } = await supabase.rpc('can_join_live_classroom', {booking_key:booking.id});
-        if (attempt !== generation.current) return;
-        if(Date.now()-lastRotation.current>35*60000)networkResume.current?.();
-        if (accessError || !stillAllowed) { stop(); setAuthorized(false); setError('Classroom access ended. Refresh your booking before joining again.'); }
+        if (checkingAccess) return;
+        checkingAccess = true;
+        try {
+          const { data: stillAllowed, error: accessError } = await withTimeout(supabase.rpc('can_join_live_classroom', {booking_key:booking.id}), 8000);
+          if (attempt !== generation.current) return;
+          if (accessError) throw accessError;
+          if (!stillAllowed) {
+            stop(); setAuthorized(false); setCanRecheckAccess(true);
+            setError('Classroom access ended. Check your booking before joining again.');
+            return;
+          }
+          if(Date.now()-lastRotation.current>35*60000)networkResume.current?.();
+        } catch {
+          if (attempt !== generation.current) return;
+          stop(); setAuthorized(false); setCanRecheckAccess(true);
+          setError('The connection interrupted the booking check. Check your booking to rejoin.');
+        } finally { checkingAccess = false; }
       }, 60000);
       await recover();
       if (attempt !== generation.current) return;
@@ -313,6 +377,18 @@ export default function LiveClassroom() {
   };
 
   const leave = () => { send('leave').catch(()=>{}); stop(); };
+  const returnToJoinOptions = () => {
+    focusJoinOptions.current = true;
+    leave();
+    setError('');
+    setStatus('Choose how to rejoin your classroom.');
+  };
+  const switchToLowData = () => {
+    // If the microphone was muted or never granted, do not turn it on during a switch.
+    const speaking = localStream.current?.getAudioTracks().some(track => track.enabled && track.readyState === 'live');
+    leave();
+    void join(speaking ? 'audioSlides' : 'listenSlides');
+  };
   const toggleMic = () => { const track=localStream.current?.getAudioTracks()[0]; if (track) { track.enabled=!track.enabled; setMuted(!track.enabled); } };
   const toggleCamera = () => { const track=localStream.current?.getVideoTracks()[0]; if (track) { track.enabled=!track.enabled; setCameraOff(!track.enabled); } };
   const stopSharing = async () => {
@@ -345,19 +421,30 @@ export default function LiveClassroom() {
 
   return <main className="studio-page">
     <header className="studio-page-header">
-      <div><Link to="/bookings" className="studio-back"><ArrowLeft size={16} aria-hidden="true"/> Back to bookings</Link><span className="studio-eyebrow">Your learning space</span><h1>SmartBridge Live</h1><p>{booking ? booking.subject+' · '+booking.date+' · '+booking.time+' (SAST)' : 'Private booked tutoring classroom'}</p></div>
+      <div><Link to={role === 'tutor' || TUTOR_ROLES.includes(user?.role) ? '/tutor-dashboard/bookings' : '/bookings'} className="studio-back"><ArrowLeft size={16} aria-hidden="true"/> Back to bookings</Link><span className="studio-eyebrow">Your learning space</span><h1>SmartBridge Live</h1><p>{booking ? booking.subject+' · '+booking.date+' · '+booking.time+' (SAST)' : 'Private booked tutoring classroom'}</p></div>
       <span className="studio-badge"><ShieldCheck size={16} aria-hidden="true"/> Booking-protected · No recording</span>
     </header>
     <CallWorkspace title="Your classroom" subtitle={booking?.is_intro?'Free introductory session · One-to-one learning':'One-to-one learning · Your tutor, your pace'} joined={joined}>
       <div className="studio-content">
         {error&&<div role="alert" className="studio-alert">{error}</div>}
         <p role="status" className="studio-status"><ShieldCheck size={18} aria-hidden="true"/>{status}</p>
-        {!joined&&<div className="studio-join"><span className="studio-eyebrow">Make yourself comfortable</span><h3>Ready to learn together?</h3><p>Choose the way you want to join. For a lighter connection on mobile data, use audio and slides.</p>
-          <CallButton icon={Video} variant="primary" disabled={!authorized||connecting} onClick={()=>join()}>{connecting?'Connecting…':'Join classroom'}</CallButton>
+        {!joined && offline && <p className="studio-status" role="status">Your device is offline. Reconnect to Wi-Fi or mobile data to join.</p>}
+        {canRecheckAccess && <CallButton icon={RefreshCw} disabled={offline} onClick={() => setAccessRevision(value => value + 1)}>Check booking again</CallButton>}
+        {joined && (offline || (!mediaConnected && slowConnection)) && <section className="studio-status studio-recovery" aria-labelledby="classroom-recovery-title">
+          <div><h3 id="classroom-recovery-title" className="font-semibold">{offline ? 'Your device is offline' : 'The call is taking longer to connect'}</h3>
+          <p>{offline ? 'Reconnect to Wi-Fi or mobile data before trying again.' : 'Try rejoining or using audio and slides to reduce data use.'}</p></div>
+          <div className="flex flex-wrap gap-2">
+            <CallButton icon={RefreshCw} onClick={returnToJoinOptions}>Back to join options</CallButton>
+            {!isLowData && <CallButton icon={Presentation} disabled={offline} onClick={switchToLowData}>Switch to audio and slides</CallButton>}
+          </div>
+        </section>}
+        {!joined&&<div className="studio-join"><span className="studio-eyebrow">Make yourself comfortable</span><h3 ref={rejoinHeading} tabIndex={-1}>Ready to learn together?</h3><p>Choose the way you want to join. For a lighter connection on mobile data, use audio and slides.</p>
+          <CallButton icon={Video} variant="primary" disabled={!authorized||connecting||offline} onClick={()=>join()}>{connecting?'Connecting…':'Join classroom'}</CallButton>
+          {connecting && <CallButton onClick={returnToJoinOptions}>Cancel joining</CallButton>}
           <div className="studio-join-options">
-            <CallButton icon={Mic} disabled={!authorized||connecting} onClick={()=>join('audio')} aria-label="Join classroom with microphone only"><span>Microphone only<small>Speak with your camera off.</small></span></CallButton>
-            <CallButton icon={Headphones} disabled={!authorized||connecting} onClick={()=>join('listen')} aria-label="Join classroom to watch and listen"><span>Watch and listen<small>No camera or microphone permission.</small></span></CallButton>
-            <CallButton icon={Presentation} disabled={!authorized||connecting} onClick={()=>join('audioSlides')} aria-label="Join classroom with audio and slides only"><span>Audio and slides<small>Skip incoming video to save data.</small></span></CallButton>
+            <CallButton icon={Mic} disabled={!authorized||connecting||offline} onClick={()=>join('audio')} aria-label="Join classroom with microphone only"><span>Microphone only<small>Speak with your camera off.</small></span></CallButton>
+            <CallButton icon={Headphones} disabled={!authorized||connecting||offline} onClick={()=>join('listen')} aria-label="Join classroom to watch and listen"><span>Watch and listen<small>No camera or microphone permission.</small></span></CallButton>
+            <CallButton icon={Presentation} disabled={!authorized||connecting||offline} onClick={()=>join('audioSlides')} aria-label="Join classroom with audio and slides only"><span>Audio and slides<small>Skip incoming video to save data.</small></span></CallButton>
           </div>
         </div>}
         {joined&&<div className="flex justify-end"><CallButton aria-pressed={compactVideos} onClick={()=>setCompactVideos(value=>!value)}>{compactVideos?'Show full videos':'Compact videos'}</CallButton></div>}

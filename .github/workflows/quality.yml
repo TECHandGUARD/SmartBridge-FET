@@ -39,6 +39,8 @@ jobs:
       - run: npm run test:e2e:presentations
       - run: npm run test:e2e:meetings
       - run: npm run test:e2e:booking-classroom
+      - run: npm run test:e2e:classroom-rings
+      - run: npm run test:e2e:classroom-recovery
       - run: npm run test:e2e:live
       - run: npm run test:e2e:config
       - run: npm run test:e2e:audit
@@ -67,7 +69,19 @@ jobs:
         with:
           version: 2.120.0
       - run: npm ci --include=dev
-      - run: node tests/local-supabase-services.cjs
+      - run: npx playwright install --with-deps chromium
+      - name: Install disposable networking tools (PR only)
+        if: github.event_name == 'pull_request'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends coturn socat
+          sudo systemctl stop coturn.service || true
+      - name: Verify classroom across isolated network paths
+        if: github.event_name == 'pull_request'
+        run: bash tests/ci-isolated-classroom-networks.sh
+      - name: Verify disposable local services
+        if: github.event_name != 'pull_request'
+        run: node tests/local-supabase-services.cjs
   encrypted-relay:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

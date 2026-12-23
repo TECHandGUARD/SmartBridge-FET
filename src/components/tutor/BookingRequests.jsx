@@ -1,4 +1,5 @@
-import { bookingSessionLink, hasBookingEnded } from '@/lib/booking-session';
+import { bookingClassroomState, bookingDateInSouthAfrica, bookingSessionLink, hasBookingEnded, internalClassroomLink } from '@/lib/booking-session';
+import { Link } from 'react-router-dom';
 import BookingActivitySummary from './BookingActivitySummary';
 import BookingPaymentStatus, {bookingFundingReady} from './BookingPaymentStatus';
 import { cancelBooking, arrangeIntroduction } from '@/lib/bookings';
@@ -14,7 +15,6 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CalendarDays, Clock, CheckCircle, XCircle, User, BookOpen, ExternalLink, Search, Loader2, AlertCircle, Bell } from 'lucide-react';
 import { toast } from 'sonner';
-import { format } from 'date-fns';
 const STATUS_STYLES = {
   pending: 'bg-amber-100 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300',
   confirmed: 'bg-green-100 text-green-700 dark:bg-green-950/30 dark:text-green-300',
@@ -46,8 +46,8 @@ const ATTENDANCE_STATUS = {
 const formatDateTime = (dateStr, timeStr) => {
   if (!dateStr || !timeStr) return 'Date TBD';
   try {
-    const date = new Date(`${dateStr}T${timeStr}:00`);
-    return format(date, 'EEEE, MMM d, yyyy · h:mm a');
+    const date = new Date(`${dateStr}T${timeStr.length === 5 ? timeStr + ':00' : timeStr}+02:00`);
+    return new Intl.DateTimeFormat('en-ZA', { timeZone: 'Africa/Johannesburg', weekday: 'long', month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date) + ' SAST';
   } catch (e) {
     return `${dateStr} at ${timeStr}`;
   }
@@ -67,6 +67,18 @@ export default function BookingRequests({
   const [introTimes, setIntroTimes] = useState({});
   const [meetingChoices, setMeetingChoices] = useState({});
   const [bookings, setBookings] = useState([]);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const refreshClock = () => setNow(Date.now());
+    const timer = window.setInterval(refreshClock, 15000);
+    window.addEventListener('focus', refreshClock);
+    document.addEventListener('visibilitychange', refreshClock);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshClock);
+      document.removeEventListener('visibilitychange', refreshClock);
+    };
+  }, []);
   const [tutorProfile, setTutorProfile] = useState(null);
   const [processing, setProcessing] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -443,20 +455,23 @@ export default function BookingRequests({
             <div className="space-y-3">
               {filteredBookings.map(b => {
             const isProcessing = processing === b.id;
-            const isPast = new Date(b.date) < new Date();
-            const isToday = new Date(b.date).toDateString() === new Date().toDateString();
+            const today = bookingDateInSouthAfrica(now);
+             const isPast = b.date < today;
+            const isToday = b.date === today;
+             const internalLink = internalClassroomLink(b);
+             const classroom = bookingClassroomState(b, now);
             const hasRescheduleRequest = rescheduleRequests[b.id];
             const AttendanceIcon = ATTENDANCE_STATUS[b.attendance_status]?.icon || null;
             return <div key={b.id} className={`p-4 rounded-xl border ${b.status === 'pending' ? 'border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20' : b.status === 'confirmed' && isToday ? 'border-green-300 bg-green-50/50 dark:border-green-800 dark:bg-green-950/20' : 'border-border bg-muted/30'}`}>
-                    <div className="flex items-start gap-3">
+                    <div className="grid min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] items-start gap-3">
                       {}
-                      <input type="checkbox" checked={selectedBookings.has(b.id)} onChange={() => toggleSelect(b.id)} className="mt-1 w-4 h-4 rounded border-gray-300" disabled={b.status !== 'pending'} />
+                      <input type="checkbox" aria-label={`Select booking for ${b.student_email}`} checked={selectedBookings.has(b.id)} onChange={() => toggleSelect(b.id)} className="mt-1 w-4 h-4 rounded border-gray-300" disabled={b.status !== 'pending'} />
 
                       <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-sm flex-shrink-0">
                         <User className="w-4 h-4" />
                       </div>
 
-                      <div className="flex-1 min-w-0">
+                      <div className="min-w-0 [overflow-wrap:anywhere]">
                         <div className="flex flex-wrap items-center gap-2 mb-1">
                           <p className="font-semibold text-sm">{b.student_email}</p>
                           <Badge className={`text-xs ${STATUS_STYLES[b.status]}`}>{b.status}</Badge>
@@ -486,6 +501,10 @@ export default function BookingRequests({
                           </div>}
 
                         <BookingPaymentStatus booking={b} />
+                         {internalLink && classroom.kind === 'early' && <p className="mt-2 text-sm">Classroom opens {classroom.opensLabel}.</p>}
+                         {internalLink && classroom.kind === 'closed' && <p className="mt-2 text-sm">The classroom has closed.</p>}
+                         {internalLink && classroom.kind === 'payment' && <p className="mt-2 text-sm">The classroom is available only after payment is verified.</p>}
+                         {internalLink && classroom.kind === 'unknown' && <p className="mt-2 text-sm">The classroom time is unavailable. Refresh your bookings or contact support.</p>}
                         {b.is_intro && b.status === 'pending' && <div className="flex flex-wrap gap-2 mt-2"><label className="text-xs">Propose date<input type="date" className="block border rounded p-1 bg-background" value={introTimes[b.id]?.date || ''} onChange={e=>setIntroTimes(v=>({...v,[b.id]:{...v[b.id],date:e.target.value}}))}/></label><label className="text-xs">Propose time<input type="time" className="block border rounded p-1 bg-background" value={introTimes[b.id]?.time || ''} onChange={e=>setIntroTimes(v=>({...v,[b.id]:{...v[b.id],time:e.target.value}}))}/></label><Button size="sm" variant="outline" onClick={()=>arrangeIntroduction(b.id,'propose',introTimes[b.id]?.date,introTimes[b.id]?.time).then(loadData).catch(error=>toast.error(error.message))}>Propose introduction time</Button>{b.proposed_date && <p>Awaiting learner approval: {b.proposed_date} at {b.proposed_time}</p>}</div>}
                         {b.message && <p className="text-xs text-muted-foreground mt-1 italic">"{b.message}"</p>}
                         {b.cancellation_reason && <p className="text-xs text-red-600 mt-1 dark:text-red-400">Cancelled: {b.cancellation_reason}</p>}
@@ -506,16 +525,13 @@ export default function BookingRequests({
                           </div>}
                       </div>
 
-                      <div className="flex gap-2 flex-wrap">
+                      <div className="col-span-3 flex min-w-0 flex-wrap items-end gap-2 sm:col-start-3 sm:col-span-1">
                         {}
-                        {bookingSessionLink(b) && (!isPast || isToday) && <a href={bookingSessionLink(b)} target="_blank" rel="noopener noreferrer">
-                            <Button size="sm" className="text-xs gap-1 h-8 bg-green-600 hover:bg-green-700 text-white">
-                              <ExternalLink className="w-3.5 h-3.5" /> Join Session
-                            </Button>
-                          </a>}
+                        {internalLink && classroom.kind === 'ready' && <Button asChild size="sm" className="min-h-11 px-4 bg-emerald-700 hover:bg-emerald-800 text-white"><Link to={internalLink}>Join classroom</Link></Button>}
+                         {!internalLink && bookingSessionLink(b) && (!isPast || isToday) && <Button asChild size="sm" className="min-h-11 gap-1 bg-emerald-700 hover:bg-emerald-800 text-white"><a href={bookingSessionLink(b)} target="_blank" rel="noopener noreferrer"><ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> Join external session</a></Button>}
 
                         {}
-                        {b.status === 'confirmed' && hasBookingEnded(b) && <Button size="sm" variant="outline" className="text-xs gap-1 h-8" disabled={isProcessing} onClick={() => markComplete(b)}>
+                        {b.status === 'confirmed' && hasBookingEnded(b, now) && <Button size="sm" variant="outline" className="text-xs gap-1 h-8" disabled={isProcessing} onClick={() => markComplete(b)}>
                             {isProcessing ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
                             Complete
                           </Button>}
@@ -533,7 +549,7 @@ export default function BookingRequests({
                         {}
                         {['pending','confirmed'].includes(b.status) && <>
                             <label className="flex flex-col gap-1 text-xs font-semibold">Classroom platform
-                              <select aria-label="Choose session platform" className="h-8 rounded-lg border bg-background px-2 text-xs" value={meetingChoices[b.id] || 'smartbridge'} onChange={e=>setMeetingChoices(v=>({...v,[b.id]:e.target.value}))}>
+                              <select aria-label="Choose session platform" className="h-8 max-w-full rounded-lg border bg-background px-2 text-xs" value={meetingChoices[b.id] || 'smartbridge'} onChange={e=>setMeetingChoices(v=>({...v,[b.id]:e.target.value}))}>
                                 <option value="smartbridge">SmartBridge Live (pilot)</option>
                                 <option value="zoom" disabled={!tutorProfile?.zoom_link}>Zoom {!tutorProfile?.zoom_link ? '(add link first)' : ''}</option>
                                 <option value="teams" disabled={!tutorProfile?.teams_link}>Microsoft Teams {!tutorProfile?.teams_link ? '(add link first)' : ''}</option>
