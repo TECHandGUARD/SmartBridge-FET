@@ -14,7 +14,8 @@ const assert = require('node:assert/strict');
     for (let n=0;n<100;n++) { try { await fetch('http://127.0.0.1:5182/login'); break; } catch { await new Promise(r=>setTimeout(r,100)); } }
     browser = await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
     const people = ['tutor','student','student'].map((role,i)=>({id:`00000000-0000-4000-8000-00000000010${i+1}`,email:`live${i}@example.test`,role,full_name:`Test ${role}`,is_active:true,onboarding_complete:true}));
-    const booking = {id:randomUUID(),tutor_id:people[0].id,student_id:people[1].id,tutor_email:people[0].email,student_email:people[1].email,tutor_name:'Test tutor',subject:'Mathematics',date:'2026-10-19',time:'21:00',duration_hours:0.5,amount:0,is_intro:true,status:'confirmed',session_link:null};
+    const localStart = new Date(Date.now()+119*60000).toISOString();
+    const booking = {id:randomUUID(),tutor_id:people[0].id,student_id:people[1].id,tutor_email:people[0].email,student_email:people[1].email,tutor_name:'Test tutor',subject:'Mathematics',date:localStart.slice(0,10),time:localStart.slice(11,16),start_time:new Date(Date.now()-60000).toISOString(),end_time:new Date(Date.now()+29*60000).toISOString(),duration_hours:0.5,amount:0,is_intro:true,status:'confirmed',session_link:null};
     const signals=[],errors=[]; let allowed=true, failRead=false;
     async function open(person, denied=false) {
       const context=await browser.newContext({permissions:['camera','microphone'],viewport:{width:person.role==='tutor'?1280:390,height:900}});
@@ -57,8 +58,12 @@ const assert = require('node:assert/strict');
     const tutor=await open(people[0]);const learner=await open(people[1]);const outsider=await open(people[2],true);
     await outsider.getByRole('alert').filter({hasText:'Access denied'}).waitFor();assert.equal(await outsider.getByRole('button',{name:'Join classroom',exact:true}).isDisabled(),true);assert.equal(await outsider.evaluate(()=>window.testTracks.length),0);
     // Proposal acceptance leaves session_link null: both participants still receive the default link.
-    await learner.goto('http://127.0.0.1:5182/bookings');await learner.getByRole('button',{name:'Join Session',exact:true}).waitFor();assert.equal(await learner.locator('a').filter({has:learner.getByRole('button',{name:'Join Session',exact:true})}).getAttribute('href'),'/live-classroom/'+booking.id);
-    await learner.goto('http://127.0.0.1:5182/live-classroom/'+booking.id);
+    await learner.goto('http://127.0.0.1:5182/bookings');
+    const openingLink=learner.getByRole('link',{name:'Join classroom',exact:true});
+    await openingLink.waitFor();
+    assert.equal(await openingLink.getAttribute('href'),'/live-classroom/'+booking.id);
+    await openingLink.click();
+    await learner.waitForURL('**/live-classroom/'+booking.id);
     async function join(page){await page.getByRole('button',{name:'Join classroom',exact:true}).click();await page.getByRole('button',{name:'Leave',exact:true}).waitFor();}
     async function waitForAsync(page,predicate){const deadline=Date.now()+30000;while(Date.now()<deadline){if(await page.evaluate(predicate))return;await new Promise(r=>setTimeout(r,250));}throw new Error('Timed out waiting for real media');}
     async function connected(){for(const page of [tutor,learner]){await page.getByRole('status').filter({hasText:'Live — secure peer-to-peer connection'}).waitFor({timeout:30000});await page.waitForFunction(()=>{const v=document.querySelector('video[aria-label="Other participant video"]');return v?.videoWidth>0&&v.srcObject?.getAudioTracks().length===1;});await waitForAsync(page,async()=>{const pc=window.testPeers.at(-1);if(!pc)return false;const stats=await pc.getStats();return [...stats.values()].some(s=>s.type==='inbound-rtp'&&s.kind==='video'&&s.bytesReceived>0)&&[...stats.values()].some(s=>s.type==='inbound-rtp'&&s.kind==='audio'&&s.bytesReceived>0);});}}
