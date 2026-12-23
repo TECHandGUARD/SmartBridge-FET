@@ -126,7 +126,7 @@ export default function StudentDashboard() {
         <ParentChildLink user={user} />
 
         {/* Platform Announcements */}
-        {announcementError&&<div role="status" className="rounded-lg border p-3 text-sm mb-3">Announcements could not be loaded. Other learner tools remain available. <Button size="sm" variant="outline" onClick={()=>setAnnouncementRetry(n=>n+1)}>Retry announcements</Button></div>
+        {announcementError&&<div role="status" className="rounded-lg border p-3 text-sm mb-3">Announcements could not be loaded. Other learner tools remain available. <Button size="sm" variant="outline" onClick={()=>setAnnouncementRetry(n=>n+1)}>Retry announcements</Button></div>}
         {announcements.length > 0 && (
           <div className="mb-5 space-y-2">
             {announcements.map(a => <AnnouncementBanner key={a.id} announcement={a} />)}
