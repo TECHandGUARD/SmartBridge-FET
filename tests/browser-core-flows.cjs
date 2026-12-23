@@ -92,14 +92,14 @@ const assert=require('node:assert/strict');
   if(url.pathname.startsWith('/functions/')) {status=404;data={error:'Not available'};}
   // This flow tests deliberately paused checkout, with the actual catalogue shape.
   if(url.pathname==='/functions/v1/payment-gateways') {status=200;data={checkout_active:false,gateways:[]};}
-  if(url.pathname==='/rest/v1/study_rooms') {if(failRoomList){failRoomList=false;status=503;data={message:'Temporary catalogue failure'};}else data=[{id:'acc',name:'Accounting'},{id:'math',name:'Mathematics'}];}
+  if(url.pathname==='/rest/v1/study_rooms') {if(failRoomList){status=503;data={message:'Temporary catalogue failure'};}else data=[{id:'acc',name:'Accounting'},{id:'math',name:'Mathematics'}];}
   if(url.pathname==='/rest/v1/study_room_memberships') {assert.equal(url.searchParams.get('user_id'),'eq.'+profile.id);data=studyMemberships.map(room_id=>({room_id}));}
   if(url.pathname==='/rest/v1/rpc/join_study_room') {
     const id=req.postDataJSON().chosen_room;joinStudyCalls.push(id);
-    if(failJoin){failJoin=false;status=503;data={message:'Temporary membership failure'};}else{await new Promise(resolve=>setTimeout(resolve,350));studyMemberships=[...new Set([...studyMemberships,id])];data=true;}
+    if(failJoin){status=503;data={message:'Temporary membership failure'};}else{await new Promise(resolve=>setTimeout(resolve,350));studyMemberships=[...new Set([...studyMemberships,id])];data=true;}
   }
   if(url.pathname==='/rest/v1/study_room_posts') {assert.equal(url.searchParams.get('select').includes('author_email'),false);const id=url.searchParams.get('room_id').slice(3);assert.ok(studyMemberships.includes(id),'Board must not read a non-member room');data=roomPosts.filter(post=>post.room_id===id);}
-  if(url.pathname==='/rest/v1/study_room_replies') {if(failReplies){failReplies=false;status=503;data={message:'Temporary reply failure'};}else{const offset=Number(url.searchParams.get('offset')||0);data=roomReplies.slice(offset,offset+Number(url.searchParams.get('limit')||50));}}
+  if(url.pathname==='/rest/v1/study_room_replies') {if(failReplies){status=503;data={message:'Temporary reply failure'};}else{const offset=Number(url.searchParams.get('offset')||0);data=roomReplies.slice(offset,offset+Number(url.searchParams.get('limit')||50));}}
   if(url.pathname==='/functions/v1/invoke-llm') {status=200;data={response:`## Female reproductive system
 
 The **ovaries** produce ova.
@@ -420,11 +420,13 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.goto('http://127.0.0.1:5173/study-rooms');
  await page.setViewportSize({width:320,height:900});
  await page.getByText('Study rooms or your memberships could not be loaded. Please retry.',{exact:true}).waitFor();
+ failRoomList=false;
  await page.getByRole('button',{name:'Retry',exact:true}).click();
  await page.getByRole('heading',{name:'Your subjects',exact:true}).waitFor();
  await page.getByRole('heading',{name:'Mathematics',exact:true}).waitFor();
  await page.getByRole('button',{name:'Join study room',exact:true}).click();
  await page.getByText('Unable to join this room. Check your connection and account eligibility, then retry.',{exact:true}).waitFor();
+ failJoin=false;
  await page.getByRole('button',{name:'Join study room',exact:true}).click();
  await page.getByRole('button',{name:'Joining…',exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Accounting',exact:true}).isDisabled(),true,'Room switching must wait for the join result');
@@ -453,6 +455,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByText('Awaiting review',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Replies (0)',exact:true}).click();
  await page.getByText('Could not load replies. Please retry.',{exact:true}).waitFor();
+ failReplies=false;
  await page.getByRole('button',{name:'Retry replies',exact:true}).click();
  await page.getByText('No replies yet.',{exact:true}).waitFor();
  await page.getByLabel('Your reply',{exact:true}).fill('Helpful reply');
