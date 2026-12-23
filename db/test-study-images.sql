@@ -13,12 +13,10 @@ select public.join_study_room('math');
 do $$begin
  begin perform public.reserve_study_images(auth.uid(),'1b1b0000-0000-4000-8000-000000009010','posts','math',null,'[]');raise exception 'Direct reservation bypass';exception when insufficient_privilege then null;end;
 end;$$;
--- The initial pilot must be text-only until a full administrator explicitly enables images.
+-- Image sharing is initially active; the full administrator can lock it later.
 do $$begin
- if (public.study_image_mode()->>'uploads_enabled')::boolean is distinct from false or (public.study_image_mode()->>'peer_reads_enabled')::boolean is distinct from false then raise exception 'Initial image controls must both be paused';end if;
+ if (public.study_image_mode()->>'uploads_enabled')::boolean is distinct from true or (public.study_image_mode()->>'peer_reads_enabled')::boolean is distinct from true then raise exception 'Initial image controls must both be enabled';end if;
 end;$$;
-select set_config('request.jwt.claims','{"sub":"1b1b0000-0000-4000-8000-000000009004","role":"authenticated"}',true);
-select public.set_study_image_controls(true,true,'Synthetic initial image enablement');
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 do $$declare manifest jsonb;reserved jsonb;result jsonb;intent jsonb;actor uuid:='1b1b0000-0000-4000-8000-000000009001';req uuid:='1b1b0000-0000-4000-8000-000000009010';begin
