@@ -1,342 +1,39 @@
-import { Badge } from '@/components/ui/badge';
-import React, { useState, useEffect, useCallback } from 'react';
-import { supabase } from '@/lib/supabase';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, LineChart, Line, CartesianGrid, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, PieChart, Pie, Legend } from 'recharts';
-import { TrendingUp, BookOpen, Flame, Target, BarChart2, Activity, Download, Loader2, AlertCircle, Shield } from 'lucide-react';
-import { toast } from 'sonner';
-const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
-function exportCSV(progress, user) {
-  const headers = ['Subject', 'Grade Level', 'Study Sessions', 'Last Access', 'Notes'];
-  const rows = progress.map(p => [p.subject || '', `Grade ${p.grade_level}`, p.study_sessions || 0, p.last_access || '', (p.notes || '').replace(/,/g, ';')]);
-  const csvContent = [headers, ...rows].map(r => r.join(',')).join('\n');
-  const blob = new Blob([csvContent], {
-    type: 'text/csv;charset=utf-8;'
-  });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  const dateStamp = new Date().toISOString().split('T')[0];
-  anchor.download = `progress-report-${user?.full_name?.replace(/\s+/g, '-') || 'student'}-${dateStamp}.csv`;
-  anchor.click();
-  URL.revokeObjectURL(url);
+import {Badge} from '@/components/ui/badge';
+import {Card,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
+import {Button} from '@/components/ui/button';
+import {BarChart,Bar,XAxis,YAxis,Tooltip,ResponsiveContainer} from 'recharts';
+import {TrendingUp,Download,BookOpen,AlertCircle,Loader2,Shield} from 'lucide-react';
+import {useLearnerStudyActivity} from '@/hooks/useLearnerStudyActivity';
+import {studyActivity,shiftDate,toStudyCSV} from '@/lib/learner-study-activity';
+
+function exportCSV(logs,today){
+ const blob=new Blob([toStudyCSV(logs)],{type:'text/csv;charset=utf-8;'});
+ const url=URL.createObjectURL(blob),anchor=document.createElement('a');
+ anchor.href=url;anchor.download='smartbridge-study-activity-'+today+'.csv';
+ anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-const COLORS = ['#2563eb', '#16a34a', '#d97706', '#ea580c', '#7c3aed', '#db2777', '#059669', '#4f46e5', '#0891b2', '#84cc16'];
-const SHORT = s => s?.length > 10 ? s.slice(0, 10) + '…' : s;
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  sub = null,
-  color
-}) {
-  return <Card className="border-border bg-card shadow-sm">
-      <CardContent className="pt-5 pb-4">
-        <div className={`w-9 h-9 rounded-xl ${color} flex items-center justify-center mb-2 shadow-sm`}>
-          <Icon className="w-4 h-4" />
-        </div>
-        <p className="text-2xl font-black text-foreground leading-none">{value}</p>
-        <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide mt-1.5">{label}</p>
-        {sub && <p className="text-xs text-primary font-semibold mt-1 truncate" title={sub}>{sub}</p>}
-      </CardContent>
-    </Card>;
-}
-export default function StudentProgressDashboard({
-  user
-}) {
-  const [progress, setProgress] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const fetchDashboardTelemetry = useCallback(async () => {
-    if (!user?.email) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setLoading(true);
-      setError(null);
-      const {
-        data,
-        error: dbError
-      } = await supabase.from('study_progress').select('subject, grade_level, study_sessions, last_access, notes').eq('user_email', user.email);
-      if (dbError) throw dbError;
-      setProgress(data || []);
-      await Promise.resolve(supabase.from('activity_log').insert({
-        event_type: 'progress_dashboard_viewed',
-        user_email: user.email,
-        user_id: user.id || null,
-        description: 'Viewed progress dashboard',
-        metadata: {
-          total_subjects: data?.length || 0,
-          total_sessions: data?.reduce((sum, p) => sum + (p.study_sessions || 0), 0) || 0
-        }
-      })).catch(() => {});
-    } catch (err) {
-      console.error('Dashboard pipeline failure:', err);
-      setError(err.message || 'Failed to sync analytics data.');
-      toast.error('Failed to load progress data');
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
-  useEffect(() => {
-    fetchDashboardTelemetry();
-  }, [fetchDashboardTelemetry]);
-  if (loading) {
-    return <div className="flex flex-col items-center justify-center h-48 gap-2 text-muted-foreground font-bold text-xs">
-        <Loader2 className="w-6 h-6 animate-spin text-primary" />
-        <span>Loading progress data...</span>
-      </div>;
-  }
-  if (error) {
-    return <Card className="border-border">
-        <CardContent className="py-8 text-center">
-          <AlertCircle className="w-8 h-8 text-destructive mx-auto mb-2" />
-          <p className="text-sm text-muted-foreground">{error}</p>
-          <Button variant="outline" size="sm" className="mt-3" onClick={fetchDashboardTelemetry}>
-            Retry
-          </Button>
-        </CardContent>
-      </Card>;
-  }
-  if (progress.length === 0) {
-    return <Card className="border-border bg-card shadow-md">
-        <CardContent className="py-12 text-center space-y-2">
-          <Activity className="w-10 h-10 text-muted-foreground mx-auto stroke-[1.5]" />
-          <h4 className="text-sm font-bold text-foreground">No Data Found</h4>
-          <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-            Start exploring subjects and resources to see your progress here!
-          </p>
-        </CardContent>
-      </Card>;
-  }
-  const totalSessions = progress.reduce((a, p) => a + (p.study_sessions || 0), 0);
-  const topSubject = [...progress].sort((a, b) => (b.study_sessions || 0) - (a.study_sessions || 0))[0];
-  const activeSubjects = progress.filter(p => (p.study_sessions || 0) > 0).length;
-  const rawDates = progress.filter(p => p.last_access).map(p => p.last_access.split('T')[0]);
-  const uniqueSortedDates = [...new Set(rawDates)].sort((a, b) => new Date(b).getTime() - new Date(a).getTime());
-  let streak = 0;
-  if (uniqueSortedDates.length > 0) {
-    const todayStr = new Date().toISOString().split('T')[0];
-    const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-    if (uniqueSortedDates[0] === todayStr || uniqueSortedDates[0] === yesterdayStr) {
-      streak = 1;
-      for (let i = 1; i < uniqueSortedDates.length; i++) {
-        const prevTime = new Date(uniqueSortedDates[i - 1]).getTime();
-        const currTime = new Date(uniqueSortedDates[i]).getTime();
-        if ((prevTime - currTime) / 86400000 === 1) streak++;else break;
-      }
-    }
-  }
-  const barData = progress.filter(p => (p.study_sessions || 0) > 0).map((p, i) => ({
-    name: SHORT(p.subject),
-    fullName: p.subject,
-    sessions: p.study_sessions || 0,
-    fill: COLORS[i % COLORS.length]
-  })).sort((a, b) => b.sessions - a.sessions);
-  const radarData = progress.map((p, i) => ({
-    subject: SHORT(p.subject),
-    sessions: p.study_sessions || 0
-  }));
-  const gradeMap = {};
-  progress.forEach(p => {
-    const gradeKey = p.grade_level ? `Grade ${p.grade_level}` : 'Unknown';
-    gradeMap[gradeKey] = (gradeMap[gradeKey] || 0) + (p.study_sessions || 0);
-  });
-  const pieData = Object.entries(gradeMap).map(([name, value], i) => ({
-    name,
-    value,
-    fill: COLORS[(i + 2) % COLORS.length]
-  }));
-  const last14DaysArray = Array.from({
-    length: 14
-  }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (13 - i));
-    return d.toISOString().split('T')[0];
-  });
-  const dailyCounts = {};
-  progress.forEach(p => {
-    if (p.last_access) {
-      const dateKey = p.last_access.split('T')[0];
-      dailyCounts[dateKey] = (dailyCounts[dateKey] || 0) + 1;
-    }
-  });
-  const lineData = last14DaysArray.map(dateStr => ({
-    date: dateStr.slice(5),
-    subjects: dailyCounts[dateStr] || 0
-  }));
-  return <div className="space-y-5 w-full max-w-6xl mx-auto p-1">
-
-      {}
-      <div className="flex items-center justify-between bg-card p-4 rounded-xl border border-border shadow-sm flex-wrap gap-3">
-        <div className="flex items-center gap-2">
-          <TrendingUp className="w-5 h-5 text-primary" />
-          <div>
-            <h2 className="text-base font-bold text-foreground">My Progress Dashboard</h2>
-            <p className="text-xs text-muted-foreground">Track your learning journey</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="outline" className="text-[9px] text-muted-foreground flex items-center gap-1">
-            <Shield className="w-3 h-3 text-green-500" /> Private
-          </Badge>
-          <Button size="sm" variant="outline" className="gap-1.5 font-bold text-xs h-8" onClick={() => exportCSV(progress, user)}>
-            <Download className="w-3.5 h-3.5" /> Export CSV
-          </Button>
-        </div>
-      </div>
-
-      {}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <StatCard icon={BookOpen} label="Total Sessions" value={totalSessions} color="bg-primary/10 text-primary" />
-        <StatCard icon={Target} label="Active Subjects" value={activeSubjects} color="bg-blue-100 text-blue-700" />
-        <StatCard icon={Flame} label="Day Streak" value={streak} sub={streak >= 3 ? '🔥 On fire!' : streak === 1 ? 'Started today' : null} color="bg-orange-100 text-orange-600" />
-        <StatCard icon={BarChart2} label="Top Subject" value={topSubject?.study_sessions || 0} sub={topSubject?.subject || '—'} color="bg-green-100 text-green-700" />
-      </div>
-
-      {}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-
-        {}
-        <Card className="border-border bg-card shadow-md">
-          <CardHeader className="pb-2 border-b bg-muted/30">
-            <CardTitle className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <BarChart2 className="w-4 h-4 text-primary" /> Study Sessions per Subject
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={barData} margin={{
-              top: 5,
-              right: 5,
-              left: -20,
-              bottom: 5
-            }}>
-                <XAxis dataKey="name" tick={{
-                fontSize: 10,
-                fill: 'hsl(var(--muted-foreground))'
-              }} tickLine={false} axisLine={{
-                stroke: 'hsl(var(--border))'
-              }} />
-                <YAxis tick={{
-                fontSize: 10,
-                fill: 'hsl(var(--muted-foreground))'
-              }} allowDecimals={false} tickLine={false} axisLine={{
-                stroke: 'hsl(var(--border))'
-              }} />
-                <Tooltip formatter={(val, _, props) => [val, props?.payload?.fullName || 'Sessions']} contentStyle={{
-                fontSize: 11,
-                borderRadius: 8,
-                backgroundColor: 'hsl(var(--card))',
-                borderColor: 'hsl(var(--border))'
-              }} />
-                <Bar dataKey="sessions" radius={[4, 4, 0, 0]}>
-                  {barData.map((entry, i) => <Cell key={i} fill={entry.fill} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-
-        {}
-        <Card className="border-border bg-card shadow-md">
-          <CardHeader className="pb-2 border-b bg-muted/30">
-            <CardTitle className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <Activity className="w-4 h-4 text-primary" /> Activity (Last 14 Days)
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <ResponsiveContainer width="100%" height={220}>
-              <LineChart data={lineData} margin={{
-              top: 5,
-              right: 5,
-              left: -20,
-              bottom: 5
-            }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis dataKey="date" tick={{
-                fontSize: 9,
-                fill: 'hsl(var(--muted-foreground))'
-              }} interval={1} />
-                <YAxis tick={{
-                fontSize: 10,
-                fill: 'hsl(var(--muted-foreground))'
-              }} allowDecimals={false} />
-                <Tooltip contentStyle={{
-                fontSize: 11,
-                borderRadius: 8
-              }} />
-                <Line type="monotone" dataKey="subjects" stroke="hsl(var(--primary))" strokeWidth={2} dot={{
-                r: 3
-              }} activeDot={{
-                r: 5
-              }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-      </div>
-
-      {}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-
-        {}
-        <Card className="border-border bg-card shadow-md">
-          <CardHeader className="pb-2 border-b bg-muted/30">
-            <CardTitle className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <Target className="w-4 h-4 text-primary" /> Subject Balance
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-4 flex justify-center">
-            <ResponsiveContainer width="100%" height={220}>
-              <RadarChart data={radarData}>
-                <PolarGrid stroke="hsl(var(--border))" />
-                <PolarAngleAxis dataKey="subject" tick={{
-                fontSize: 9,
-                fill: 'hsl(var(--muted-foreground))'
-              }} />
-                <PolarRadiusAxis tick={{
-                fontSize: 8
-              }} />
-                <Radar name="Sessions" dataKey="sessions" stroke="hsl(var(--primary))" fill="hsl(var(--primary))" fillOpacity={0.25} />
-                <Tooltip contentStyle={{
-                fontSize: 11,
-                borderRadius: 8
-              }} />
-              </RadarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-
-        {}
-        {pieData.length > 0 && <Card className="border-border bg-card shadow-md">
-            <CardHeader className="pb-2 border-b bg-muted/30">
-              <CardTitle className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-                <BookOpen className="w-4 h-4 text-primary" /> Distribution by Grade
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-4">
-              <ResponsiveContainer width="100%" height={220}>
-                <PieChart>
-                  <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} label={({
-                name,
-                percent
-              }) => `${name} ${(percent * 100).toFixed(0)}%`} labelLine={false}>
-                    {pieData.map((entry, i) => <Cell key={i} fill={entry.fill} />)}
-                  </Pie>
-                  <Tooltip contentStyle={{
-                fontSize: 11,
-                borderRadius: 8
-              }} />
-                  <Legend wrapperStyle={{
-                fontSize: 10
-              }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>}
-      </div>
-    </div>;
+export default function StudentProgressDashboard({user}){
+ const {data=[],isLoading,error,refetch}=useLearnerStudyActivity(user?.id);
+ const activity=studyActivity(error?[]:data);
+ const counts=new Map();
+ for(const log of error?[]:data)if(log.subject)counts.set(log.subject,(counts.get(log.subject)||0)+1);
+ const subjects=[...counts.entries()].sort((a,b)=>b[1]-a[1]);
+ const daily=Array.from({length:14},(_,i)=>{
+  const date=shiftDate(activity.today,i-13);
+  return {date,label:date.slice(5),sessions:data.filter(log=>log.date===date).length};
+ });
+ if(isLoading)return <Card><CardContent className="py-8 text-center" role="status"><Loader2 className="mx-auto h-5 w-5 animate-spin text-primary"/>Loading study activity…</CardContent></Card>;
+ if(error)return <Card><CardContent className="py-8 text-center"><AlertCircle className="mx-auto h-6 w-6 text-destructive"/><p role="alert">Study activity could not be loaded.</p><Button variant="outline" size="sm" onClick={()=>void refetch()}>Retry</Button></CardContent></Card>;
+ return <section className="space-y-4 min-w-0" aria-label="My Progress Dashboard">
+  <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 py-4"><div className="flex gap-2 items-start"><TrendingUp className="w-5 h-5 text-primary"/><div><h2 className="font-semibold">My Progress Dashboard</h2><p className="text-xs text-muted-foreground">Completed logs in the last 30 days, not assessment results or study duration.</p></div></div><div className="flex flex-wrap gap-2 items-center"><Badge variant="outline"><Shield className="h-3 w-3 mr-1"/>Private</Badge><Button variant="outline" size="sm" disabled={!activity.completedLogs} onClick={()=>exportCSV(data,activity.today)}><Download className="w-4 h-4 mr-1"/>Export CSV</Button></div></CardContent></Card>
+  {data.length===1000&&<p role="status" className="text-xs text-muted-foreground">Showing the latest 1,000 completed logs in this period.</p>}
+  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['Completed logs',activity.completedLogs],['Study days',activity.studyDays],['Study-day streak',activity.streak],['Subjects studied',subjects.length]].map(([label,value])=><Card key={label}><CardContent className="py-4"><p className="text-2xl font-bold">{value}</p><p className="text-xs text-muted-foreground">{label}</p></CardContent></Card>)}</div>
+  {!activity.completedLogs?<Card><CardContent className="py-8 text-center"><BookOpen className="h-8 w-8 mx-auto text-muted-foreground"/><p className="font-medium">No completed logs in the last 30 days</p><p className="text-sm text-muted-foreground">After studying, use Track to record a session.</p></CardContent></Card>:<>
+   <Card><CardHeader><CardTitle className="text-base">Daily completed study logs · last 14 days</CardTitle></CardHeader><CardContent>
+    <div className="h-48 min-w-0"><ResponsiveContainer width="100%" height="100%"><BarChart data={daily}><XAxis dataKey="label" tick={{fontSize:10}}/><YAxis allowDecimals={false}/><Tooltip labelFormatter={label=>'Day '+label}/><Bar dataKey="sessions" name="Logs" fill="#2563eb" radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></div>
+    <details className="text-sm"><summary>Read daily counts as text</summary><ul className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">{daily.map(d=><li key={d.date}>{d.date}: {d.sessions}</li>)}</ul></details>
+   </CardContent></Card>
+   <Card><CardHeader><CardTitle className="text-base">Study activity by subject</CardTitle></CardHeader><CardContent><ul className="space-y-3">{subjects.map(([name,count])=><li key={name}><div className="flex justify-between gap-2 text-sm"><span className="break-words">{name}</span><span className="shrink-0">{count} {count===1?'log':'logs'}</span></div><div className="h-2 bg-muted rounded-full overflow-hidden" aria-hidden="true"><div className="h-full bg-primary" style={{width:(count/Math.max(1,subjects[0][1])*100)+'%'}}/></div></li>)}</ul><p className="text-xs text-muted-foreground mt-3">Bars compare the number of logs, not how well you understand a subject. Sessions do not store historical grade, so the dashboard does not assign old logs to your latest grade.</p></CardContent></Card>
+  </>}
+ </section>;
 }
