@@ -94,11 +94,14 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/functions/v1/payment-gateways') {status=200;data={checkout_active:false,gateways:[]};}
   if(url.pathname==='/rest/v1/study_rooms') {if(failRoomList){status=503;data={message:'Temporary catalogue failure'};}else data=[{id:'acc',name:'Accounting'},{id:'math',name:'Mathematics'}];}
   if(url.pathname==='/rest/v1/study_room_memberships') {assert.equal(url.searchParams.get('user_id'),'eq.'+profile.id);data=studyMemberships.map(room_id=>({room_id}));}
+  if(url.pathname==='/rest/v1/rpc/study_participation_status') data={restricted:false};
+  if(url.pathname==='/rest/v1/rpc/my_study_content') {const v=req.postDataJSON();data={posts:roomPosts.filter(p=>p.author_id===profile.id&&v.post_ids.includes(p.id)).map(p=>p.id),replies:roomReplies.filter(r=>r.author_id===profile.id&&v.reply_ids.includes(r.id)).map(r=>r.id)};}
+  if(url.pathname==='/rest/v1/rpc/study_control_centre') data={rooms:[],recent:[],posts:[],replies:[],reports:[],restrictions:[],report_total:0,can_restrict:profile.role==='admin'};
   if(url.pathname==='/rest/v1/rpc/join_study_room') {
     const id=req.postDataJSON().chosen_room;joinStudyCalls.push(id);
     if(failJoin){status=503;data={message:'Temporary membership failure'};}else{await new Promise(resolve=>setTimeout(resolve,350));studyMemberships=[...new Set([...studyMemberships,id])];data=true;}
   }
-  if(url.pathname==='/rest/v1/study_room_posts') {assert.equal(url.searchParams.get('select').includes('author_email'),false);const id=url.searchParams.get('room_id').slice(3);assert.ok(studyMemberships.includes(id),'Board must not read a non-member room');data=roomPosts.filter(post=>post.room_id===id);}
+  if(url.pathname==='/rest/v1/study_room_posts') {assert.equal(url.searchParams.get('select').includes('author_email'),false);assert.equal(url.searchParams.get('select').includes('author_id'),false);const id=url.searchParams.get('room_id').slice(3);assert.ok(studyMemberships.includes(id),'Board must not read a non-member room');data=roomPosts.filter(post=>post.room_id===id);}
   if(url.pathname==='/rest/v1/study_room_replies') {if(failReplies){status=503;data={message:'Temporary reply failure'};}else{const offset=Number(url.searchParams.get('offset')||0);data=roomReplies.slice(offset,offset+Number(url.searchParams.get('limit')||50));}}
   if(url.pathname==='/functions/v1/invoke-llm') {status=200;data={response:`## Female reproductive system
 
@@ -113,8 +116,8 @@ The **ovaries** produce ova.
 
 Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],source_mode:'documents_and_general',web_search:'unavailable'};}
   if(url.pathname==='/functions/v1/check-rate-limit') {if(denyStudyQuota){denyStudyQuota=false;status=503;data={error:'Unavailable'};}else{status=200;data={allowed:true};}}
-  if(url.pathname==='/functions/v1/moderate-post') {studyCalls.push(req.postDataJSON());if(failStudyPost){failStudyPost=false;status=503;data={error:'Unavailable'};}else{status=200;data={id:'00000000-0000-4000-8000-000000000203',status:'pending',approved:false};roomPosts=[...roomPosts,{...req.postDataJSON(),...data,author_id:profile.id,author_name:profile.full_name,moderation_status:'pending',created_at:'2026-10-13T10:01:00Z'}];}}
-  if(url.pathname==='/functions/v1/moderate-reply') {status=200;data={id:'00000000-0000-4000-8000-000000000204',status:'pending',approved:false};roomReplies=[{...req.postDataJSON(),...data,author_name:profile.full_name,moderation_status:'pending'}];}
+  if(url.pathname==='/functions/v1/moderate-post') {studyCalls.push(req.postDataJSON());if(failStudyPost){failStudyPost=false;status=503;data={error:'Unavailable'};}else{status=200;data={id:'00000000-0000-4000-8000-000000000203',status:'approved',approved:true};roomPosts=[...roomPosts,{...req.postDataJSON(),...data,author_id:profile.id,author_name:'Member fixture',moderation_status:'approved',created_at:'2026-10-13T10:01:00Z'}];}}
+  if(url.pathname==='/functions/v1/moderate-reply') {status=200;data={id:'00000000-0000-4000-8000-000000000204',status:'approved',approved:true};roomReplies=[{...req.postDataJSON(),...data,author_id:profile.id,author_name:'Member fixture',moderation_status:'approved',created_at:'2026-10-13T10:02:00Z'}];}
   if(url.pathname==='/functions/v1/report-content') {status=200;data={id:'report-1',status:'received',approved:true};}
   if(url.pathname==='/rest/v1/rpc/archive_study_post') {roomPosts=roomPosts.filter(post=>post.id!==req.postDataJSON().target);data=true;}
   if(url.pathname==='/rest/v1/rpc/study_moderation_queue') data={posts:[],replies:[],reports:[]};
@@ -442,32 +445,33 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  assert.equal(joinStudyCalls.length,2,'Existing membership must survive page reload without another join');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Study rooms fit a 320px phone');
  await page.getByRole('button',{name:'New post',exact:true}).click();
- await page.getByLabel('Title',{exact:true}).fill('My queued note');
+ await page.getByLabel('Title',{exact:true}).fill('My live note');
  await page.getByLabel('Your post',{exact:true}).fill('A useful explanation');
- await page.getByRole('button',{name:'Submit for review',exact:true}).click();
+ await page.getByRole('button',{name:'Publish post',exact:true}).click();
  await page.getByText('Could not check posting limits. Please retry.',{exact:true}).waitFor();
  assert.equal(studyCalls.length,0,'Quota failure must prevent mutation');
- await page.getByRole('button',{name:'Submit for review',exact:true}).click();
+ await page.getByRole('button',{name:'Publish post',exact:true}).click();
  await page.getByText('Post could not be submitted.',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Submit for review',exact:true}).click();
- await page.getByRole('heading',{name:'My queued note',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Publish post',exact:true}).click();
+ await page.getByRole('heading',{name:'My live note',exact:true}).waitFor();
  assert.equal(studyCalls.length,2);assert.equal(studyCalls[0].request_id,studyCalls[1].request_id);
- await page.getByText('Awaiting review',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Replies (0)',exact:true}).click();
+ await page.getByText('Post published.',{exact:true}).waitFor();
+ const approvedCard=page.getByRole('heading',{name:'Approved note',exact:true}).locator('..');
+ await approvedCard.getByRole('button',{name:'Replies (0)',exact:true}).click();
  await page.getByText('Could not load replies. Please retry.',{exact:true}).waitFor();
  failReplies=false;
  await page.getByRole('button',{name:'Retry replies',exact:true}).click();
  await page.getByText('No replies yet.',{exact:true}).waitFor();
  await page.getByLabel('Your reply',{exact:true}).fill('Helpful reply');
- await page.getByRole('button',{name:'Submit reply for review',exact:true}).click();
+ await page.getByRole('button',{name:'Publish reply',exact:true}).click();
  await page.getByText('Helpful reply',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Report',exact:true}).click();
+ await approvedCard.getByRole('button',{name:'Report',exact:true}).click();
  await page.getByRole('button',{name:'Submit report',exact:true}).click();
  await page.getByText('Report received for administrator review.',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Delete',exact:true}).click();
  await page.getByRole('button',{name:'Remove post',exact:true}).click();
- await page.getByRole('heading',{name:'My queued note',exact:true}).waitFor({state:'hidden'});
- console.log('PASS: study-room personalized discovery, 320px layout, membership recovery and reload, reply retry, fail-closed quotas, idempotent submission, queued replies, reports and withdrawal');
+ await page.getByRole('heading',{name:'My live note',exact:true}).waitFor({state:'hidden'});
+ console.log('PASS: study-room personalized discovery, 320px layout, membership recovery and reload, reply retry, fail-closed quotas, idempotent submission, immediately published posts and replies, reports and withdrawal');
  await page.setViewportSize({width:1440,height:900});
 
  if(process.env.AUDIT_ALL_PAGES==='1' || process.argv.includes('--all-pages')) {
