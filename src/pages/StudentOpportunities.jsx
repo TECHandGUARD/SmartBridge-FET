@@ -57,11 +57,11 @@ const CONFIG = {
 // Sub-Components
 // ============================================================
 
-function HeroStats({ universityCount, prospectusYear, isPremium }) {
+function HeroStats({ isPremium }) {
   const stats = [
-    { icon: GraduationCap, label: CONFIG.MESSAGES.UNIVERSITIES_LABEL, value: `${universityCount}+` },
-    { icon: BookOpen, label: CONFIG.MESSAGES.PROSPECTUS_LABEL, value: prospectusYear },
-    { icon: Bot, label: CONFIG.MESSAGES.AI_LABEL, value: 'AI-Powered' },
+    { icon: GraduationCap, label: CONFIG.MESSAGES.UNIVERSITIES_LABEL, value: 'University directory' },
+    { icon: BookOpen, label: CONFIG.MESSAGES.PROSPECTUS_LABEL, value: 'Prospectus library' },
+    ...(CONFIG.ENABLE_AI_CHAT ? [{ icon: Bot, label: CONFIG.MESSAGES.AI_LABEL, value: 'AI study support' }] : []),
   ];
 
   return (
@@ -153,7 +153,7 @@ export default function StudentOpportunities() {
     try {
       const { data, error: prospectusError } = await supabase
         .from('university_prospectuses')
-        .select('file_url')
+        .select('file_url').eq('is_approved',true).eq('is_active',true)
         .order('year', { ascending: false })
         .limit(20);
 
@@ -166,8 +166,8 @@ export default function StudentOpportunities() {
       setProspectusUrls(urls);
     } catch (err) {
       console.error('Error loading student opportunities:', err);
-      setError(CONFIG.MESSAGES.LOAD_FAILED);
-      toast.error(CONFIG.MESSAGES.LOAD_FAILED);
+      setProspectusUrls([]);
+      setError('Assistant prospectus references could not be loaded. The other opportunity tools remain available.');
     } finally {
       setLoading(false);
     }
@@ -181,24 +181,20 @@ export default function StudentOpportunities() {
   // Computed Values
   // ============================================================
 
-  const currentYear = new Date().getFullYear();
-  const prospectusYear = currentYear + 1;
-  const universityCount = CONFIG.UNIVERSITY_COUNT;
+
 
   // ============================================================
   // Render States
   // ============================================================
 
-  if (premiumLoading || loading) {
+  if (premiumLoading) {
     return <LoadingState />;
   }
 
   if (premiumError) {
     return <ErrorState error="Unable to verify Premium access." onRetry={refresh} />;
   }
-  if (error) {
-    return <ErrorState error={error} onRetry={loadUserData} />;
-  }
+
 
   // ============================================================
   // Render
@@ -231,8 +227,6 @@ export default function StudentOpportunities() {
                 {CONFIG.MESSAGES.SUBTITLE}
               </p>
               <HeroStats
-                universityCount={universityCount}
-                prospectusYear={prospectusYear}
                 isPremium={isPremium}
               />
             </div>
@@ -333,7 +327,7 @@ export default function StudentOpportunities() {
                         <p className="text-[10px] text-muted-foreground">Powered by AI</p>
                       </div>
                     </div>
-                    <AIAssistantChat prospectusUrls={prospectusUrls} />
+                    {loading?<p role="status" className="text-sm text-muted-foreground">Preparing assistant references…</p>:error?<div role="alert" className="rounded-lg border p-4 text-sm">{error}<Button variant="outline" size="sm" className="mt-2" onClick={loadUserData}>Retry assistant references</Button></div>:<AIAssistantChat prospectusUrls={prospectusUrls} />}
                   </div>
                 </div>
               </div>
