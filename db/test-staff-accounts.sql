@@ -58,6 +58,8 @@ select public.set_staff_account('staff-worker@example.invalid',array['announceme
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000007702","role":"authenticated"}',true);
 do $$declare n integer;begin
  if smartbridge_private.has_staff_permission('announcements') then raise exception 'Suspension ineffective';end if;
+ begin perform public.study_control_centre(null,0);raise exception 'Suspended staff accessed control centre';exception when raise_exception then if sqlerrm='Suspended staff accessed control centre' then raise;end if;end;
+ begin perform public.review_study_content('post','00000000-0000-4000-8000-000000000999','hidden');raise exception 'Suspended staff performed study moderation';exception when raise_exception then if sqlerrm='Suspended staff performed study moderation' or sqlerrm<>'Administrator required' then raise;end if;end;
  update public.platform_announcements set message='Bypassed suspension' where title='Authorized staff notice';get diagnostics n=row_count;
  if n<>0 then raise exception 'Suspended staff edited announcement';end if;
 end $$;
