@@ -26,7 +26,7 @@ const assert=require('node:assert/strict');
  let counselorRosterApproved=true; let counselorLinkState='';
  let legalRows=[];
  const deferredRequests=[];
- let dashboardResourcesFail=false,dashboardAnnouncementsFail=false;
+ let dashboardResourcesFail=false,dashboardAnnouncementsFail=false,parentDirectoryFail=false;
  const deferredTables=['school_counselors','simulations','sim_quizzes','flashcards','weak_concepts','student_analytics','forum_answers','chat_rooms','chat_typing_status','tutor_applications','student_requests','tutor_verification_requests','school_subject_averages','booking_reschedule_requests'];
  const tutor={id:'tutor-1',user_id:'tutor-user',user_email:'tutor@example.test',full_name:'Test Tutor',hourly_rate:100,subjects:['Mathematics'],grades:['Grade 12'],is_verified:true,is_active:true,rating:5};
  const tutorReviewCalls=[],rawTutorReviewCalls=[];
@@ -106,7 +106,7 @@ const assert=require('node:assert/strict');
     if(req.method()==='POST') { const body=req.postDataJSON();const row=Array.isArray(body)?body[0]:body;assert.ok(row.week_start);assert.ok(row.target);assert.equal('target_value' in row,false);assert.equal(row.student_id,profile.id);contractWrites.push(row);goalRows=[{...row,id:'goal-1'}];data=goalRows[0]; }
     else {assert.equal(url.searchParams.has('week_start_date'),false);data=goalRows;}
   }
-  if(url.pathname==='/rest/v1/tutor_directory') data=[tutor];
+  if(url.pathname==='/rest/v1/tutor_directory') {if(parentDirectoryFail&&profile.role==='parent'){status=503;data={message:'Fixture outage'};}else data=[tutor];}
   if(url.pathname==='/rest/v1/tutor_bookings') data=bookingRows;
   if(url.pathname==='/rest/v1/payment_orders') data=paymentOrderRows;
   if(url.pathname==='/rest/v1/study_sessions'&&profile.role==='student'&&url.searchParams.get('select')==='subject,date,hour') {const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));const today=parts.year+'-'+parts.month+'-'+parts.day;assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);data=sessions?[{subject:'Mathematics',date:today,hour:23}]:[];}
@@ -335,6 +335,17 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByText('pending',{exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Approve report access'}).count(),0);
  console.log('PASS: parent requests access without a self-approval control');
+ parentDirectoryFail=true;
+ await page.goto('http://127.0.0.1:5173/parent-dashboard?section=tutors');
+ await page.getByRole('alert').filter({hasText:'The tutor directory is temporarily unavailable.'}).waitFor();
+ assert.equal(await page.getByText('No verified tutors are currently listed').count(),0);
+ parentDirectoryFail=false;
+ assert.equal(await page.getByRole('link',{name:'Bookings & refunds'}).getAttribute('href'),'/bookings');
+ await page.getByRole('button',{name:'Retry loading tutors'}).click();
+ await page.getByText('Test Tutor',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Admin verified',{exact:true}).count(),1);
+ assert.equal(await page.getByText('✅ SACE',{exact:true}).count(),0);
+ console.log('PASS: parent tutor directory distinguishes outage from empty results and uses honest verification labels');
  profile={...profile,role:'student'};
  await page.goto('http://127.0.0.1:5173/student-dashboard');
  await page.getByRole('button',{name:'Approve report access'}).click();
