@@ -276,6 +276,53 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  }).select('id').single());
  assert.equal(ok(await tutor.client.from('resources').delete().eq('id',approvedResource.id).select('id').maybeSingle()),null,
   'Tutor cannot delete an approved resource');
+ // Real resource feedback: only the owner sees their private note; peers see aggregate stars.
+ const feedbackArgs={p_resource_id:approvedResource.id,p_rating:4,p_comment:'Disposable private feedback',p_update_comment:true};
+ assert.ok((await anonymous.rpc('resource_rating_summary',{p_resource_id:approvedResource.id})).error,'Signed-out summary denied');
+ assert.ok((await anonymous.rpc('save_resource_feedback',feedbackArgs)).error,'Signed-out write denied');
+ assert.equal(ok(await student.client.rpc('save_resource_feedback',feedbackArgs)),true);
+ const ownFeedback=ok(await student.client.rpc('resource_rating_summary',{p_resource_id:approvedResource.id}));
+ assert.equal(ownFeedback.mine.rating,4);assert.equal(ownFeedback.mine.comment,'Disposable private feedback');
+ const peerFeedback=ok(await other.client.rpc('resource_rating_summary',{p_resource_id:approvedResource.id}));
+ assert.deepEqual(Object.keys(peerFeedback).sort(),['average','count','mine']);
+ assert.equal(peerFeedback.count,1);assert.equal(peerFeedback.average,4);assert.equal(peerFeedback.mine,null);
+ assert.equal((await other.client.from('resource_ratings').select('user_email,user_id,comment')).error?.code,'42501');
+ assert.equal((await other.client.from('resource_ratings').insert({resource_id:approvedResource.id,user_id:student.id,user_email:student.email,rating:5})).error?.code,'42501');
+ assert.equal((await student.client.from('resource_ratings').update({is_hidden:false}).eq('resource_id',approvedResource.id)).error?.code,'42501');
+ assert.equal((await student.client.from('resource_ratings').delete().eq('resource_id',approvedResource.id)).error?.code,'42501');
+ assert.equal((await other.client.rpc('admin_resource_feedback')).error?.code,'42501');
+ assert.ok((await student.client.rpc('save_resource_feedback',{...feedbackArgs,p_rating:6})).error);
+ assert.ok((await student.client.rpc('save_resource_feedback',{...feedbackArgs,p_resource_id:randomUUID()})).error);
+ assert.ok((await student.client.rpc('save_resource_feedback',{...feedbackArgs,p_comment:'x'.repeat(1001)})).error);
+ assert.equal(ok(await student.client.rpc('save_resource_feedback',{p_resource_id:approvedResource.id,p_rating:5})),true);
+ const revisedFeedback=ok(await student.client.rpc('resource_rating_summary',{p_resource_id:approvedResource.id}));
+ assert.equal(revisedFeedback.count,1);assert.equal(revisedFeedback.mine.rating,5);assert.equal(revisedFeedback.mine.comment,'Disposable private feedback');
+ const adminFeedback=ok(await operator.client.rpc('admin_resource_feedback')).find(row=>row.resource_id===approvedResource.id);
+ assert.equal(adminFeedback.comment,'Disposable private feedback');assert.deepEqual(Object.keys(adminFeedback).sort(),['comment','created_at','id','rating','resource_id']);
+ console.log('PASS: resource feedback private note/owner, explicit aggregate, direct access denial, secure admin projection and idempotent update');
+ // Repeat saves concurrently from one account. The unique index must permit one row with the original note.
+ const competingRatings=await Promise.all([1,2,3,4,5,3,2,4].map(p_rating=>student.client.rpc('save_resource_feedback',{p_resource_id:approvedResource.id,p_rating})));
+ assert.ok(competingRatings.every(response=>ok(response)===true));
+ const afterRace=ok(await student.client.rpc('resource_rating_summary',{p_resource_id:approvedResource.id}));
+ assert.equal(afterRace.count,1);assert.equal(afterRace.mine.comment,'Disposable private feedback');
+ assert.ok(afterRace.mine.rating>=1&&afterRace.mine.rating<=5);
+ assert.equal(ok(await admin.from('resource_ratings').select('id').eq('resource_id',approvedResource.id).eq('user_id',student.id)).length,1);
+ for(const flag of ['is_hidden','is_flagged']){
+  ok(await admin.from('resource_ratings').update({[flag]:true}).eq('resource_id',approvedResource.id));
+  const hiddenRating=ok(await other.client.rpc('resource_rating_summary',{p_resource_id:approvedResource.id}));
+  assert.equal(hiddenRating.count,0);assert.equal(hiddenRating.mine,null);assert.equal(hiddenRating.average,0);
+  assert.equal(ok(await student.client.rpc('resource_rating_summary',{p_resource_id:approvedResource.id})).mine.comment,'Disposable private feedback');
+  ok(await admin.from('resource_ratings').update({[flag]:false}).eq('resource_id',approvedResource.id));
+ }
+ ok(await admin.from('users').update({is_active:false}).eq('id',student.id));
+ assert.equal((await student.client.rpc('resource_rating_summary',{p_resource_id:approvedResource.id})).error?.code,'42501');
+ assert.equal((await student.client.rpc('save_resource_feedback',feedbackArgs)).error?.code,'42501');
+ ok(await admin.from('users').update({is_active:true}).eq('id',student.id));
+ ok(await admin.from('resources').update({is_approved:false}).eq('id',approvedResource.id));
+ assert.equal((await other.client.rpc('resource_rating_summary',{p_resource_id:approvedResource.id})).error?.code,'42501');
+ assert.equal((await student.client.rpc('save_resource_feedback',feedbackArgs)).error?.code,'42501');
+ ok(await admin.from('resources').update({is_approved:true}).eq('id',approvedResource.id));
+ console.log('PASS: concurrent resource save upsert, hidden/flagged aggregate exclusion, disabled account and withdrawn resource denial');
  const savedResource=ok(await student.client.from('resource_bookmarks').insert({
   user_id:student.id,user_email:student.email,resource_id:approvedResource.id,resource_uuid:approvedResource.id,resource_title:'Disposable approved resource',subject:'Mathematics',grade:'Grade 12'
  }).select('id,resource_uuid').single());
@@ -314,6 +361,54 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  ok(await tutor.client.from('tutor_profiles').update({hourly_rate:100,subject_rates:{},subjects:['Mathematics'],offers_free_intro:false}).eq('id',profile.id));
  console.log('PASS: real tutor save/reload, directory privacy, subject/free prices and one-time introduction RPC contracts');
 
+ // Only a learner with a verified completed booking may review; peers get anonymous aggregates.
+ const reviewArgs={p_booking_id:freeRegular.id,p_rating:5,p_comment:'Disposable private tutor feedback'};
+ assert.equal((await student.client.rpc('submit_verified_tutor_review',reviewArgs)).error?.code,'42501','Upcoming booking is not reviewable');
+ // Trusted service transitions a synthetic free booking for this isolated fixture only.
+ ok(await admin.from('tutor_bookings').update({status:'completed',completed_at:new Date().toISOString()}).eq('id',freeRegular.id));
+ assert.equal(ok(await admin.from('tutor_bookings').select('status').eq('id',freeRegular.id).single()).status,'completed');
+ assert.equal((await other.client.rpc('submit_verified_tutor_review',reviewArgs)).error?.code,'42501','Another learner cannot review a booking');
+ assert.equal((await tutor.client.rpc('submit_verified_tutor_review',reviewArgs)).error?.code,'42501','Tutor cannot review their own service');
+ assert.ok((await anonymous.rpc('submit_verified_tutor_review',reviewArgs)).error);
+ assert.ok((await student.client.rpc('submit_verified_tutor_review',{...reviewArgs,p_rating:0})).error);
+ assert.ok((await student.client.rpc('submit_verified_tutor_review',{...reviewArgs,p_comment:'x'.repeat(501)})).error);
+ const racingReviews=await Promise.all(Array.from({length:8},()=>student.client.rpc('submit_verified_tutor_review',reviewArgs)));
+ assert.deepEqual(racingReviews.map(ok).sort(),[false,false,false,false,false,false,false,true],'Concurrent same-booking submissions create exactly one verified review');
+ assert.equal(ok(await student.client.rpc('submit_verified_tutor_review',reviewArgs)),false,'Duplicate booking review denied');
+ const publicStars=ok(await anonymous.rpc('public_tutor_review_summary',{p_profile_ids:[profile.id]})).find(row=>row.profile_id===profile.id);
+ assert.deepEqual(Object.keys(publicStars).sort(),['average','profile_id','review_count']);
+ assert.equal(publicStars.review_count,1);assert.equal(publicStars.average,5);
+ const tutorFeedback=ok(await tutor.client.rpc('private_tutor_feedback'));
+ assert.equal(tutorFeedback.length,1);assert.equal(tutorFeedback[0].comment,'Disposable private tutor feedback');
+ assert.deepEqual(Object.keys(tutorFeedback[0]).sort(),['comment','created_at','id','rating','subject']);
+ assert.equal((await student.client.rpc('private_tutor_feedback')).error?.code,'42501');
+ assert.equal((await other.client.rpc('admin_tutor_feedback')).error?.code,'42501');
+ assert.equal(ok(await operator.client.rpc('admin_tutor_feedback'))[0].comment,'Disposable private tutor feedback');
+ assert.equal((await anonymous.from('tutor_reviews').select('student_email,student_name')).error?.code,'42501');
+ assert.equal((await other.client.from('tutor_reviews').select('student_email,comment')).error?.code,'42501');
+ assert.equal((await student.client.from('tutor_reviews').insert({booking_id:freeRegular.id,student_id:other.id,rating:1})).error?.code,'42501');
+ assert.equal((await student.client.from('tutor_reviews').update({is_verified:true}).eq('booking_id',freeRegular.id)).error?.code,'42501');
+ assert.equal((await student.client.from('tutor_reviews').delete().eq('booking_id',freeRegular.id)).error?.code,'42501');
+ console.log('PASS: verified completed-booking review, anti-forgery, duplicate denial, public aggregate and private tutor/admin feedback');
+ const storedReviews=ok(await admin.from('tutor_reviews').select('id').eq('booking_uuid',freeRegular.id));
+ assert.equal(storedReviews.length,1);
+ for(const flag of ['is_hidden','is_flagged']){
+  ok(await admin.from('tutor_reviews').update({[flag]:true}).eq('id',storedReviews[0].id));
+  const summary=ok(await anonymous.rpc('public_tutor_review_summary',{p_profile_ids:[profile.id]})).find(row=>row.profile_id===profile.id);
+  assert.equal(summary.review_count,0);assert.equal(summary.average,null);
+  assert.equal(ok(await tutor.client.rpc('private_tutor_feedback')).length,0,'Moderated comment is not shown to the tutor');
+  assert.equal(ok(await operator.client.rpc('admin_tutor_feedback')).length,1,'Moderator retains evidence');
+  ok(await admin.from('tutor_reviews').update({[flag]:false}).eq('id',storedReviews[0].id));
+ }
+ assert.deepEqual(ok(await anonymous.rpc('public_tutor_review_summary',{p_profile_ids:Array.from({length:201},()=>profile.id)})),[],'Oversized public aggregate batch returns no data');
+ ok(await admin.from('tutor_profiles').update({is_active:false}).eq('id',profile.id));
+ assert.deepEqual(ok(await anonymous.rpc('public_tutor_review_summary',{p_profile_ids:[profile.id]})),[]);
+ assert.equal((await tutor.client.rpc('private_tutor_feedback')).error?.code,'42501');
+ ok(await admin.from('tutor_profiles').update({is_active:true}).eq('id',profile.id));
+ ok(await admin.from('users').update({is_active:false}).eq('id',student.id));
+ assert.equal((await student.client.rpc('submit_verified_tutor_review',reviewArgs)).error?.code,'42501','Revocation immediately denies even a formerly eligible booking');
+ ok(await admin.from('users').update({is_active:true}).eq('id',student.id));
+ console.log('PASS: concurrent review serialization, moderation exclusion, inactive tutor/learner denial and bounded public aggregate');
  const messageArgs={to_user:tutor.id,message_text:'Free ordinary learner message',client_request_id:randomUUID()};
  const direct=ok(await student.client.rpc('send_direct_message',messageArgs));
  assert.equal(ok(await student.client.rpc('send_direct_message',messageArgs)).id,direct.id);
@@ -335,6 +430,18 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  ok(await chatParent.client.rpc('send_direct_message',{to_user:student.id,message_text:'Linked parent message',client_request_id:randomUUID()}));
  ok(await student.client.rpc('respond_parent_link',{link_id:messageLink.id,decision:'revoked'}));
  assert.ok((await chatParent.client.rpc('send_direct_message',{to_user:student.id,message_text:'Revoked link message',client_request_id:randomUUID()})).error);
+ // Unused legacy discussions must deny all direct client operations.
+ for (const client of [createClient(url,status.ANON_KEY,options),student.client,other.client,parent.client,tutor.client,operator.client]) {
+   for (const table of ['discussion_posts','discussion_answers']) {
+     const denied=await client.from(table).select('id').limit(1);
+     assert.equal(denied.error?.code,'42501','Legacy discussion read must be denied for '+table);
+     assert.equal((await client.from(table).insert({id:randomUUID()})).error?.code,'42501','Legacy discussion insert must be denied for '+table);
+     assert.equal((await client.from(table).update({id:randomUUID()}).eq('id',randomUUID())).error?.code,'42501','Legacy discussion update must be denied for '+table);
+     assert.equal((await client.from(table).delete().eq('id',randomUUID())).error?.code,'42501','Legacy discussion delete must be denied for '+table);
+   }
+ }
+ for (const table of ['discussion_posts','discussion_answers']) assert.ok(!(await admin.from(table).select('id').limit(1)).error,'Trusted service retains operational access');
+ console.log('PASS: retired discussion API denied to anonymous and signed-in roles; active forum tested next');
  const forum=ok(await student.client.from('forum_posts').insert({title:'Free forum discussion',category:'General',body:'Ordinary non-AI question',author_id:student.id,author_email:student.email,author_name:'Disposable learner',is_removed:false}).select('id').single());
  const commentArgs={target_post:forum.id,comment_text:'Free ordinary parent reply',client_request_id:randomUUID()};
  const forumReply=ok(await chatParent.client.rpc('submit_forum_comment',commentArgs));

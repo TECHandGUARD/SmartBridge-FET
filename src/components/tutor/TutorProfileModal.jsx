@@ -102,8 +102,11 @@ const getSpecializationsArray = (specializations) => {
 // Main Component
 // ============================================================
 
-export default function TutorProfileModal({ tutor, user, open, onClose, onBook, onChat }) {
-  const [reviews, setReviews] = useState([]);
+export default function TutorProfileModal(props) {
+  return <TutorProfileReview key={`${props.tutor?.id || ''}:${props.user?.id || ''}`} {...props} />;
+}
+function TutorProfileReview({ tutor, user, open, onClose, onBook, onChat }) {
+  const [reviewSummary, setReviewSummary] = useState(null);
   const [loadingReviews, setLoadingReviews] = useState(true);
   const [error, setError] = useState(null);
 
@@ -112,21 +115,17 @@ export default function TutorProfileModal({ tutor, user, open, onClose, onBook, 
   // ============================================================
 
   const loadReviews = useCallback(async () => {
-    if (!tutor?.user_email || !open) return;
+    if (!tutor?.id || !open) return;
 
     setLoadingReviews(true);
     setError(null);
 
     try {
-      const { data, error: reviewsError } = await supabase
-        .from('tutor_reviews')
-        .select('*')
-        .eq('tutor_email', tutor.user_email)
-        .order('created_at', { ascending: false })
-        .limit(5);
-
+      const { data, error: reviewsError } = await supabase.rpc('public_tutor_review_summary', { p_profile_ids: [tutor.id] });
       if (reviewsError) throw reviewsError;
-      setReviews(data || []);
+      const row = data?.find(item => item.profile_id === tutor.id);
+      if (!row) throw new Error('Ratings unavailable');
+      setReviewSummary(row);
     } catch (err) {
       console.error('Failed to load reviews:', err);
       setError('Failed to load reviews');
@@ -134,34 +133,15 @@ export default function TutorProfileModal({ tutor, user, open, onClose, onBook, 
     } finally {
       setLoadingReviews(false);
     }
-  }, [tutor?.user_email, open]);
+  }, [tutor?.id, open]);
 
-  useEffect(() => {
-    loadReviews();
-
-    // Log activity for POPIA compliance
-    if (open && tutor?.user_email && user?.email) {
-      Promise.resolve(supabase
-        .from('activity_log')
-        .insert({
-          event_type: 'tutor_profile_viewed',
-          user_email: user.email,
-          user_id: user.id || null,
-          description: `Viewed tutor profile: ${tutor.full_name || tutor.user_email}`,
-          metadata: {
-            tutor_email: tutor.user_email,
-            tutor_name: tutor.full_name
-          }
-        }))
-        .catch(() => {});
-    }
-  }, [loadReviews, open, tutor, user]);
+  useEffect(() => { loadReviews(); }, [loadReviews]);
 
   if (!tutor) return null;
 
   const qualificationsList = getQualificationsArray(tutor.qualifications);
   const specializationsList = getSpecializationsArray(tutor.specializations);
-  const totalReviews = tutor.total_reviews || reviews.length;
+  const totalReviews = Number(reviewSummary?.review_count || tutor.total_reviews || 0);
 
   // ============================================================
   // Render
@@ -378,25 +358,13 @@ export default function TutorProfileModal({ tutor, user, open, onClose, onBook, 
             </div>
           )}
 
-          {!loadingReviews && !error && reviews.length > 0 && (
+          {!loadingReviews && !error && reviewSummary && (
             <>
               <Separator />
               <div>
-                <h3 className="text-sm font-semibold flex items-center gap-1.5 mb-2">
-                  <Star className="w-4 h-4 text-amber-500" /> Student Reviews
-                </h3>
-                <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
-                  {reviews.map(r => (
-                    <div key={r.id} className="bg-muted/40 rounded-xl p-3 dark:bg-muted/20">
-                      <div className="flex items-center justify-between mb-1">
-                        <p className="text-xs font-semibold">{r.student_name || r.student_email?.split('@')[0]}</p>
-                        <StarRating rating={r.rating} />
-                      </div>
-                      {r.subject && <Badge variant="outline" className="text-[10px] px-1.5 py-0 mb-1">{r.subject}</Badge>}
-                      {r.comment && <p className="text-xs text-muted-foreground italic">"{r.comment}"</p>}
-                    </div>
-                  ))}
-                </div>
+                <h3 className="text-sm font-semibold flex items-center gap-1.5 mb-2"><Star className="w-4 h-4 text-amber-500" /> Verified Session Ratings</h3>
+                {totalReviews > 0 ? <p className="text-sm">{Number(reviewSummary.average).toFixed(1)} / 5 · {totalReviews} verified review{totalReviews === 1 ? '' : 's'}</p> : <p className="text-xs text-muted-foreground">No verified reviews yet.</p>}
+                <p className="text-xs text-muted-foreground mt-1">Written learner feedback is private, not published on tutor profiles.</p>
               </div>
             </>
           )}

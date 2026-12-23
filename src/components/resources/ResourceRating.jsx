@@ -3,13 +3,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { Star, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
 const STARS = [1, 2, 3, 4, 5];
-export default function ResourceRating({
-  resource,
-  user,
-  onRatingUpdate = undefined
-}) {
+export default function ResourceRating(props) {
+  return <ResourceRatingForm key={`${props.resource?.id || ''}:${props.user?.id || ''}`} {...props} />;
+}
+function ResourceRatingForm({ resource, user, onRatingUpdate = undefined }) {
   const [myRating, setMyRating] = useState(0);
   const [avgRating, setAvgRating] = useState(0);
   const [totalRatings, setTotalRatings] = useState(0);
@@ -17,85 +15,41 @@ export default function ResourceRating({
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const fetchRatings = useCallback(async () => {
-    if (!resource?.id) {
+    if (!resource?.id || !user?.id) {
       setLoading(false);
       return;
     }
     setLoading(true);
+    setMyRating(0); setAvgRating(0); setTotalRatings(0);
     try {
-      const {
-        data,
-        error
-      } = await supabase.from('resource_ratings').select('*').eq('resource_id', resource.id);
+      const { data, error } = await supabase.rpc('resource_rating_summary', { p_resource_id: resource.id });
       if (error) throw error;
-      const ratings = data || [];
-      setTotalRatings(ratings.length);
-      if (ratings.length) {
-        const avg = ratings.reduce((s, r) => s + r.rating, 0) / ratings.length;
-        setAvgRating(avg);
-      }
-      if (user?.email) {
-        const mine = ratings.find(r => r.user_email === user.email);
-        if (mine) setMyRating(mine.rating);
-      }
+      setTotalRatings(Number(data?.count || 0));
+      setAvgRating(Number(data?.average || 0));
+      setMyRating(Number(data?.mine?.rating || 0));
     } catch (err) {
       console.error('Error fetching ratings:', err);
       toast.error('Failed to load ratings');
     } finally {
       setLoading(false);
     }
-  }, [resource?.id, user?.email]);
+  }, [resource?.id, user?.id]);
   useEffect(() => {
     fetchRatings();
   }, [fetchRatings]);
   const rate = async val => {
-    if (!user) {
+    if (!user?.id) {
       toast.error('Sign in to rate resources.');
-      return;
-    }
-    if (!user.email) {
-      toast.error('Your account is missing an email address.');
       return;
     }
     setSaving(true);
     try {
-      const {
-        data: existing,
-        error: findError
-      } = await supabase.from('resource_ratings').select('*').eq('resource_id', resource.id).eq('user_email', user.email).maybeSingle();
-      if (findError) throw findError;
-      if (existing) {
-        const {
-          error: updateError
-        } = await supabase.from('resource_ratings').update({
-          rating: val,
-          updated_at: new Date().toISOString()
-        }).eq('id', existing.id);
-        if (updateError) throw updateError;
-        toast.success('Rating updated!');
-      } else {
-        const {
-          error: insertError
-        } = await supabase.from('resource_ratings').insert({
-          resource_id: resource.id,
-          user_email: user.email,
-          rating: val,
-          created_at: new Date().toISOString()
-        });
-        if (insertError) throw insertError;
-        toast.success('Rating saved!');
-      }
+      const { error } = await supabase.rpc('save_resource_feedback', {
+        p_resource_id: resource.id, p_rating: val, p_update_comment: false
+      });
+      if (error) throw error;
+      toast.success('Rating saved!');
       setMyRating(val);
-      await Promise.resolve(supabase.from('activity_log').insert({
-        event_type: 'resource_rated',
-        user_email: user.email,
-        user_id: user.id || null,
-        description: `Rated resource ${resource.id} with ${val} stars`,
-        metadata: {
-          resource_id: resource.id,
-          rating: val
-        }
-      })).catch(() => {});
       await fetchRatings();
       if (onRatingUpdate) onRatingUpdate();
     } catch (err) {

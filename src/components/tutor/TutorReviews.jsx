@@ -146,12 +146,7 @@ export default function TutorReviews({ tutorEmail }) {
     setError(null);
     
     try {
-      const { data, error: reviewsError } = await supabase
-        .from('tutor_reviews')
-        .select('*')
-        .eq('tutor_email', tutorEmail)
-        .order('created_at', { ascending: false })
-        .limit(20);
+      const { data, error: reviewsError } = await supabase.rpc('private_tutor_feedback');
       
       if (reviewsError) throw reviewsError;
       setReviews(data || []);
@@ -268,7 +263,7 @@ export default function TutorReviews({ tutorEmail }) {
         {/* Reviews List */}
         {totalReviews === 0 ? (
           <p className="text-sm text-muted-foreground text-center py-4">
-            No reviews yet. Reviews appear after completed sessions.
+            No private feedback yet. Reviews appear after completed sessions.
           </p>
         ) : (
           <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
@@ -277,9 +272,9 @@ export default function TutorReviews({ tutorEmail }) {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-xs">
-                      {r.student_name?.[0] || 'S'}
+                      S
                     </div>
-                    <span className="text-sm font-semibold">{r.student_name || 'Student'}</span>
+                    <span className="text-sm font-semibold">Learner feedback</span>
                   </div>
                   <StarDisplay rating={r.rating} />
                 </div>
