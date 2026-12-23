@@ -96,6 +96,7 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/rest/v1/study_room_memberships') {assert.equal(url.searchParams.get('user_id'),'eq.'+profile.id);data=studyMemberships.map(room_id=>({room_id}));}
   if(url.pathname==='/rest/v1/rpc/study_participation_status') {if(oldStudyBackend){status=404;data={code:'PGRST202',message:'Missing backend version'};}else data={restricted:false};}
   if(url.pathname==='/rest/v1/rpc/my_study_content') {const v=req.postDataJSON();data={posts:roomPosts.filter(p=>p.author_id===profile.id&&v.post_ids.includes(p.id)).map(p=>p.id),replies:roomReplies.filter(r=>r.author_id===profile.id&&v.reply_ids.includes(r.id)).map(r=>r.id)};}
+  if(url.pathname==='/rest/v1/rpc/study_image_paths') data=[];
   if(url.pathname==='/rest/v1/rpc/study_control_centre') data={rooms:[{id:'math',name:'Mathematics'}],recent:[],posts:[],replies:[],reports:studyControlFixture?[{id:'report-fixture',post_id:'post-fixture',reply_id:'reply-fixture',room_id:'math',reason:'privacy',priority:true,body:'Synthetic reported reply',created_at:'2026-10-13T10:00:00Z'}]:[],restrictions:studyRestrictionActive?[{user_id:'member-fixture',full_name:'Synthetic member',reason:'Fixture safety review'}]:[],report_total:studyControlFixture?53:0,can_restrict:profile.role==='admin'};
   if(url.pathname==='/rest/v1/rpc/review_study_content'){studyModerationCalls.push(req.postDataJSON());data=true;}
   if(url.pathname==='/rest/v1/rpc/set_study_member_restriction'){const args=req.postDataJSON();studyModerationCalls.push(args);studyRestrictionActive=args.restricted;data=true;}
@@ -451,6 +452,15 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  assert.equal(joinStudyCalls.length,2,'Existing membership must survive page reload without another join');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Study rooms fit a 320px phone');
  await page.getByRole('button',{name:'New post',exact:true}).click();
+ const studyTestImage=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD6pooooA//2Q==','base64');
+ const pick=page.getByLabel('Post images (optional)',{exact:true});
+ await pick.setInputFiles([0,1,2,3].map(i=>({name:'study-'+i+'.jpg',mimeType:'image/jpeg',buffer:studyTestImage})));
+ await page.getByText('A maximum of three images is allowed.',{exact:true}).waitFor();
+ await pick.setInputFiles({name:'too-large.jpg',mimeType:'image/jpeg',buffer:Buffer.alloc(1000000)});
+ await page.getByText('Choose a JPEG, PNG or WebP image smaller than 1 MB.',{exact:true}).waitFor();
+ await pick.setInputFiles([0,1,2].map(i=>({name:'study-'+i+'.jpg',mimeType:'image/jpeg',buffer:studyTestImage})));
+ await page.getByAltText('Selected study image 3',{exact:true}).waitFor();
+ assert.equal(await pick.isDisabled(),true,'Maximum three attachments disables further selection');
  await page.getByLabel('Title',{exact:true}).fill('My live note');
  await page.getByLabel('Your post',{exact:true}).fill('A useful explanation');
  await page.getByRole('button',{name:'Publish post',exact:true}).click();
@@ -460,7 +470,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByText('Post could not be submitted.',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Publish post',exact:true}).click();
  await page.getByRole('heading',{name:'My live note',exact:true}).waitFor();
- assert.equal(studyCalls.length,2);assert.equal(studyCalls[0].request_id,studyCalls[1].request_id);
+ assert.equal(studyCalls.length,2);assert.equal(studyCalls[0].request_id,studyCalls[1].request_id);assert.equal(studyCalls[1].images.length,3);assert.deepEqual(studyCalls[0].images,studyCalls[1].images);
  await page.getByText('Post published.',{exact:true}).waitFor();
  const approvedCard=page.getByRole('heading',{name:'Approved note',exact:true}).locator('..');
  await approvedCard.getByRole('button',{name:'Replies (0)',exact:true}).click();
