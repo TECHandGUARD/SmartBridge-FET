@@ -463,15 +463,15 @@ export default function BookingRequests({
             const hasRescheduleRequest = rescheduleRequests[b.id];
             const AttendanceIcon = ATTENDANCE_STATUS[b.attendance_status]?.icon || null;
             return <div key={b.id} className={`p-4 rounded-xl border ${b.status === 'pending' ? 'border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20' : b.status === 'confirmed' && isToday ? 'border-green-300 bg-green-50/50 dark:border-green-800 dark:bg-green-950/20' : 'border-border bg-muted/30'}`}>
-                    <div className="flex items-start gap-3">
+                    <div className="grid min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] items-start gap-3">
                       {}
-                      <input type="checkbox" checked={selectedBookings.has(b.id)} onChange={() => toggleSelect(b.id)} className="mt-1 w-4 h-4 rounded border-gray-300" disabled={b.status !== 'pending'} />
+                      <input type="checkbox" aria-label={`Select booking for ${b.student_email}`} checked={selectedBookings.has(b.id)} onChange={() => toggleSelect(b.id)} className="mt-1 w-4 h-4 rounded border-gray-300" disabled={b.status !== 'pending'} />
 
                       <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-sm flex-shrink-0">
                         <User className="w-4 h-4" />
                       </div>
 
-                      <div className="flex-1 min-w-0">
+                      <div className="min-w-0 [overflow-wrap:anywhere]">
                         <div className="flex flex-wrap items-center gap-2 mb-1">
                           <p className="font-semibold text-sm">{b.student_email}</p>
                           <Badge className={`text-xs ${STATUS_STYLES[b.status]}`}>{b.status}</Badge>
@@ -525,7 +525,7 @@ export default function BookingRequests({
                           </div>}
                       </div>
 
-                      <div className="flex gap-2 flex-wrap">
+                      <div className="col-span-3 flex min-w-0 flex-wrap items-end gap-2 sm:col-start-3 sm:col-span-1">
                         {}
                         {internalLink && classroom.kind === 'ready' && <Button asChild size="sm" className="min-h-11 px-4 bg-emerald-700 hover:bg-emerald-800 text-white"><Link to={internalLink}>Join classroom</Link></Button>}
                          {!internalLink && bookingSessionLink(b) && (!isPast || isToday) && <Button asChild size="sm" className="min-h-11 gap-1 bg-emerald-700 hover:bg-emerald-800 text-white"><a href={bookingSessionLink(b)} target="_blank" rel="noopener noreferrer"><ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> Join external session</a></Button>}
@@ -549,7 +549,7 @@ export default function BookingRequests({
                         {}
                         {['pending','confirmed'].includes(b.status) && <>
                             <label className="flex flex-col gap-1 text-xs font-semibold">Classroom platform
-                              <select aria-label="Choose session platform" className="h-8 rounded-lg border bg-background px-2 text-xs" value={meetingChoices[b.id] || 'smartbridge'} onChange={e=>setMeetingChoices(v=>({...v,[b.id]:e.target.value}))}>
+                              <select aria-label="Choose session platform" className="h-8 max-w-full rounded-lg border bg-background px-2 text-xs" value={meetingChoices[b.id] || 'smartbridge'} onChange={e=>setMeetingChoices(v=>({...v,[b.id]:e.target.value}))}>
                                 <option value="smartbridge">SmartBridge Live (pilot)</option>
                                 <option value="zoom" disabled={!tutorProfile?.zoom_link}>Zoom {!tutorProfile?.zoom_link ? '(add link first)' : ''}</option>
                                 <option value="teams" disabled={!tutorProfile?.teams_link}>Microsoft Teams {!tutorProfile?.teams_link ? '(add link first)' : ''}</option>

@@ -88,7 +88,12 @@ const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirme
    await page.clock.install({time:new Date(start-(missedReminder?21*60000:30000))});
    if(missedReminder){
     await page.goto(app+bookingPath);
-    await page.getByText('Classroom opens 15 Jan, 11:40 SAST.',{exact:true}).waitFor();
+    const earlyMessage=page.getByText('Classroom opens 15 Jan, 11:40 SAST.',{exact:true});
+    try{await earlyMessage.waitFor();}catch(error){
+     console.error('Early guide layout',await earlyMessage.evaluate(el=>{const ancestors=[];for(let n=el;n&&ancestors.length<10;n=n.parentElement){const r=n.getBoundingClientRect(),s=getComputedStyle(n);ancestors.push({tag:n.tagName,className:n.className,width:r.width,height:r.height,display:s.display,visibility:s.visibility,flex:s.flex});}return ancestors;}).catch(()=>null));
+     throw error;
+    }
+    assert.ok((await earlyMessage.boundingBox()).width>=100,'timing guidance remains readable on a narrow screen');
     assert.equal(await page.getByRole('link',{name:'Join classroom',exact:true}).count(),0);
     await page.clock.fastForward(20*60000+30000);
     await page.getByRole('link',{name:'Join classroom',exact:true}).waitFor();
