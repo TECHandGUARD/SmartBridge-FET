@@ -37,6 +37,39 @@ do $$declare target uuid;begin select id into target from public.study_room_post
 end;$$;
 select set_config('request.jwt.claims','{"sub":"1b1b0000-0000-4000-8000-000000009003","role":"authenticated"}',true);
 do $$begin if exists(select 1 from storage.objects where bucket_id='study-room-images') then raise exception 'Nonmember read image';end if;end;$$;
+-- Exercise image-only controls while text stays available and private evidence is retained.
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+do $$declare held jsonb;manifest jsonb:=jsonb_build_array(jsonb_build_object('size',20,'sha256',repeat('e',64)));begin
+ held:=public.reserve_study_images('1b1b0000-0000-4000-8000-000000009002','1b1b0000-0000-4000-8000-000000009012','posts','math',null,manifest);
+ insert into storage.objects(bucket_id,name,metadata) select 'study-room-images',x->>'name',jsonb_build_object('size',20,'mimetype','image/jpeg') from jsonb_array_elements(held)x;
+end;$$;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"1b1b0000-0000-4000-8000-000000009004","role":"authenticated"}',true);
+select public.set_study_image_controls(false,true,'Synthetic upload pause');
+select set_config('request.jwt.claims','{"sub":"1b1b0000-0000-4000-8000-000000009002","role":"authenticated"}',true);
+do $$begin
+ if (public.study_image_mode()->>'uploads_enabled')::boolean or not (public.study_image_mode()->>'peer_reads_enabled')::boolean then raise exception 'Upload-only pause incorrect';end if;
+ if (select count(*) from storage.objects where bucket_id='study-room-images')<>3 then raise exception 'Upload pause blocked existing peer images';end if;
+ begin perform public.set_study_image_controls(true,true,'Bypass');raise exception 'Learner changed controls';exception when raise_exception then if sqlerrm='Learner changed controls' then raise;end if;end;
+end;$$;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+do $$declare actor uuid:='1b1b0000-0000-4000-8000-000000009002';manifest jsonb:=jsonb_build_array(jsonb_build_object('size',20,'sha256',repeat('e',64)));begin
+ begin perform public.reserve_study_images(actor,'1b1b0000-0000-4000-8000-000000009013','posts','math',null,manifest);raise exception 'New reserve bypassed pause';exception when raise_exception then if sqlerrm='New reserve bypassed pause' or sqlerrm<>'New Study Room images are paused' then raise;end if;end;
+ begin perform public.submit_study_content(actor,'posts',jsonb_build_object('room_id','math','type','Note','body','In-flight image','request_id','1b1b0000-0000-4000-8000-000000009012','images',manifest));raise exception 'In-flight image bypassed pause';exception when raise_exception then if sqlerrm='In-flight image bypassed pause' or sqlerrm<>'New Study Room images are paused' then raise;end if;end;
+ if public.submit_study_content(actor,'posts','{"room_id":"math","type":"Note","body":"Text stays available","request_id":"1b1b0000-0000-4000-8000-000000009014"}')->>'status'<>'approved' then raise exception 'Image pause blocked text';end if;
+end;$$;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"1b1b0000-0000-4000-8000-000000009004","role":"authenticated"}',true);
+select public.set_study_image_controls(false,false,'Synthetic peer delivery pause');
+do $$begin if (select count(*) from storage.objects where bucket_id='study-room-images')<>3 then raise exception 'Moderator lost evidence during peer pause';end if;end;$$;
+select set_config('request.jwt.claims','{"sub":"1b1b0000-0000-4000-8000-000000009002","role":"authenticated"}',true);
+do $$begin if exists(select 1 from storage.objects where bucket_id='study-room-images') then raise exception 'Peer delivery pause bypassed';end if;end;$$;
+select set_config('request.jwt.claims','{"sub":"1b1b0000-0000-4000-8000-000000009004","role":"authenticated"}',true);
+select public.set_study_image_controls(true,true,'Synthetic restore');
+select set_config('request.jwt.claims','{"sub":"1b1b0000-0000-4000-8000-000000009002","role":"authenticated"}',true);
+do $$begin if (select count(*) from storage.objects where bucket_id='study-room-images')<>3 then raise exception 'Peer delivery restore failed';end if;end;$$;
 select set_config('request.jwt.claims','{"sub":"1b1b0000-0000-4000-8000-000000009004","role":"authenticated"}',true);
 do $$declare target uuid;begin select id into target from public.study_room_posts where title='Image fixture';perform public.review_study_content('post',target,'hidden');
  if (select count(*) from storage.objects where bucket_id='study-room-images')<>3 then raise exception 'Moderator lost image evidence';end if;
