@@ -30,7 +30,8 @@ function StudyRoomsForAccount({user}){
     supabase.rpc('study_participation_status'),
    ]);
    if(epoch!==request.current)return;
-   if(catalog.error||membership.error||participation.error)throw new Error('Study rooms or your memberships could not be loaded. Please retry.');
+   if(participation.error?.code==='PGRST202'||participation.error?.code==='42883')throw new Error('Study Rooms are temporarily unavailable while safety controls are being updated. Please retry shortly.');
+   if(catalog.error||membership.error||participation.error||typeof participation.data?.restricted!=='boolean')throw new Error('Study rooms or your memberships could not be loaded. Please retry.');
    setRestricted(participation.data?.restricted===true);setRooms(catalog.data||[]);setMemberships(new Set((membership.data||[]).map(row=>row.room_id)));
   }catch(e){if(epoch===request.current){setRooms([]);setMemberships(new Set());setError(e.message);}}
   finally{if(epoch===request.current)setLoading(false);}
