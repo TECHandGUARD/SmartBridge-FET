@@ -25,7 +25,7 @@ const assert=require('node:assert/strict');
  const deferredRequests=[];
  const deferredTables=['simulations','sim_quizzes','flashcards','weak_concepts','student_analytics','forum_answers','chat_rooms','chat_typing_status','tutor_applications','student_requests','tutor_verification_requests','school_subject_averages','booking_reschedule_requests'];
  const tutor={id:'tutor-1',user_id:'tutor-user',user_email:'tutor@example.test',full_name:'Test Tutor',hourly_rate:100,subjects:['Mathematics'],grades:['Grade 12'],is_verified:true,is_active:true,rating:5};
- const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyModerationCalls=[];let studyControlFixture=false,studyRestrictionActive=false;const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,roomReplies=[],studyMemberships=[],failRoomList=true,failJoin=true,failReplies=true;const joinStudyCalls=[];
+ const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyModerationCalls=[];let studyControlFixture=false,studyRestrictionActive=false;const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,roomReplies=[],studyMemberships=[],failRoomList=true,oldStudyBackend=true,failJoin=true,failReplies=true;const joinStudyCalls=[];
 
  // Keep browser fixtures isolated from live providers and third-party embeds.
  await context.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return host==='127.0.0.1'||host==='smartbridge-test.supabase.co'?route.continue():route.abort();});
@@ -94,7 +94,7 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/functions/v1/payment-gateways') {status=200;data={checkout_active:false,gateways:[]};}
   if(url.pathname==='/rest/v1/study_rooms') {if(failRoomList){status=503;data={message:'Temporary catalogue failure'};}else data=[{id:'acc',name:'Accounting'},{id:'math',name:'Mathematics'}];}
   if(url.pathname==='/rest/v1/study_room_memberships') {assert.equal(url.searchParams.get('user_id'),'eq.'+profile.id);data=studyMemberships.map(room_id=>({room_id}));}
-  if(url.pathname==='/rest/v1/rpc/study_participation_status') data={restricted:false};
+  if(url.pathname==='/rest/v1/rpc/study_participation_status') {if(oldStudyBackend){status=404;data={code:'PGRST202',message:'Missing backend version'};}else data={restricted:false};}
   if(url.pathname==='/rest/v1/rpc/my_study_content') {const v=req.postDataJSON();data={posts:roomPosts.filter(p=>p.author_id===profile.id&&v.post_ids.includes(p.id)).map(p=>p.id),replies:roomReplies.filter(r=>r.author_id===profile.id&&v.reply_ids.includes(r.id)).map(r=>r.id)};}
   if(url.pathname==='/rest/v1/rpc/study_control_centre') data={rooms:[{id:'math',name:'Mathematics'}],recent:[],posts:[],replies:[],reports:studyControlFixture?[{id:'report-fixture',post_id:'post-fixture',reply_id:'reply-fixture',room_id:'math',reason:'privacy',priority:true,body:'Synthetic reported reply',created_at:'2026-10-13T10:00:00Z'}]:[],restrictions:studyRestrictionActive?[{user_id:'member-fixture',full_name:'Synthetic member',reason:'Fixture safety review'}]:[],report_total:studyControlFixture?53:0,can_restrict:profile.role==='admin'};
   if(url.pathname==='/rest/v1/rpc/review_study_content'){studyModerationCalls.push(req.postDataJSON());data=true;}
@@ -424,6 +424,10 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  // Membership, failures and queued-content UI use the real endpoint contracts.
  await page.goto('http://127.0.0.1:5173/study-rooms');
  await page.setViewportSize({width:320,height:900});
+ await page.getByText('Study Rooms are temporarily unavailable while safety controls are being updated. Please retry shortly.',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Join study room',exact:true}).count(),0,'Legacy backend must fail closed; no unsafe join');
+ oldStudyBackend=false;
+ await page.getByRole('button',{name:'Retry',exact:true}).click();
  await page.getByText('Study rooms or your memberships could not be loaded. Please retry.',{exact:true}).waitFor();
  failRoomList=false;
  await page.getByRole('button',{name:'Retry',exact:true}).click();
