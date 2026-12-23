@@ -1,3 +1,4 @@
+import MatricNextSteps from '@/components/opportunities/MatricNextSteps';
 // src/pages/StudentOpportunities.jsx
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
@@ -235,6 +236,7 @@ export default function StudentOpportunities() {
 
       {/* Main Content */}
       <div className="max-w-6xl mx-auto px-4 py-8">
+        <div className="mb-4"><MatricNextSteps /></div>
         {(isTutor || canUseLearnerTools) && (
           <section aria-labelledby="application-help" className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-4">
             <div>
