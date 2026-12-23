@@ -25,19 +25,19 @@ export default function ResourceRatingsPanel() {
       const {
         data: ratingsData,
         error: ratingsError
-      } = await supabase.from('resource_ratings').select('*').order('created_at', {
-        ascending: false
-      }).limit(500);
+      } = await supabase.rpc('admin_resource_feedback');
       if (ratingsError) throw ratingsError;
       const {
         data: resourcesData,
         error: resourcesError
-      } = await supabase.from('resources').select('*').order('created_at', {
+      } = await supabase.from('resources').select('id,title,subject,grade,type').order('created_at', {
         ascending: false
       }).limit(200);
       if (resourcesError) throw resourcesError;
+      const { data: capsData, error: capsError } = await supabase.from('caps_documents').select('id,title,subject,grade,document_type').order('created_at',{ascending:false}).limit(200);
+      if (capsError) throw capsError;
       setRatings(ratingsData || []);
-      setResources(resourcesData || []);
+      setResources([...(resourcesData || []),...(capsData || []).map(row => ({...row,type:row.document_type}))]);
     } catch (err) {
       console.error('Failed to load data:', err);
       toast.error(`Failed to load: ${err.message}`);
@@ -174,7 +174,7 @@ export default function ResourceRatingsPanel() {
                             <div className="flex items-center gap-2 mb-0.5 flex-wrap">
                               <StarDisplay rating={c.rating} />
                               <span className="text-xs text-muted-foreground">
-                                {c.user_email || 'Anonymous'}
+                                Private feedback
                               </span>
                             </div>
                             <p className="text-xs text-foreground">"{c.comment}"</p>
