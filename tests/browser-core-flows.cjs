@@ -25,7 +25,7 @@ const assert=require('node:assert/strict');
  const deferredRequests=[];
  const deferredTables=['simulations','sim_quizzes','flashcards','weak_concepts','student_analytics','forum_answers','chat_rooms','chat_typing_status','tutor_applications','student_requests','tutor_verification_requests','school_subject_averages','booking_reschedule_requests'];
  const tutor={id:'tutor-1',user_id:'tutor-user',user_email:'tutor@example.test',full_name:'Test Tutor',hourly_rate:100,subjects:['Mathematics'],grades:['Grade 12'],is_verified:true,is_active:true,rating:5};
- const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyModerationCalls=[];let studyControlFixture=false,studyRestrictionActive=false;const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,imageCapacityDenied=false,roomReplies=[],studyMemberships=[],failRoomList=true,oldStudyBackend=true,failJoin=true,failReplies=true;const joinStudyCalls=[];
+ const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyModerationCalls=[];let studyImageMode={uploads_enabled:true,peer_reads_enabled:true,reserved_bytes:1000,linked_bytes:1000};const studyImageControlCalls=[];let studyControlFixture=false,studyRestrictionActive=false;const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,imageCapacityDenied=false,roomReplies=[],studyMemberships=[],failRoomList=true,oldStudyBackend=true,failJoin=true,failReplies=true;const joinStudyCalls=[];
 
  // Keep browser fixtures isolated from live providers and third-party embeds.
  await context.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return host==='127.0.0.1'||host==='smartbridge-test.supabase.co'?route.continue():route.abort();});
@@ -97,6 +97,8 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/rest/v1/rpc/study_participation_status') {if(oldStudyBackend){status=404;data={code:'PGRST202',message:'Missing backend version'};}else data={restricted:false};}
   if(url.pathname==='/rest/v1/rpc/my_study_content') {const v=req.postDataJSON();data={posts:roomPosts.filter(p=>p.author_id===profile.id&&v.post_ids.includes(p.id)).map(p=>p.id),replies:roomReplies.filter(r=>r.author_id===profile.id&&v.reply_ids.includes(r.id)).map(r=>r.id)};}
   if(url.pathname==='/rest/v1/rpc/study_image_paths') data=[];
+  if(url.pathname==='/rest/v1/rpc/study_image_mode') data=studyImageMode;
+  if(url.pathname==='/rest/v1/rpc/set_study_image_controls'){const args=req.postDataJSON();assert.equal(profile.role,'admin');studyImageControlCalls.push(args);studyImageMode={...studyImageMode,uploads_enabled:args.allow_uploads,peer_reads_enabled:args.allow_peer_reads};data=true;}
   if(url.pathname==='/rest/v1/rpc/study_control_centre') data={rooms:[{id:'math',name:'Mathematics'}],recent:[],posts:[],replies:[],reports:studyControlFixture?[{id:'report-fixture',post_id:'post-fixture',reply_id:'reply-fixture',room_id:'math',reason:'privacy',priority:true,body:'Synthetic reported reply',created_at:'2026-10-13T10:00:00Z'}]:[],restrictions:studyRestrictionActive?[{user_id:'member-fixture',full_name:'Synthetic member',reason:'Fixture safety review'}]:[],report_total:studyControlFixture?53:0,can_restrict:profile.role==='admin'};
   if(url.pathname==='/rest/v1/rpc/review_study_content'){studyModerationCalls.push(req.postDataJSON());data=true;}
   if(url.pathname==='/rest/v1/rpc/set_study_member_restriction'){const args=req.postDataJSON();studyModerationCalls.push(args);studyRestrictionActive=args.restricted;data=true;}
@@ -603,6 +605,21 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('button',{name:'Confirm restoration',exact:true}).click();
  await page.getByText('Study Room participation restored',{exact:true}).waitFor();
  assert.deepEqual(studyModerationCalls[2],{target_kind:'member',target:'member-fixture',restricted:false,reason:'Fixture restoration'});
+ await page.getByRole('button',{name:'Edit image controls',exact:true}).click();
+ await page.getByLabel('Allow new image uploads',{exact:true}).uncheck();
+ await page.getByLabel('Allow learner image viewing',{exact:true}).uncheck();
+ await page.getByLabel('Image control reason',{exact:true}).fill('Synthetic capacity pause');
+ await page.getByRole('button',{name:'Save image controls',exact:true}).click();
+ await page.getByText('Study image controls saved',{exact:true}).waitFor();
+ await page.getByText('Uploads: Paused · Learner image viewing: Paused',{exact:true}).waitFor();
+ assert.deepEqual(studyImageControlCalls[0],{allow_uploads:false,allow_peer_reads:false,reason:'Synthetic capacity pause'});
+ await page.getByRole('button',{name:'Edit image controls',exact:true}).click();
+ await page.getByLabel('Allow new image uploads',{exact:true}).check();
+ await page.getByLabel('Allow learner image viewing',{exact:true}).check();
+ await page.getByLabel('Image control reason',{exact:true}).fill('Synthetic resume');
+ await page.getByRole('button',{name:'Save image controls',exact:true}).click();
+ await page.getByText('Uploads: Enabled · Learner image viewing: Enabled',{exact:true}).waitFor();
+ assert.deepEqual(studyImageControlCalls[1],{allow_uploads:true,allow_peer_reads:true,reason:'Synthetic resume'});
  studyControlFixture=false;
  console.log('PASS: admin study control centre true backlog, individual reply removal, restricted-member suspension and restoration controls');
  // A canceled test payment stays visible, without becoming real income or a confirmed refund.
