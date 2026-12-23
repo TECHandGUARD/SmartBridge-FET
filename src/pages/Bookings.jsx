@@ -1,3 +1,4 @@
+import MoneyRequestActions, {useMoneyRequestStatuses} from '@/components/finance/MoneyRequestActions';
 import { bookingClassroomState, bookingDateInSouthAfrica, internalClassroomLink } from '@/lib/booking-session';
 import { Link } from 'react-router-dom';
 import BookingPaymentStatus from '@/components/tutor/BookingPaymentStatus';
@@ -37,6 +38,7 @@ export default function Bookings() {
   const { user } = useAuth();
 
   const [bookings, setBookings] = useState([]);
+  const financeRequest = useMoneyRequestStatuses(bookings, user?.id);
   const [tutors, setTutors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [haveBookings, setHaveBookings] = useState(false);
@@ -382,6 +384,7 @@ export default function Bookings() {
                           {b.amount > 0 && <span className="flex items-center gap-1 text-blue-600 font-bold">R{b.amount}</span>}
                         </div>
                         <BookingPaymentStatus booking={b} />
+                        <MoneyRequestActions key={user?.id+':'+b.id} booking={b} status={financeRequest.statuses[b.id]} refresh={financeRequest.refresh} viewerId={user?.id}/>
                         {canUseLearnerLink && classroom.kind === 'early' && <p className="mt-2 text-sm text-slate-700">Classroom opens {classroom.opensLabel}.</p>}
                         {canUseLearnerLink && classroom.kind === 'closed' && <p className="mt-2 text-sm text-slate-700">The classroom has closed.</p>}
                         {canUseLearnerLink && classroom.kind === 'payment' && <p className="mt-2 text-sm text-slate-700">The classroom is available only after payment is verified.</p>}
