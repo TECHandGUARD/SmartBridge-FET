@@ -27,4 +27,6 @@ for (const [path, [name]] of pages) {
 }
 fs.writeFileSync('dist/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+
   [...pages.keys()].map(path => '  <url><loc>'+origin+path+'</loc></url>').join('\n')+'\n</urlset>\n');
-fs.writeFileSync('dist/robots.txt','User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n');
+// Amplify's SPA rewrite can intercept .xml, but passes .txt through.
+fs.writeFileSync('dist/sitemap.txt',[...pages.keys()].map(path => origin+path).join('\n')+'\n');
+fs.writeFileSync('dist/robots.txt','User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.txt\n');
