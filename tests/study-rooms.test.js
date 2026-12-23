@@ -46,3 +46,21 @@ test('study quota, membership and database errors fail clearly without leaking d
  const denied=await edgeRuntime('moderatePost',{client}).handle(request(body));assert.equal(denied.status,403);assert.ok(!(await denied.text()).includes('private table'));
  assert.equal((await edgeRuntime('checkRateLimit',{client}).handle(request({action:'posts'}))).status,503);
 });
+
+const jpeg='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD6pooooA//2Q==';
+test('study images reject four, invalid formats and 1 MB before reserving or uploading',async()=>{
+ const calls=[],client=fakeClient();client.rpc=async(name,args)=>{calls.push(name);return {data:null,error:null};};
+ const run=images=>edgeRuntime('moderatePost',{client}).handle(request({room_id:'math',type:'Note',body:'Study images',request_id:key,images}));
+ assert.equal((await run([jpeg,jpeg,jpeg,jpeg])).status,400);
+ assert.equal((await run([btoa('<svg xmlns="http://www.w3.org/2000/svg"/>')])).status,400);
+ assert.equal((await run([btoa('a'.repeat(1000000))])).status,400);
+ assert.equal(calls.length,0);
+});
+test('three JPEG images are validated, metadata stripped, reserved and linked by the trusted service',async()=>{
+ const calls=[],uploads=[],client=fakeClient();client.rpc=async(name,args)=>{calls.push({name,args});if(name==='reserve_study_images')return {data:args.manifest.map((item,i)=>({...item,name:'00000000-0000-4000-8000-00000000072'+i+'.jpg'})),error:null};return {data:{id:post,approved:true,status:'approved'},error:null};};
+ client.storage={from(bucket){assert.equal(bucket,'study-room-images');return {async upload(name,bytes,options){uploads.push({name,bytes,options});return {error:null};}};}};
+ const response=await edgeRuntime('moderateReply',{client}).handle(request({post_id:post,body:'Study work',request_id:key,images:[jpeg,jpeg,jpeg]}));
+ assert.equal(response.status,200);assert.equal(uploads.length,3);
+ assert.equal(calls[0].name,'reserve_study_images');assert.equal(calls[1].name,'submit_study_content');assert.equal(calls[1].args.payload.images.length,3);
+ for(const upload of uploads){assert.equal(upload.options.upsert,false);assert.equal(upload.options.contentType,'image/jpeg');assert.ok(upload.bytes.length<atob(jpeg).length);assert.equal(upload.bytes[0],255);assert.equal(upload.bytes[2],255);assert.equal(upload.bytes[3],219);}
+});
