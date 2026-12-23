@@ -255,19 +255,19 @@ export default function ResourcesLibrary() {
                   </button>}
               </div>
               <Select value={filterSubject} onValueChange={setFilterSubject}>
-                <SelectTrigger><SelectValue placeholder="Subject" /></SelectTrigger>
+                <SelectTrigger aria-label="Additional document subject"><SelectValue placeholder="Subject" /></SelectTrigger>
                 <SelectContent>
                   {CONFIG.SUBJECTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                 </SelectContent>
               </Select>
               <Select value={filterGrade} onValueChange={setFilterGrade}>
-                <SelectTrigger><SelectValue placeholder="Grade" /></SelectTrigger>
+                <SelectTrigger aria-label="Additional document grade"><SelectValue placeholder="Grade" /></SelectTrigger>
                 <SelectContent>
                   {CONFIG.GRADES.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
                 </SelectContent>
               </Select>
               <Select value={filterType} onValueChange={setFilterType}>
-                <SelectTrigger><SelectValue placeholder="Type" /></SelectTrigger>
+                <SelectTrigger aria-label="Additional document type"><SelectValue placeholder="Type" /></SelectTrigger>
                 <SelectContent>
                   {CONFIG.DOC_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
                 </SelectContent>
@@ -276,8 +276,10 @@ export default function ResourcesLibrary() {
 
             <div className="flex items-center justify-between mt-3 flex-wrap gap-2">
               <div className="flex items-center gap-3">
-                <p className="text-sm text-muted-foreground">
-                  {filtered.length} document{filtered.length !== 1 ? 's' : ''} found
+                <p className="text-sm text-muted-foreground" role="status">
+                  {loading ? "Loading documents…" : error ? "Documents unavailable" : `${filtered.length} document${filtered.length !== 1 ? "s" : ""} found`}
+                  {/* count is reported only after a successful load */}
+                  {/*{filtered.length !== 1 ? 's' : ''} found */}
                 </p>
                 {totalDownloads > 0 && <span className="text-xs text-muted-foreground flex items-center gap-0.5">
                     <Download className="w-3 h-3" /> {totalDownloads} total downloads
