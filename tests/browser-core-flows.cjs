@@ -30,7 +30,7 @@ const assert=require('node:assert/strict');
  const deferredTables=['school_counselors','simulations','sim_quizzes','flashcards','weak_concepts','student_analytics','forum_answers','chat_rooms','chat_typing_status','tutor_applications','student_requests','tutor_verification_requests','school_subject_averages','booking_reschedule_requests'];
  const tutor={id:'tutor-1',user_id:'tutor-user',user_email:'tutor@example.test',full_name:'Test Tutor',hourly_rate:100,subjects:['Mathematics'],grades:['Grade 12'],is_verified:true,is_active:true,rating:5};
  const tutorReviewCalls=[],rawTutorReviewCalls=[];
- const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,roomReplies=[];
+ const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyModerationCalls=[];let studyImageMode={uploads_enabled:true,peer_reads_enabled:true,reserved_bytes:1000,linked_bytes:1000};const studyImageControlCalls=[];let studyControlFixture=false,studyRestrictionActive=false;const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,imageCapacityDenied=false,roomReplies=[],studyMemberships=[],failRoomList=true,oldStudyBackend=true,failJoin=true,failReplies=true;const joinStudyCalls=[];
 
  // Keep browser fixtures isolated from live providers and third-party embeds.
  await context.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return host==='127.0.0.1'||host==='smartbridge-test.supabase.co'?route.continue():route.abort();});
@@ -128,10 +128,22 @@ const assert=require('node:assert/strict');
   if(url.pathname.startsWith('/functions/')) {status=404;data={error:'Not available'};}
   // This flow tests deliberately paused checkout, with the actual catalogue shape.
   if(url.pathname==='/functions/v1/payment-gateways') {status=200;data={checkout_active:false,gateways:[]};}
-  if(url.pathname==='/rest/v1/study_rooms') data=[{id:'math',name:'Mathematics'}];
-  if(url.pathname==='/rest/v1/rpc/join_study_room') data=true;
-  if(url.pathname==='/rest/v1/study_room_posts') {assert.equal(url.searchParams.get('select').includes('author_email'),false);data=roomPosts;}
-  if(url.pathname==='/rest/v1/study_room_replies') data=roomReplies;
+  if(url.pathname==='/rest/v1/study_rooms') {if(failRoomList){status=503;data={message:'Temporary catalogue failure'};}else data=[{id:'acc',name:'Accounting'},{id:'math',name:'Mathematics'}];}
+  if(url.pathname==='/rest/v1/study_room_memberships') {assert.equal(url.searchParams.get('user_id'),'eq.'+profile.id);data=studyMemberships.map(room_id=>({room_id}));}
+  if(url.pathname==='/rest/v1/rpc/study_participation_status') {if(oldStudyBackend){status=404;data={code:'PGRST202',message:'Missing backend version'};}else data={restricted:false};}
+  if(url.pathname==='/rest/v1/rpc/my_study_content') {const v=req.postDataJSON();data={posts:roomPosts.filter(p=>p.author_id===profile.id&&v.post_ids.includes(p.id)).map(p=>p.id),replies:roomReplies.filter(r=>r.author_id===profile.id&&v.reply_ids.includes(r.id)).map(r=>r.id)};}
+  if(url.pathname==='/rest/v1/rpc/study_image_paths') data=[];
+  if(url.pathname==='/rest/v1/rpc/study_image_mode') data=studyImageMode;
+  if(url.pathname==='/rest/v1/rpc/set_study_image_controls'){const args=req.postDataJSON();assert.equal(profile.role,'admin');studyImageControlCalls.push(args);studyImageMode={...studyImageMode,uploads_enabled:args.allow_uploads,peer_reads_enabled:args.allow_peer_reads};data=true;}
+  if(url.pathname==='/rest/v1/rpc/study_control_centre') data={rooms:[{id:'math',name:'Mathematics'}],recent:[],posts:[],replies:[],reports:studyControlFixture?[{id:'report-fixture',post_id:'post-fixture',reply_id:'reply-fixture',room_id:'math',reason:'privacy',priority:true,body:'Synthetic reported reply',created_at:'2026-10-13T10:00:00Z'}]:[],restrictions:studyRestrictionActive?[{user_id:'member-fixture',full_name:'Synthetic member',reason:'Fixture safety review'}]:[],report_total:studyControlFixture?53:0,can_restrict:profile.role==='admin'};
+  if(url.pathname==='/rest/v1/rpc/review_study_content'){studyModerationCalls.push(req.postDataJSON());data=true;}
+  if(url.pathname==='/rest/v1/rpc/set_study_member_restriction'){const args=req.postDataJSON();studyModerationCalls.push(args);studyRestrictionActive=args.restricted;data=true;}
+  if(url.pathname==='/rest/v1/rpc/join_study_room') {
+    const id=req.postDataJSON().chosen_room;joinStudyCalls.push(id);
+    if(failJoin){status=503;data={message:'Temporary membership failure'};}else{await new Promise(resolve=>setTimeout(resolve,350));studyMemberships=[...new Set([...studyMemberships,id])];data=true;}
+  }
+  if(url.pathname==='/rest/v1/study_room_posts') {assert.equal(url.searchParams.get('select').includes('author_email'),false);assert.equal(url.searchParams.get('select').includes('author_id'),false);const id=url.searchParams.get('room_id').slice(3);assert.ok(studyMemberships.includes(id),'Board must not read a non-member room');data=roomPosts.filter(post=>post.room_id===id);}
+  if(url.pathname==='/rest/v1/study_room_replies') {if(failReplies){status=503;data={message:'Temporary reply failure'};}else{const offset=Number(url.searchParams.get('offset')||0);data=roomReplies.slice(offset,offset+Number(url.searchParams.get('limit')||50));}}
   if(url.pathname==='/functions/v1/invoke-llm') {status=200;data={response:`## Female reproductive system
 
 The **ovaries** produce ova.
@@ -145,8 +157,8 @@ The **ovaries** produce ova.
 
 Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],source_mode:'documents_and_general',web_search:'unavailable'};}
   if(url.pathname==='/functions/v1/check-rate-limit') {if(denyStudyQuota){denyStudyQuota=false;status=503;data={error:'Unavailable'};}else{status=200;data={allowed:true};}}
-  if(url.pathname==='/functions/v1/moderate-post') {studyCalls.push(req.postDataJSON());if(failStudyPost){failStudyPost=false;status=503;data={error:'Unavailable'};}else{status=200;data={id:'00000000-0000-4000-8000-000000000203',status:'pending',approved:false};roomPosts=[...roomPosts,{...req.postDataJSON(),...data,author_id:profile.id,author_name:profile.full_name,moderation_status:'pending',created_at:'2026-10-13T10:01:00Z'}];}}
-  if(url.pathname==='/functions/v1/moderate-reply') {status=200;data={id:'00000000-0000-4000-8000-000000000204',status:'pending',approved:false};roomReplies=[{...req.postDataJSON(),...data,author_name:profile.full_name,moderation_status:'pending'}];}
+  if(url.pathname==='/functions/v1/moderate-post') {studyCalls.push(req.postDataJSON());if(imageCapacityDenied&&req.postDataJSON().images?.length){status=429;data={error:'Study image capacity reached'};}else if(failStudyPost){failStudyPost=false;status=503;data={error:'Unavailable'};}else{status=200;data={id:'00000000-0000-4000-8000-000000000203',status:'approved',approved:true};roomPosts=[...roomPosts,{...req.postDataJSON(),...data,author_id:profile.id,author_name:'Member fixture',moderation_status:'approved',created_at:'2026-10-13T10:01:00Z'}];}}
+  if(url.pathname==='/functions/v1/moderate-reply') {status=200;data={id:'00000000-0000-4000-8000-000000000204',status:'approved',approved:true};roomReplies=[{...req.postDataJSON(),...data,author_id:profile.id,author_name:'Member fixture',moderation_status:'approved',created_at:'2026-10-13T10:02:00Z'}];}
   if(url.pathname==='/functions/v1/report-content') {status=200;data={id:'report-1',status:'received',approved:true};}
   if(url.pathname==='/rest/v1/rpc/archive_study_post') {roomPosts=roomPosts.filter(post=>post.id!==req.postDataJSON().target);data=true;}
   if(url.pathname==='/rest/v1/rpc/study_moderation_queue') data={posts:[],replies:[],reports:[]};
@@ -541,31 +553,90 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
 
  // Membership, failures and queued-content UI use the real endpoint contracts.
  await page.goto('http://127.0.0.1:5173/study-rooms');
+ await page.setViewportSize({width:320,height:900});
+ await page.getByText('Study Rooms are temporarily unavailable while safety controls are being updated. Please retry shortly.',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Join study room',exact:true}).count(),0,'Legacy backend must fail closed; no unsafe join');
+ oldStudyBackend=false;
+ await page.getByRole('button',{name:'Retry',exact:true}).click();
+ await page.getByText('Study rooms or your memberships could not be loaded. Please retry.',{exact:true}).waitFor();
+ failRoomList=false;
+ await page.getByRole('button',{name:'Retry',exact:true}).click();
+ await page.getByRole('heading',{name:'Your subjects',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Mathematics',exact:true}).waitFor();
  await page.getByRole('button',{name:'Join study room',exact:true}).click();
+ await page.getByText('Unable to join this room. Check your connection and account eligibility, then retry.',{exact:true}).waitFor();
+ failJoin=false;
+ await page.getByRole('button',{name:'Join study room',exact:true}).click();
+ await page.getByRole('button',{name:'Joining…',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Accounting',exact:true}).isDisabled(),true,'Room switching must wait for the join result');
  await page.getByRole('heading',{name:'Approved note',exact:true}).waitFor();
+ assert.deepEqual(joinStudyCalls,['math','math']);
+ await page.getByRole('button',{name:'Accounting',exact:true}).click();
+ await page.getByRole('heading',{name:'Accounting',exact:true}).waitFor();
+ assert.equal(await page.getByRole('heading',{name:'Approved note',exact:true}).count(),0);
+ await page.getByRole('button',{name:'Mathematics Joined',exact:true}).click();
+ await page.getByRole('heading',{name:'Approved note',exact:true}).waitFor();
+ await page.reload();
+ await page.getByRole('heading',{name:'Approved note',exact:true}).waitFor();
+ assert.equal(joinStudyCalls.length,2,'Existing membership must survive page reload without another join');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Study rooms fit a 320px phone');
  await page.getByRole('button',{name:'New post',exact:true}).click();
- await page.getByLabel('Title',{exact:true}).fill('My queued note');
+ const studyTestImage=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD6pooooA//2Q==','base64');
+ const pick=page.getByLabel('Post images (optional)',{exact:true});
+ await pick.setInputFiles([0,1,2,3].map(i=>({name:'study-'+i+'.jpg',mimeType:'image/jpeg',buffer:studyTestImage})));
+ await page.getByText('A maximum of three images is allowed.',{exact:true}).waitFor();
+ await pick.setInputFiles({name:'too-large.jpg',mimeType:'image/jpeg',buffer:Buffer.alloc(1000000)});
+ await page.getByText('Choose a JPEG, PNG or WebP image smaller than 1 MB.',{exact:true}).waitFor();
+ await pick.setInputFiles([0,1,2].map(i=>({name:'study-'+i+'.jpg',mimeType:'image/jpeg',buffer:studyTestImage})));
+ await page.getByAltText('Selected study image 3',{exact:true}).waitFor();
+ assert.equal(await pick.isDisabled(),true,'Maximum three attachments disables further selection');
+ await page.getByLabel('Title',{exact:true}).fill('My live note');
  await page.getByLabel('Your post',{exact:true}).fill('A useful explanation');
- await page.getByRole('button',{name:'Submit for review',exact:true}).click();
+ await page.getByRole('button',{name:'Publish post',exact:true}).click();
  await page.getByText('Could not check posting limits. Please retry.',{exact:true}).waitFor();
  assert.equal(studyCalls.length,0,'Quota failure must prevent mutation');
- await page.getByRole('button',{name:'Submit for review',exact:true}).click();
+ await page.getByRole('button',{name:'Publish post',exact:true}).click();
  await page.getByText('Post could not be submitted.',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Submit for review',exact:true}).click();
- await page.getByRole('heading',{name:'My queued note',exact:true}).waitFor();
- assert.equal(studyCalls.length,2);assert.equal(studyCalls[0].request_id,studyCalls[1].request_id);
- await page.getByText('Awaiting review',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Replies (0)',exact:true}).click();
+ await page.getByRole('button',{name:'Publish post',exact:true}).click();
+ await page.getByRole('heading',{name:'My live note',exact:true}).waitFor();
+ assert.equal(studyCalls.length,2);assert.equal(studyCalls[0].request_id,studyCalls[1].request_id);assert.equal(studyCalls[1].images.length,3);assert.deepEqual(studyCalls[0].images,studyCalls[1].images);
+ await page.getByText('Post published.',{exact:true}).waitFor();
+ const approvedCard=page.getByRole('heading',{name:'Approved note',exact:true}).locator('..');
+ await approvedCard.getByRole('button',{name:'Replies (0)',exact:true}).click();
+ await page.getByText('Could not load replies. Please retry.',{exact:true}).waitFor();
+ failReplies=false;
+ await page.getByRole('button',{name:'Retry replies',exact:true}).click();
+ await page.getByText('No replies yet.',{exact:true}).waitFor();
  await page.getByLabel('Your reply',{exact:true}).fill('Helpful reply');
- await page.getByRole('button',{name:'Submit reply for review',exact:true}).click();
+ await page.getByRole('button',{name:'Publish reply',exact:true}).click();
  await page.getByText('Helpful reply',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Report',exact:true}).click();
+ await approvedCard.getByRole('button',{name:'Report',exact:true}).click();
  await page.getByRole('button',{name:'Submit report',exact:true}).click();
  await page.getByText('Report received for administrator review.',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Delete',exact:true}).click();
  await page.getByRole('button',{name:'Remove post',exact:true}).click();
- await page.getByRole('heading',{name:'My queued note',exact:true}).waitFor({state:'hidden'});
- console.log('PASS: study-room membership, fail-closed quotas, idempotent submission, queued replies, reports and withdrawal');
+ await page.getByRole('heading',{name:'My live note',exact:true}).waitFor({state:'hidden'});
+ // Capacity reached must not silently publish text or discard a selected image.
+ imageCapacityDenied=true;
+ await page.getByRole('button',{name:'New post',exact:true}).click();
+ await page.getByLabel('Title',{exact:true}).fill('Capacity fallback fixture');
+ await page.getByLabel('Your post',{exact:true}).fill('Preserve this study draft');
+ await page.getByLabel('Post images (optional)',{exact:true}).setInputFiles({name:'work.jpg',mimeType:'image/jpeg',buffer:studyTestImage});
+ await page.getByAltText('Selected study image 1',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Publish post',exact:true}).click();
+ await page.getByText('Your draft and images are kept. Retry, or remove the images and publish your text instead.',{exact:true}).waitFor();
+ assert.equal(await page.getByLabel('Your post',{exact:true}).inputValue(),'Preserve this study draft');
+ assert.equal(await page.getByAltText('Selected study image 1',{exact:true}).count(),1);
+ assert.equal(await page.getByRole('heading',{name:'Capacity fallback fixture',exact:true}).count(),0);
+ const refused=studyCalls.at(-1);
+ await page.getByRole('button',{name:'Remove image 1',exact:true}).click();
+ await page.getByRole('button',{name:'Publish post',exact:true}).click();
+ await page.getByRole('heading',{name:'Capacity fallback fixture',exact:true}).waitFor();
+ assert.equal(studyCalls.at(-1).images,undefined);assert.notEqual(studyCalls.at(-1).request_id,refused.request_id);
+ imageCapacityDenied=false;
+ console.log('PASS: image capacity refusal preserves draft; explicit text-only publication succeeds');
+ console.log('PASS: study-room personalized discovery, 320px layout, membership recovery and reload, reply retry, fail-closed quotas, idempotent submission, immediately published posts and replies, reports and withdrawal');
+ await page.setViewportSize({width:1440,height:900});
 
  if(process.env.AUDIT_ALL_PAGES==='1' || process.argv.includes('--all-pages')) {
   const publicPages=['/privacy','/TermsOfService','/terms','/about-tech-guard','/forgot-password','/not-a-real-page'];
@@ -642,6 +713,59 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  console.log('PASS: legacy legal route redirects to actual content; staff roster/search/queued reminder/revocation and learner sharing controls');
  profile={...profile,role:'admin',is_super_admin:true};
  await page.goto('http://127.0.0.1:5173/admin');
+ // Verify the actual administrator controls target a reply and restrict study participation only.
+ studyControlFixture=true;
+ await page.getByLabel('Admin tools',{exact:true}).selectOption('study-moderation');
+ await page.getByRole('heading',{name:'Study Room Control Centre',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Open reports (53)',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Remove reported reply',exact:true}).click();
+ await page.getByText('Review saved',{exact:true}).waitFor();
+ assert.deepEqual(studyModerationCalls[0],{kind:'reply',target:'reply-fixture',decision:'rejected'});
+ await page.getByRole('button',{name:'Suspend member',exact:true}).click();
+ await page.getByLabel('Reason',{exact:true}).fill('Fixture safety review');
+ await page.getByRole('button',{name:'Confirm suspension',exact:true}).click();
+ await page.getByText('Study Room participation suspended',{exact:true}).waitFor();
+ assert.deepEqual(studyModerationCalls[1],{target_kind:'reply',target:'reply-fixture',restricted:true,reason:'Fixture safety review'});
+ await page.getByText('Synthetic member',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Restore access',exact:true}).click();
+ await page.getByLabel('Reason',{exact:true}).fill('Fixture restoration');
+ await page.getByRole('button',{name:'Confirm restoration',exact:true}).click();
+ await page.getByText('Study Room participation restored',{exact:true}).waitFor();
+ assert.deepEqual(studyModerationCalls[2],{target_kind:'member',target:'member-fixture',restricted:false,reason:'Fixture restoration'});
+ await page.getByRole('button',{name:'Edit image controls',exact:true}).click();
+ await page.getByLabel('Allow new image uploads',{exact:true}).uncheck();
+ await page.getByLabel('Allow learner image viewing',{exact:true}).uncheck();
+ await page.getByLabel('Image control reason',{exact:true}).fill('Synthetic capacity pause');
+ await page.getByRole('button',{name:'Save image controls',exact:true}).click();
+ await page.getByText('Study image controls saved',{exact:true}).waitFor();
+ await page.getByText('Uploads: Paused · Learner image viewing: Paused',{exact:true}).waitFor();
+ assert.deepEqual(studyImageControlCalls[0],{allow_uploads:false,allow_peer_reads:false,reason:'Synthetic capacity pause'});
+ await page.getByRole('button',{name:'Edit image controls',exact:true}).click();
+ await page.getByLabel('Allow new image uploads',{exact:true}).check();
+ await page.getByLabel('Allow learner image viewing',{exact:true}).check();
+ await page.getByLabel('Image control reason',{exact:true}).fill('Synthetic resume');
+ await page.getByRole('button',{name:'Save image controls',exact:true}).click();
+ await page.getByText('Uploads: Enabled · Learner image viewing: Enabled',{exact:true}).waitFor();
+ assert.deepEqual(studyImageControlCalls[1],{allow_uploads:true,allow_peer_reads:true,reason:'Synthetic resume'});
+ // Feature Reviewer uses the same server-side mode, not a disconnected display preference.
+ await page.getByLabel('Admin tools',{exact:true}).selectOption('feature-flags');
+ await page.getByRole('heading',{name:'Study Room Image Sharing',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Lock image sharing',exact:true}).click();
+ await page.getByLabel('Reason for feature change',{exact:true}).fill('Fixture finances lock');
+ await page.getByRole('button',{name:'Confirm lock',exact:true}).click();
+ await page.getByText('Uploads: Paused · Learner image viewing: Paused',{exact:true}).waitFor();
+ assert.deepEqual(studyImageControlCalls[2],{allow_uploads:false,allow_peer_reads:false,reason:'Fixture finances lock'});
+ await page.getByLabel('Admin tools',{exact:true}).selectOption('study-moderation');
+ await page.getByText('Uploads: Paused · Learner image viewing: Paused',{exact:true}).waitFor();
+ await page.getByLabel('Admin tools',{exact:true}).selectOption('feature-flags');
+ await page.getByRole('button',{name:'Unlock image sharing',exact:true}).click();
+ await page.getByLabel('Reason for feature change',{exact:true}).fill('Fixture finances restore');
+ await page.getByRole('button',{name:'Confirm unlock',exact:true}).click();
+ await page.getByText('Uploads: Enabled · Learner image viewing: Enabled',{exact:true}).waitFor();
+ assert.deepEqual(studyImageControlCalls[3],{allow_uploads:true,allow_peer_reads:true,reason:'Fixture finances restore'});
+ console.log('PASS: Admin Feature Flags locks and unlocks global image sharing with shared moderation status');
+ studyControlFixture=false;
+ console.log('PASS: admin study control centre true backlog, individual reply removal, restricted-member suspension and restoration controls');
  // A canceled test payment stays visible, without becoming real income or a confirmed refund.
  bookingRows=[{id:'test-booking',tutor_email:profile.email,tutor_id:profile.id,student_email:'learner@example.test',subject:'Tourism',status:'cancelled',amount:150,payment_status:'test_paid',payment_mode:'test',date:'2099-12-01',time:'10:00',duration_hours:1}];
  paymentOrderRows=[{id:'test-order',product:'booking',booking_id:'test-booking',status:'paid',mode:'test',amount_cents:15000,refund_status:'requested'}];
