@@ -63,7 +63,24 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 do $$declare reply_id uuid;target uuid;begin
  select id,post_id into reply_id,target from public.study_room_replies where body='A reply';perform public.review_study_content('reply',reply_id,'approved');perform public.review_study_content('reply',reply_id,'approved');
  if (select reply_count from public.study_room_posts where id=target)<>1 then raise exception 'Reply count was not atomic and retry safe';end if;
+ perform public.review_study_content('reply',reply_id,'rejected');
+ if (select reply_count from public.study_room_posts where id=target)<>0 then raise exception 'Removed reply was counted';end if;
+ if not exists(select 1 from public.study_room_posts where id=target and moderation_status='approved' and not is_hidden) then raise exception 'Reply removal hid its parent discussion';end if;
  perform public.set_study_member_restriction('reply',reply_id,true,'Synthetic safety violation');
+end;$$;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+do $$declare target uuid;begin
+ if not (select is_active from public.users where id='00000000-0000-4000-8000-000000000702') then raise exception 'Study suspension disabled whole account';end if;
+ select id into target from public.study_room_posts where title='Test note';
+ begin perform public.submit_study_content('00000000-0000-4000-8000-000000000702','posts','{"room_id":"math","type":"Note","body":"Attempt after suspension","request_id":"00000000-0000-4000-8000-000000000715"}');raise exception 'Suspended member published post';exception when raise_exception then if sqlerrm='Suspended member published post' then raise;end if;end;
+ begin perform public.submit_study_content('00000000-0000-4000-8000-000000000702','replies',jsonb_build_object('post_id',target,'body','Attempt after suspension','request_id','00000000-0000-4000-8000-000000000716'));raise exception 'Suspended member published reply';exception when raise_exception then if sqlerrm='Suspended member published reply' then raise;end if;end;
+end;$$;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000701","role":"authenticated"}',true);
+do $$begin
+ if exists(select id from public.study_room_replies where body='A reply') then raise exception 'Removed reply remained visible to peer';end if;
+ if not exists(select id from public.study_room_posts where title='Test note') then raise exception 'Parent discussion lost after reply removal';end if;
 end;$$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000702","role":"authenticated"}',true);
 do $$declare target uuid;begin
