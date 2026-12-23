@@ -49,7 +49,7 @@
         "supabase/shared/config.ts": "fa4ff73f38e9502940da0ab25993fba716a6e591becbc1df545de28e103df2db",
         "supabase/shared/http.ts": "e08dd4f7d8a600a2a478a99078544ca29863dbaf52fc5eb0bcdd2e1ce25b0791",
         "supabase/shared/monitoring.ts": "c42ea147d7a2590f7140327d2266b954d8ba58e652ebc24e3b4ad8e50762e7f2",
-        "supabase/shared/study-room.ts": "d4cf5911e6c3e9892c9c514a0228b6755d1d8a30ad0c657f5bcd13fe68fedf82"
+        "supabase/shared/study-room.ts": "d060410b5cf9de2f0382d273c65c538699bcd9cc601a7fe7f2478b20b34df213"
       }
     },
     {
@@ -509,7 +509,7 @@
         "supabase/shared/config.ts": "fa4ff73f38e9502940da0ab25993fba716a6e591becbc1df545de28e103df2db",
         "supabase/shared/http.ts": "e08dd4f7d8a600a2a478a99078544ca29863dbaf52fc5eb0bcdd2e1ce25b0791",
         "supabase/shared/monitoring.ts": "c42ea147d7a2590f7140327d2266b954d8ba58e652ebc24e3b4ad8e50762e7f2",
-        "supabase/shared/study-room.ts": "d4cf5911e6c3e9892c9c514a0228b6755d1d8a30ad0c657f5bcd13fe68fedf82"
+        "supabase/shared/study-room.ts": "d060410b5cf9de2f0382d273c65c538699bcd9cc601a7fe7f2478b20b34df213"
       }
     },
     {
@@ -534,7 +534,7 @@
         "supabase/shared/config.ts": "fa4ff73f38e9502940da0ab25993fba716a6e591becbc1df545de28e103df2db",
         "supabase/shared/http.ts": "e08dd4f7d8a600a2a478a99078544ca29863dbaf52fc5eb0bcdd2e1ce25b0791",
         "supabase/shared/monitoring.ts": "c42ea147d7a2590f7140327d2266b954d8ba58e652ebc24e3b4ad8e50762e7f2",
-        "supabase/shared/study-room.ts": "d4cf5911e6c3e9892c9c514a0228b6755d1d8a30ad0c657f5bcd13fe68fedf82"
+        "supabase/shared/study-room.ts": "d060410b5cf9de2f0382d273c65c538699bcd9cc601a7fe7f2478b20b34df213"
       }
     },
     {
@@ -824,7 +824,7 @@
         "supabase/shared/config.ts": "fa4ff73f38e9502940da0ab25993fba716a6e591becbc1df545de28e103df2db",
         "supabase/shared/http.ts": "e08dd4f7d8a600a2a478a99078544ca29863dbaf52fc5eb0bcdd2e1ce25b0791",
         "supabase/shared/monitoring.ts": "c42ea147d7a2590f7140327d2266b954d8ba58e652ebc24e3b4ad8e50762e7f2",
-        "supabase/shared/study-room.ts": "d4cf5911e6c3e9892c9c514a0228b6755d1d8a30ad0c657f5bcd13fe68fedf82"
+        "supabase/shared/study-room.ts": "d060410b5cf9de2f0382d273c65c538699bcd9cc601a7fe7f2478b20b34df213"
       }
     },
     {
