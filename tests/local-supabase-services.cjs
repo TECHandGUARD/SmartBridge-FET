@@ -1,7 +1,7 @@
 // Real, disposable Auth/PostgREST/Storage/Edge services on the CI runner only.
 const fs=require('node:fs');const os=require('node:os');const path=require('node:path');
 const {execFile,spawn}=require('node:child_process');const {promisify}=require('node:util');
-const {randomUUID}=require('node:crypto');const assert=require('node:assert/strict');
+const {randomUUID,createHmac}=require('node:crypto');const assert=require('node:assert/strict');
 const {createClient}=require('@supabase/supabase-js');
 const execute=promisify(execFile);const root=fs.mkdtempSync(path.join(os.tmpdir(),'smartbridge-services-'));
 const cli=process.env.SUPABASE_TEST_CLI||'supabase';let worker;
@@ -13,7 +13,7 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
 (async()=>{try{
  fs.cpSync(path.resolve('supabase'),path.join(root,'supabase'),{recursive:true});
  const config=path.join(root,'supabase/config.toml');
- fs.appendFileSync(config,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
+ fs.appendFileSync(config,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
  await command(['start','--exclude','studio,imgproxy,postgres-meta,logflare,vector,supavisor']);
  const status=JSON.parse((await command(['status','-o','json'])).stdout);
  const url=localOnly(status.API_URL);assert.ok(status.ANON_KEY&&status.SERVICE_ROLE_KEY,'Local legacy test keys required');
@@ -472,6 +472,70 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  assert.equal(ok(await staff.client.rpc('get_counselor_dashboard')).students.length,0);
  assert.ok((await staff.client.rpc('queue_counselor_reminder',{learner_id:student.id})).error);
  console.log('PASS: real staff assignment, learner consent/revocation, scoped roster, daily reminder deduplication and Realtime delivery');
+
+ // Rehearse account recovery on disposable Auth only. No generated secrets or codes are logged.
+ const mfaEmail=randomUUID()+'@example.invalid',mfaPassword='Local-'+randomUUID()+'-9!';
+ const setupClient=createClient(url,status.ANON_KEY,options);
+ const setupAccount=ok(await setupClient.auth.signUp({email:mfaEmail,password:mfaPassword}));
+ ok(await admin.from('users').update({role:'admin'}).eq('id',setupAccount.user.id));
+ const assurance=async client=>ok(await client.auth.mfa.getAuthenticatorAssuranceLevel()).currentLevel;
+ assert.equal(await assurance(setupClient),'aal1');
+ const lastSlot=new Map();
+ async function otp(factor){
+  let slot=Math.floor(Date.now()/30000);
+  // Avoid TOTP replay across independent sign-ins and the boundary of the validity window.
+  if(lastSlot.get(factor.id)===slot || Date.now()%30000>27000){
+   await new Promise(resolve=>setTimeout(resolve,30000-Date.now()%30000+600));
+   slot=Math.floor(Date.now()/30000);
+  }
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',secret=factor.totp.secret.toUpperCase().replace(/=+$/,'');
+  let bits=0,acc=0;const key=[];
+  for(const letter of secret){const value=alphabet.indexOf(letter);assert.ok(value>=0,'Invalid synthetic TOTP encoding');acc=(acc<<5)|value;bits+=5;if(bits>=8){bits-=8;key.push((acc>>>bits)&255);}}
+  const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(slot));
+  const hash=createHmac('sha1',Buffer.from(key)).update(counter).digest();
+  const offset=hash.at(-1)&15;
+  lastSlot.set(factor.id,slot);
+  return String((hash.readUInt32BE(offset)&0x7fffffff)%1000000).padStart(6,'0');
+ }
+ const enrollFactor=async (client,name)=>{
+  const factor=ok(await client.auth.mfa.enroll({factorType:'totp',friendlyName:name}));
+  assert.ok(factor.totp.qr_code.startsWith('data:image/svg+xml'));
+  ok(await client.auth.mfa.challengeAndVerify({factorId:factor.id,code:await otp(factor)}));
+  assert.equal(await assurance(client),'aal2');return factor;
+ };
+ const primary=await enrollFactor(setupClient,'Primary synthetic device');
+ const backup=await enrollFactor(setupClient,'Independent synthetic backup');
+ assert.equal(ok(await setupClient.auth.mfa.listFactors()).totp.length,2);
+ async function fresh(password=mfaPassword){
+  const client=createClient(url,status.ANON_KEY,options);
+  ok(await client.auth.signInWithPassword({email:mfaEmail,password}));
+  assert.equal(await assurance(client),'aal1','A fresh password sign-in alone must not be second-factor verified');
+  return client;
+ }
+ const primaryLogin=await fresh();
+ ok(await primaryLogin.auth.mfa.challengeAndVerify({factorId:primary.id,code:await otp(primary)}));
+ assert.equal(await assurance(primaryLogin),'aal2');
+ const backupLogin=await fresh();
+ assert.ok((await backupLogin.auth.mfa.unenroll({factorId:primary.id})).error,'Password-only session cannot remove verified factor');
+ ok(await backupLogin.auth.mfa.challengeAndVerify({factorId:backup.id,code:await otp(backup)}));
+ assert.equal(await assurance(backupLogin),'aal2');
+ ok(await backupLogin.auth.mfa.unenroll({factorId:primary.id}));
+ const remaining=ok(await backupLogin.auth.mfa.listFactors()).totp;
+ assert.equal(remaining.length,1);assert.equal(remaining[0].id,backup.id);
+ // Factor removal can lower assurance, so refresh/verify the remaining factor before replacing it.
+ if(await assurance(backupLogin)!=='aal2')ok(await backupLogin.auth.mfa.challengeAndVerify({factorId:backup.id,code:await otp(backup)}));
+ const replacement=await enrollFactor(backupLogin,'Replacement synthetic device');
+ assert.equal(ok(await backupLogin.auth.mfa.listFactors()).totp.length,2);
+ const replacementLogin=await fresh();
+ ok(await replacementLogin.auth.mfa.challengeAndVerify({factorId:replacement.id,code:await otp(replacement)}));
+ assert.equal(await assurance(replacementLogin),'aal2');
+ const recoveryLink=ok(await admin.auth.admin.generateLink({type:'recovery',email:mfaEmail}));
+ const resetClient=createClient(url,status.ANON_KEY,options);
+ ok(await resetClient.auth.verifyOtp({token_hash:recoveryLink.properties.hashed_token,type:'recovery'}));
+ assert.equal(await assurance(resetClient),'aal1','Password recovery does not verify a second factor');
+ assert.equal(ok(await resetClient.auth.mfa.listFactors()).totp.length,2);
+ assert.ok((await resetClient.auth.mfa.unenroll({factorId:backup.id})).error,'Recovery alone cannot remove a verified factor');
+ console.log('PASS: disposable Auth independent TOTP factors, fresh sign-ins, lost-factor replacement and recovery assurance; mandatory application enforcement is not part of this pilot');
 
 
 }finally{worker?.kill('SIGTERM');try{await command(['stop']);}catch{}fs.rmSync(root,{recursive:true,force:true});}})().catch(error=>{console.error(clean(error.message));process.exitCode=1;});
