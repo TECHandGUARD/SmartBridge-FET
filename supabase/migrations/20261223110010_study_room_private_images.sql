@@ -36,7 +36,7 @@ alter table smartbridge_private.study_image_controls enable row level security;
 revoke all on smartbridge_private.study_image_controls from public,anon,authenticated;
 grant select on smartbridge_private.study_image_controls to service_role;
 
-create function smartbridge_private.study_image_mode() returns jsonb language plpgsql stable security definer set search_path='' as $
+create function smartbridge_private.study_image_mode() returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare result jsonb;
 begin
  if auth.uid() is null or not (smartbridge_private.community_account_allowed(auth.uid()) or smartbridge_private.has_staff_permission('study_moderation')) then raise exception 'Study access required';end if;
@@ -45,12 +45,12 @@ begin
   result:=result||(select jsonb_build_object('reserved_bytes',coalesce(sum(byte_size),0),'linked_bytes',coalesce(sum(byte_size) filter(where linked_post is not null or linked_reply is not null),0),'reserved_count',count(*)) from smartbridge_private.study_image_uploads);
  end if;
  return result;
-end;$;
-create function public.study_image_mode() returns jsonb language sql stable security invoker set search_path='' as $select smartbridge_private.study_image_mode();$;
+end;$$;
+create function public.study_image_mode() returns jsonb language sql stable security invoker set search_path='' as $$select smartbridge_private.study_image_mode();$$;
 revoke all on function smartbridge_private.study_image_mode(),public.study_image_mode() from public,anon;
 grant execute on function smartbridge_private.study_image_mode(),public.study_image_mode() to authenticated;
 
-create function smartbridge_private.set_study_image_controls(allow_uploads boolean,allow_peer_reads boolean,reason text) returns boolean language plpgsql security definer set search_path='' as $
+create function smartbridge_private.set_study_image_controls(allow_uploads boolean,allow_peer_reads boolean,reason text) returns boolean language plpgsql security definer set search_path='' as $$
 begin
  if auth.uid() is null or not smartbridge_private.is_admin(auth.uid()) then raise exception 'Full administrator required';end if;
  if allow_uploads is null or allow_peer_reads is null or reason is null or length(btrim(reason)) not between 1 and 500 then raise exception 'A reason is required';end if;
@@ -58,8 +58,8 @@ begin
  update smartbridge_private.study_image_controls set uploads_enabled=allow_uploads,peer_reads_enabled=allow_peer_reads,updated_at=now() where singleton;
  insert into smartbridge_private.staff_audit(actor_id,target_id,area,action,detail) values(auth.uid(),'study-room-images','study_room','image_controls',jsonb_build_object('uploads_enabled',allow_uploads,'peer_reads_enabled',allow_peer_reads,'reason',btrim(reason)));
  return true;
-end;$;
-create function public.set_study_image_controls(allow_uploads boolean,allow_peer_reads boolean,reason text) returns boolean language sql security invoker set search_path='' as $select smartbridge_private.set_study_image_controls($1,$2,$3);$;
+end;$$;
+create function public.set_study_image_controls(allow_uploads boolean,allow_peer_reads boolean,reason text) returns boolean language sql security invoker set search_path='' as $$select smartbridge_private.set_study_image_controls($1,$2,$3);$$;
 revoke all on function smartbridge_private.set_study_image_controls(boolean,boolean,text),public.set_study_image_controls(boolean,boolean,text) from public,anon;
 grant execute on function smartbridge_private.set_study_image_controls(boolean,boolean,text),public.set_study_image_controls(boolean,boolean,text) to authenticated;
 
