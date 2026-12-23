@@ -27,8 +27,8 @@ create index study_image_uploads_reply on smartbridge_private.study_image_upload
 -- Administrator controls permit emergency image-only restrictions without disabling text or deleting evidence.
 create table smartbridge_private.study_image_controls(
  singleton boolean primary key default true check(singleton),
- uploads_enabled boolean not null default true,
- peer_reads_enabled boolean not null default true,
+ uploads_enabled boolean not null default false,
+ peer_reads_enabled boolean not null default false,
  updated_at timestamptz not null default now()
 );
 insert into smartbridge_private.study_image_controls(singleton) values(true);
