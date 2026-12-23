@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Loader2, AlertCircle, Shield } from 'lucide-react';
 import {
-  CheckCircle, Star, GraduationCap, BookOpen, Mail,
-  CalendarDays, MessageCircle, ShieldCheck, Award, Users, Sparkles, Globe, Video, User as UserIcon
+  CheckCircle, Star, GraduationCap, BookOpen,
+  CalendarDays, MessageCircle, Award, Users, Sparkles, Globe, Video, User as UserIcon
 } from 'lucide-react';
 import { toast } from 'sonner';
 import PropTypes from 'prop-types';
@@ -26,7 +26,6 @@ const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
 const propTypes = {
   tutor: PropTypes.shape({
     id: PropTypes.string,
-    user_email: PropTypes.string,
     full_name: PropTypes.string,
     avatar_url: PropTypes.string,
     video_url: PropTypes.string,
@@ -35,7 +34,6 @@ const propTypes = {
     rating: PropTypes.number,
     is_verified: PropTypes.bool,
     is_premium: PropTypes.bool,
-    sace_number: PropTypes.string,
     institution: PropTypes.string,
     study_field: PropTypes.string,
     study_year: PropTypes.string,
@@ -166,26 +164,10 @@ function TutorProfileReview({ tutor, user, open, onClose, onBook, onChat }) {
                   <DialogTitle className="font-playfair text-xl truncate">
                     {tutor.full_name}
                   </DialogTitle>
-                  {tutor.is_verified && (
-                    tutor.sace_number ? (
-                      <ShieldCheck className="w-5 h-5 text-green-600 flex-shrink-0" />
-                    ) : (
-                      <CheckCircle className="w-5 h-5 text-blue-600 flex-shrink-0" />
-                    )
-                  )}
+                  {tutor.is_verified && <CheckCircle className="w-5 h-5 text-blue-600 flex-shrink-0" aria-hidden="true" />}
                 </div>
                 <div className="flex items-center gap-2 mt-1 flex-wrap">
-                  {tutor.is_verified && (
-                    tutor.sace_number ? (
-                      <Badge className="bg-green-100 text-green-700 border-green-200 text-xs gap-1 dark:bg-green-950/30 dark:text-green-300 dark:border-green-800">
-                        <ShieldCheck className="w-3 h-3" /> SACE Verified
-                      </Badge>
-                    ) : (
-                      <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-xs gap-1 dark:bg-blue-950/30 dark:text-blue-300 dark:border-blue-800">
-                        <CheckCircle className="w-3 h-3" /> Admin Verified
-                      </Badge>
-                    )
-                  )}
+                  {tutor.is_verified && <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-xs gap-1 dark:bg-blue-950/30 dark:text-blue-300 dark:border-blue-800"><CheckCircle className="w-3 h-3" /> Admin Verified</Badge>}
                   {tutor.is_premium && (
                     <Badge className="bg-amber-100 text-amber-700 border-amber-200 text-xs gap-1 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800">
                       <Award className="w-3 h-3" /> Premium Tutor
@@ -253,17 +235,6 @@ function TutorProfileReview({ tutor, user, open, onClose, onBook, onChat }) {
               <div>
                 {tutor.institution && <p className="text-sm font-semibold">{tutor.institution}</p>}
                 {tutor.study_field && <p className="text-xs text-muted-foreground">{tutor.study_field}{tutor.study_year ? ` · ${tutor.study_year}` : ''}</p>}
-              </div>
-            </div>
-          )}
-
-          {/* SACE number */}
-          {tutor.sace_number && (
-            <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-xl px-4 py-3 dark:bg-green-950/20 dark:border-green-800">
-              <ShieldCheck className="w-5 h-5 text-green-600 flex-shrink-0 dark:text-green-400" />
-              <div>
-                <p className="text-xs font-semibold text-green-700 dark:text-green-400">SACE Registration Number</p>
-                <p className="text-sm font-mono font-bold text-green-800 dark:text-green-300">{tutor.sace_number}</p>
               </div>
             </div>
           )}
@@ -371,13 +342,6 @@ function TutorProfileReview({ tutor, user, open, onClose, onBook, onChat }) {
 
           {/* Action Buttons */}
           <div className="flex gap-2 pt-1">
-            {tutor.user_email && (
-              <a href={`mailto:${tutor.user_email}`} className="flex-1">
-                <Button variant="outline" className="w-full gap-1.5 text-sm h-10">
-                  <Mail className="w-4 h-4" /> Email
-                </Button>
-              </a>
-            )}
             <Button
               variant="outline"
               className="flex-1 gap-1.5 text-sm h-10"
@@ -397,7 +361,7 @@ function TutorProfileReview({ tutor, user, open, onClose, onBook, onChat }) {
           <div className="text-center border-t border-border pt-2 mt-1">
             <p className="text-[9px] text-muted-foreground flex items-center justify-center gap-1">
               <Shield className="w-3 h-3 text-green-500" />
-              Your personal information is secure and private
+              Use SmartBridge chat and booking tools to keep tutoring communication in the platform.
             </p>
           </div>
         </div>
