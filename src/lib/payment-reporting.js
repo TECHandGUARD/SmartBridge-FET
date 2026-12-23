@@ -26,12 +26,20 @@ export function bookingActivitySummary(bookings) {
     testRefunds: test.filter(booking => booking.payment_status === 'refunded').length,
   };
 }
-export async function loadPaymentOrders(client) {
+export async function loadPaymentOrders(client, signal) {
   const orders = [];
+  const seen=new Set();
   for (let start = 0; ; start += 500) {
-    const {data, error} = await client.from('payment_orders').select('id,product,status,mode,amount_cents,refund_status').order('created_at', {ascending: false}).order('id').range(start, start + 499);
+    if(signal?.aborted)throw new Error('Payment report cancelled');
+    let query=client.from('payment_orders').select('id,product,status,mode,amount_cents,refund_status').order('created_at', {ascending: false}).order('id').range(start, start + 499);
+    if(signal)query=query.abortSignal(signal);
+    const {data,error}=await query;
     if (error) throw error;
-    orders.push(...(data || []));
-    if (!data || data.length < 500) return orders;
+    if(!Array.isArray(data))throw new Error('Payment report unavailable');
+    for(const row of data){
+      if(!row?.id||seen.has(row.id)||row.amount_cents===null||row.amount_cents===undefined||row.amount_cents===''||!Number.isSafeInteger(Number(row.amount_cents))||Number(row.amount_cents)<0)throw new Error('Payment report contains incomplete or changed records');
+      seen.add(row.id);orders.push(row);
+    }
+    if(data.length<500)return orders;
   }
 }
