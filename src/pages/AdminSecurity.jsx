@@ -77,7 +77,7 @@ function AuthenticatorSetup({ accountId }) {
     if (next.level !== 'aal2' || !next.factors.some(f => f.id === factorId && f.status === 'verified')) throw new Error('Verification not confirmed');
     if (active.current) {
       setSnapshot(next); setPending(null); setCode(''); setSelected(''); setRemove('');
-      setCheckedFactor(factorId); setNotice('Authenticator verified for this session.');
+      setCheckedFactor(factorId); setNotice(`${next.factors.find(f => f.id === factorId)?.friendly_name || 'Authenticator'} verified for this session.`);
     }
   }, 'Could not verify the code. Check your device time and enter a fresh six-digit code.');
 
@@ -110,7 +110,7 @@ function AuthenticatorSetup({ accountId }) {
 
   return <div className="space-y-4">
     <Card><CardHeader><CardTitle>Current session</CardTitle></CardHeader><CardContent className="space-y-3">
-      <p>{snapshot ? (snapshot.level === 'aal2' ? 'Second factor verified' : 'Password-only session') : 'Authenticator status unavailable'}</p>
+      <p>{snapshot ? (snapshot.level === 'aal2' ? 'Second factor verified' : 'Signed in. SmartBridge authenticator not yet verified for this session.') : 'Authenticator status unavailable'}</p>
       <p className="text-sm text-muted-foreground">{verified.length} verified authenticator{verified.length === 1 ? '' : 's'} on this account. Before mandatory enforcement, use two independent devices and test both after signing in again.</p>
       <Button variant="outline" onClick={refresh} disabled={busy || !!pending}>Refresh status</Button>
       {notice && <p role="status" className="text-sm">{notice}</p>}
@@ -175,7 +175,7 @@ export default function AdminSecurity() {
       <p className="text-muted-foreground">Authenticator setup and verification</p>
     </div>
     <div className="rounded-lg border border-amber-500/50 p-4 text-sm">
-      <strong>{enforcement === true ? 'Second factor required.' : enforcement === false ? 'Setup only.' : 'Security status unavailable.'}</strong> {enforcement === true ? 'Verify a registered authenticator before accessing the admin workspace.' : enforcement === false ? 'Admin enforcement is not enabled yet.' : 'Return to the workspace only after the security check succeeds.'} Keep two independent devices and confirm each works from a fresh sign-in. Contact the account owner if both are lost; there is no recovery-code or password-only bypass promised here.
+      <strong>{enforcement === true ? 'Second factor required.' : enforcement === false ? 'Setup only.' : 'Security status unavailable.'}</strong> {enforcement === true ? 'Verify a registered authenticator before accessing the admin workspace.' : enforcement === false ? 'Admin enforcement is not enabled yet. Google sign-in will not automatically ask for your SmartBridge code while enforcement is off.' : 'Return to the workspace only after the security check succeeds.'} Keep two independent devices and confirm each works from a fresh sign-in. Contact the account owner if both are lost; there is no recovery-code or password-only bypass promised here.
     </div>
     {user?.id && <AuthenticatorSetup key={user.id} accountId={user.id} />}
   </main>;
