@@ -620,6 +620,23 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('button',{name:'Save image controls',exact:true}).click();
  await page.getByText('Uploads: Enabled · Learner image viewing: Enabled',{exact:true}).waitFor();
  assert.deepEqual(studyImageControlCalls[1],{allow_uploads:true,allow_peer_reads:true,reason:'Synthetic resume'});
+ // Feature Reviewer uses the same server-side mode, not a disconnected display preference.
+ await page.getByLabel('Admin tools',{exact:true}).selectOption('feature-flags');
+ await page.getByRole('heading',{name:'Study Room Image Sharing',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Lock image sharing',exact:true}).click();
+ await page.getByLabel('Reason for feature change',{exact:true}).fill('Fixture finances lock');
+ await page.getByRole('button',{name:'Confirm lock',exact:true}).click();
+ await page.getByText('Uploads: Paused · Learner image viewing: Paused',{exact:true}).waitFor();
+ assert.deepEqual(studyImageControlCalls[2],{allow_uploads:false,allow_peer_reads:false,reason:'Fixture finances lock'});
+ await page.getByLabel('Admin tools',{exact:true}).selectOption('study-moderation');
+ await page.getByText('Uploads: Paused · Learner image viewing: Paused',{exact:true}).waitFor();
+ await page.getByLabel('Admin tools',{exact:true}).selectOption('feature-flags');
+ await page.getByRole('button',{name:'Unlock image sharing',exact:true}).click();
+ await page.getByLabel('Reason for feature change',{exact:true}).fill('Fixture finances restore');
+ await page.getByRole('button',{name:'Confirm unlock',exact:true}).click();
+ await page.getByText('Uploads: Enabled · Learner image viewing: Enabled',{exact:true}).waitFor();
+ assert.deepEqual(studyImageControlCalls[3],{allow_uploads:true,allow_peer_reads:true,reason:'Fixture finances restore'});
+ console.log('PASS: Admin Feature Flags locks and unlocks global image sharing with shared moderation status');
  studyControlFixture=false;
  console.log('PASS: admin study control centre true backlog, individual reply removal, restricted-member suspension and restoration controls');
  // A canceled test payment stays visible, without becoming real income or a confirmed refund.
