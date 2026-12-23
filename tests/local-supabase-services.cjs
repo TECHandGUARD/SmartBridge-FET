@@ -314,6 +314,34 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  ok(await tutor.client.from('tutor_profiles').update({hourly_rate:100,subject_rates:{},subjects:['Mathematics'],offers_free_intro:false}).eq('id',profile.id));
  console.log('PASS: real tutor save/reload, directory privacy, subject/free prices and one-time introduction RPC contracts');
 
+ // Only a learner with a verified completed booking may review; peers get anonymous aggregates.
+ const reviewArgs={p_booking_id:freeRegular.id,p_rating:5,p_comment:'Disposable private tutor feedback'};
+ assert.equal((await student.client.rpc('submit_verified_tutor_review',reviewArgs)).error?.code,'42501','Upcoming booking is not reviewable');
+ // Trusted service transitions a synthetic free booking for this isolated fixture only.
+ ok(await admin.from('tutor_bookings').update({status:'completed',completed_at:new Date().toISOString()}).eq('id',freeRegular.id));
+ assert.equal(ok(await admin.from('tutor_bookings').select('status').eq('id',freeRegular.id).single()).status,'completed');
+ assert.equal((await other.client.rpc('submit_verified_tutor_review',reviewArgs)).error?.code,'42501','Another learner cannot review a booking');
+ assert.equal((await tutor.client.rpc('submit_verified_tutor_review',reviewArgs)).error?.code,'42501','Tutor cannot review their own service');
+ assert.ok((await anonymous.rpc('submit_verified_tutor_review',reviewArgs)).error);
+ assert.ok((await student.client.rpc('submit_verified_tutor_review',{...reviewArgs,p_rating:0})).error);
+ assert.ok((await student.client.rpc('submit_verified_tutor_review',{...reviewArgs,p_comment:'x'.repeat(501)})).error);
+ assert.equal(ok(await student.client.rpc('submit_verified_tutor_review',reviewArgs)),true);
+ assert.equal(ok(await student.client.rpc('submit_verified_tutor_review',reviewArgs)),false,'Duplicate booking review denied');
+ const publicStars=ok(await anonymous.rpc('public_tutor_review_summary',{p_profile_ids:[profile.id]})).find(row=>row.profile_id===profile.id);
+ assert.deepEqual(Object.keys(publicStars).sort(),['average','profile_id','review_count']);
+ assert.equal(publicStars.review_count,1);assert.equal(publicStars.average,5);
+ const tutorFeedback=ok(await tutor.client.rpc('private_tutor_feedback'));
+ assert.equal(tutorFeedback.length,1);assert.equal(tutorFeedback[0].comment,'Disposable private tutor feedback');
+ assert.deepEqual(Object.keys(tutorFeedback[0]).sort(),['comment','created_at','id','rating','subject']);
+ assert.equal((await student.client.rpc('private_tutor_feedback')).error?.code,'42501');
+ assert.equal((await other.client.rpc('admin_tutor_feedback')).error?.code,'42501');
+ assert.equal(ok(await operator.client.rpc('admin_tutor_feedback'))[0].comment,'Disposable private tutor feedback');
+ assert.equal((await anonymous.from('tutor_reviews').select('student_email,student_name')).error?.code,'42501');
+ assert.equal((await other.client.from('tutor_reviews').select('student_email,comment')).error?.code,'42501');
+ assert.equal((await student.client.from('tutor_reviews').insert({booking_id:freeRegular.id,student_id:other.id,rating:1})).error?.code,'42501');
+ assert.equal((await student.client.from('tutor_reviews').update({is_verified:true}).eq('booking_id',freeRegular.id)).error?.code,'42501');
+ assert.equal((await student.client.from('tutor_reviews').delete().eq('booking_id',freeRegular.id)).error?.code,'42501');
+ console.log('PASS: verified completed-booking review, anti-forgery, duplicate denial, public aggregate and private tutor/admin feedback');
  const messageArgs={to_user:tutor.id,message_text:'Free ordinary learner message',client_request_id:randomUUID()};
  const direct=ok(await student.client.rpc('send_direct_message',messageArgs));
  assert.equal(ok(await student.client.rpc('send_direct_message',messageArgs)).id,direct.id);
