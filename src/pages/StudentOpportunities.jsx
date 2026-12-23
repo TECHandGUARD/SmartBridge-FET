@@ -25,7 +25,6 @@ import DeadlinesCalendar from '@/components/opportunities/DeadlinesCalendar';
 import PDFGuides from '@/components/opportunities/PDFGuides';
 import ProspectusLibrary from '@/components/opportunities/ProspectusLibrary';
 import AIAssistantChat from '@/components/opportunities/AIAssistantChat';
-import { toast } from 'sonner';
 
 // ============================================================
 // 🔧 SOFT-CODED CONFIGURATION
