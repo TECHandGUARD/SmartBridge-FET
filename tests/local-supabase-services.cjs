@@ -276,6 +276,17 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  }).select('id').single());
  assert.equal(ok(await tutor.client.from('resources').delete().eq('id',approvedResource.id).select('id').maybeSingle()),null,
   'Tutor cannot delete an approved resource');
+ const savedResource=ok(await student.client.from('resource_bookmarks').insert({
+  user_id:student.id,user_email:student.email,resource_id:approvedResource.id,resource_uuid:approvedResource.id,resource_title:'Disposable approved resource',subject:'Mathematics',grade:'Grade 12'
+ }).select('id,resource_uuid').single());
+ assert.equal(savedResource.resource_uuid,approvedResource.id);
+ assert.equal(ok(await student.client.from('resource_bookmarks').select('id').eq('user_id',student.id)).length,1);
+ assert.deepEqual(ok(await other.client.from('resource_bookmarks').select('id').eq('id',savedResource.id)),[]);
+ const forgedBookmark=await other.client.from('resource_bookmarks').insert({user_id:student.id,user_email:other.email,resource_id:randomUUID(),resource_title:'Forged owner'});
+ assert.ok(forgedBookmark.error);
+ assert.equal(ok(await other.client.from('resource_bookmarks').delete().eq('id',savedResource.id).select('id')).length,0);
+ assert.equal(ok(await student.client.from('resource_bookmarks').delete().eq('id',savedResource.id).eq('user_id',student.id).select('id')).length,1);
+ console.log('PASS: real saved-resource ownership, cross-account read and delete denial, owner removal');
  ok(await admin.from('resources').delete().eq('id',approvedResource.id));
  console.log('PASS: real resource delete RLS, own unapproved allowed and approved resource protected');
 
