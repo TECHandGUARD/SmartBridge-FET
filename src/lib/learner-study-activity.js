@@ -22,3 +22,12 @@ export function studyActivity(sessions, now=new Date()){
  }
  return {start,today,streak,studyDays:dates.size,completedLogs:valid.length,heatmap};
 }
+
+function csvCell(value){
+ let text=String(value??'');
+ if(/^[\s]*[=+\-@]/.test(text)||/^[\t\r\n]/.test(text))text="'"+text;
+ return '"'+text.replaceAll('"','""')+'"';
+}
+export function toStudyCSV(logs){
+ return [['Date (SAST)','Hour (SAST)','Subject'],...logs.map(r=>[r.date,r.hour,r.subject])].map(row=>row.map(csvCell).join(',')).join('\r\n');
+}
