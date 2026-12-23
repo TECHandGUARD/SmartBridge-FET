@@ -1,5 +1,6 @@
 // src/pages/Home.jsx
 import React from 'react';
+import { appConfig } from '@/lib/config';
 import { useAuth } from '@/lib/AuthContext';
 import { Link } from 'react-router-dom';
 import {
@@ -24,7 +25,7 @@ const CONFIG = {
   COMPANY_NAME: import.meta.env.VITE_COMPANY_NAME || 'Tech & GUARD Pty Ltd',
   APP_NAME: import.meta.env.VITE_APP_NAME || 'SmartBridge FET',
   REGISTRATION_NUMBER: import.meta.env.VITE_CIPC_REGISTRATION || '2026/155090/07',
-  SUPPORT_EMAIL: import.meta.env.VITE_SUPPORT_EMAIL || 'aneleq@techandguard.co.za',
+  SUPPORT_EMAIL: appConfig.company.supportEmail,
   CORPORATE_WEBSITE: import.meta.env.VITE_CORPORATE_WEBSITE || 'https://www.techandguard.co.za',
 
   SOCIAL: {

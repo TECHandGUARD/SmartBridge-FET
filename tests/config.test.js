@@ -62,3 +62,8 @@ test('local Edge gateway HTTP requires an explicit server-only test setting',()=
  assert.throws(()=>edgeRuntime(null,{env:{SUPABASE_URL:'http://external.example:8000',SMARTBRIDGE_LOCAL_TEST:'true'}}).config.serverConnection(),/HTTPS/);
 });
 import {edgeRuntime} from './helpers/edge-runtime.js';
+
+test('retired contact is normalized and other valid support addresses remain supported', () => {
+  for (const env of [connection,{...connection,VITE_SUPPORT_EMAIL:'aneleq@techandguard.co.za'},{...connection,VITE_SUPPORT_EMAIL:'ANELEQ@TECHANDGUARD.CO.ZA'}]) assert.equal(readPublicConfig(env).config.company.supportEmail,'info@techandguard.co.za');
+  assert.equal(readPublicConfig({...connection,VITE_SUPPORT_EMAIL:'support@example.com'}).config.company.supportEmail,'support@example.com');
+});

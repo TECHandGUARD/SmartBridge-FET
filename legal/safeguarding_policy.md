@@ -1,10 +1,10 @@
 # Child Safeguarding, Conduct and Complaints Policy
 
 SmartBridge FET | TECH AND GUARD (Pty) Ltd
-Version 2.0 | Effective 17 October 2026
+Version 2.1 | Terms effective 17 October 2026 | Contact details corrected 23 December 2026
 
 ## 1. Purpose and contact
-Learner safety applies to administrators, tutors, parents and users. Report concerns privately to [aneleq@techandguard.co.za](mailto:aneleq@techandguard.co.za), with "Safeguarding" in the subject. This is not an emergency response service and continuous monitoring is not promised. If a person is in immediate danger, seek urgent help from the relevant emergency services or police and a trusted adult; do not wait for an app response.
+Learner safety applies to administrators, tutors, parents and users. Report concerns privately to [info@techandguard.co.za](mailto:info@techandguard.co.za), with "Safeguarding" in the subject. This is not an emergency response service and continuous monitoring is not promised. If a person is in immediate danger, seek urgent help from the relevant emergency services or police and a trusted adult; do not wait for an app response.
 
 ## 2. Preventive duties
 The company must check tutor identity, declared qualifications/status and suitability for the proposed activities, including any legally required register/background checks, before allowing the relevant child-facing work. An application approval or profile badge must not imply checks that were never performed. Student tutors must not be presented as qualified teachers unless they are. Guardian authority must be established before relying on guardian consent; an unverified email link is insufficient.

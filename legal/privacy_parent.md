@@ -1,10 +1,10 @@
 # Privacy Policy - Parent Addendum
 
 SmartBridge FET | TECH AND GUARD (Pty) Ltd
-Version 2.0 | Effective 17 October 2026
+Version 2.1 | Terms effective 17 October 2026 | Contact details corrected 23 December 2026
 
 ## Scope
-Read this with the Privacy Notice — Learners and All Users, available in the legal library. TECH AND GUARD (Pty) Ltd operates SmartBridge FET and determines how platform personal information is used. Existing company records identify registration 2026/155090/07 and office 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa. Contact: [aneleq@techandguard.co.za](mailto:aneleq@techandguard.co.za). Address privacy correspondence to the Information Officer through that contact.
+Read this with the Privacy Notice — Learners and All Users, available in the legal library. TECH AND GUARD (Pty) Ltd operates SmartBridge FET and determines how platform personal information is used. Existing company records identify registration 2026/155090/07 and the CIPC registration address on file: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa (not a public office or walk-in location). Contact: [info@techandguard.co.za](mailto:info@techandguard.co.za). Address privacy correspondence to the Information Officer through that contact.
 
 ## Parent information and authority
 We use your account/contact information, your stated relationship to a learner, consent decisions and verification records to manage authorised participation and progress access. We may receive relationship details from the learner or the person requesting a link. We must check contested or unclear authority before disclosing learner information. Being a parent, knowing a learner's email or possessing a completed form does not automatically unlock the learner's account.

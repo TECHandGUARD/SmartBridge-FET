@@ -1,10 +1,10 @@
 # Privacy Notice — Learners and All Users
 
 SmartBridge FET | TECH AND GUARD (Pty) Ltd
-Version 2.0 | Effective 17 October 2026
+Version 2.1 | Terms effective 17 October 2026 | Contact details corrected 23 December 2026
 
 ## 1. Who this notice covers
-TECH AND GUARD (Pty) Ltd operates SmartBridge FET and determines how platform personal information is used. Existing company records identify registration 2026/155090/07 and office 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa. Contact: [aneleq@techandguard.co.za](mailto:aneleq@techandguard.co.za). Address privacy correspondence to the Information Officer through that contact.
+TECH AND GUARD (Pty) Ltd operates SmartBridge FET and determines how platform personal information is used. Existing company records identify registration 2026/155090/07 and the CIPC registration address on file: 6 Marais Road, Stellenbosch, Western Cape, 7600, South Africa (not a public office or walk-in location). Contact: [info@techandguard.co.za](mailto:info@techandguard.co.za). Address privacy correspondence to the Information Officer through that contact.
 
 This notice covers website visitors, Grades 10–12 learners and registered users. The parent and tutor addenda explain additional uses of their information. Reading a notice or clicking a general acceptance button does not authorise every optional use of your data.
 
