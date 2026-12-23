@@ -12,6 +12,17 @@ function ok(result){if(result.error)throw new Error('Local API request failed: '
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 (async()=>{try{
  fs.cpSync(path.resolve('supabase'),path.join(root,'supabase'),{recursive:true});
+ // This activation function exists ONLY in the temporary test database. The application has no such RPC.
+ fs.writeFileSync(path.join(root,'supabase/migrations/20991231000000_test_admin_assurance_toggle.sql'),`
+ create function public.test_only_admin_assurance_set(p_required boolean) returns void
+ language plpgsql security definer set search_path='' as $$begin
+ if auth.role() is distinct from 'service_role' then raise exception 'Fixture service only' using errcode='42501';end if;
+ update smartbridge_private.admin_assurance_control set required=p_required where singleton;
+ end$$;
+ revoke all on function public.test_only_admin_assurance_set(boolean) from public,anon,authenticated;
+ grant execute on function public.test_only_admin_assurance_set(boolean) to service_role;
+ `);
+
  const config=path.join(root,'supabase/config.toml');
  fs.appendFileSync(config,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
  await command(['start','--exclude','studio,imgproxy,postgres-meta,logflare,vector,supavisor']);
@@ -536,6 +547,40 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  assert.equal(ok(await resetClient.auth.mfa.listFactors()).totp.length,2);
  assert.ok((await resetClient.auth.mfa.unenroll({factorId:backup.id})).error,'Recovery alone cannot remove a verified factor');
  console.log('PASS: disposable Auth independent TOTP factors, fresh sign-ins, lost-factor replacement and recovery assurance; mandatory application enforcement is not part of this pilot');
+ // AAL2 must also be checked at the database boundary. Gate starts off in the real migration.
+ assert.deepEqual(ok(await resetClient.rpc('admin_assurance_status')),{required:false,verified:false});
+ const scopedStaff=await account('student');
+ assert.equal(ok(await replacementLogin.rpc('set_staff_account',{p_email:scopedStaff.email,p_permissions:['resources'],p_enabled:true,p_expected_version:0})),true);
+ assert.ok((await resetClient.rpc('test_only_admin_assurance_set',{p_required:true})).error,'Browser admin cannot turn enforcement on or off');
+ ok(await admin.rpc('test_only_admin_assurance_set',{p_required:true}));
+ assert.deepEqual(ok(await resetClient.rpc('admin_assurance_status')),{required:true,verified:false});
+ assert.deepEqual(ok(await replacementLogin.rpc('admin_assurance_status')),{required:true,verified:true});
+ assert.equal(ok(await resetClient.rpc('is_admin',{user_id:setupAccount.user.id})),false);
+ assert.equal(ok(await replacementLogin.rpc('is_admin',{user_id:setupAccount.user.id})),true);
+ assert.ok((await resetClient.rpc('staff_account_roster')).error,'Password recovery alone cannot access administrator roster');
+ assert.ok((await resetClient.rpc('set_staff_account',{p_email:scopedStaff.email,p_permissions:['announcements'],p_enabled:true,p_expected_version:1})).error);
+ assert.ok((await resetClient.rpc('set_payment_gateway',{provider_key:'yoco',is_enabled:false,chosen_mode:'test',display_priority:0})).error);
+ const plan=ok(await replacementLogin.from('subscription_prices').select('amount_cents,revision').eq('product','student').single());
+ assert.ok((await resetClient.rpc('set_subscription_price',{product_key:'student',new_amount_cents:plan.amount_cents+100,expected_revision:plan.revision})).error);
+ assert.ok((await resetClient.from('feature_toggles').insert({feature_key:'mfa-fixture-denied',label:'Synthetic fixture',is_enabled:false})).error);
+ assert.ok(Array.isArray(ok(await replacementLogin.rpc('staff_account_roster')).accounts));
+ assert.equal(ok(await replacementLogin.rpc('set_payment_gateway',{provider_key:'yoco',is_enabled:false,chosen_mode:'test',display_priority:0})),true);
+ const updatedPlan=ok(await replacementLogin.rpc('set_subscription_price',{product_key:'student',new_amount_cents:plan.amount_cents+100,expected_revision:plan.revision}));
+ assert.equal(updatedPlan.amount_cents,plan.amount_cents+100);
+ ok(await replacementLogin.from('feature_toggles').insert({feature_key:'mfa-fixture-allowed',label:'Synthetic fixture',is_enabled:false}));
+ assert.ok(Array.isArray(ok(await scopedStaff.client.rpc('staff_resource_queue'))),'Scoped staff can still do authorized work');
+ assert.ok((await scopedStaff.client.rpc('staff_account_roster')).error,'Scoped staff never gain full admin');
+ const learnerFactor=await enrollFactor(other.client,'Learner synthetic authenticator');
+ assert.equal(await assurance(other.client),'aal2');
+ assert.equal(ok(await other.client.rpc('is_admin',{user_id:other.id})),false);
+ assert.ok((await other.client.rpc('admin_assurance_status')).error);
+ assert.ok((await other.client.rpc('set_payment_gateway',{provider_key:'yoco',is_enabled:false,chosen_mode:'test',display_priority:0})).error);
+ assert.ok(learnerFactor.id);
+ ok(await admin.from('users').update({is_active:false}).eq('id',setupAccount.user.id));
+ assert.equal(ok(await replacementLogin.rpc('is_admin',{user_id:setupAccount.user.id})),false,'Role/account is checked at request time even with a previously verified session');
+ assert.ok((await replacementLogin.rpc('staff_account_roster')).error);
+ console.log('PASS: real database assurance prototype denies password recovery, forged capability, disabled verified administrator and MFA learner; authorized admin and scoped staff remain functional');
+
 
 
 }finally{worker?.kill('SIGTERM');try{await command(['stop']);}catch{}fs.rmSync(root,{recursive:true,force:true});}})().catch(error=>{console.error(clean(error.message));process.exitCode=1;});
