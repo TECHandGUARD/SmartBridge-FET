@@ -42,24 +42,30 @@ function Header() {
 
   );
 }
-export function StudyPackLinks({ code = null }) {
-  const selected = packs.filter((p) => !code || p.code === code);
-  const previews = code ? selected : ['math-11', 'lisc-10', 'geo-12'].map(id => packs.find(p => p.id === id));
+export function StudyPackLinks({ code = null, grade = null, subjectCodes = [] }) {
+  const selected = packs.filter(p => (!code || p.code === code) && (!grade || p.grade === Number(grade)) && (!subjectCodes.length || subjectCodes.includes(p.code)));
+  const personalized = Boolean(grade && subjectCodes.length && !code);
+  const previews = code || personalized ? selected.slice(0,3) : ['math-11', 'lisc-10', 'geo-12'].map(id => packs.find(p => p.id === id)).filter(Boolean);
+  const collectionParams = new URLSearchParams();
+  if(code) collectionParams.set('subject',code);
+  if(grade) collectionParams.set('grade',String(grade));
+  const collectionLink = '/learn'+(collectionParams.size?'?'+collectionParams.toString():'')+'#collection';
   return (
     <section className="resource-discovery" aria-label="Visual study resources">
       <div className="resource-discovery-heading">
         <div><p className="learn-eyebrow">SEE IT. UNDERSTAND IT. TRY IT.</p>
-          <h2>Start with a picture of the idea.</h2>
+          <h2>{personalized ? 'Study guides for your grade and subjects' : 'Start with a picture of the idea.'}</h2>
           <p>{selected.length} free topic guides with diagrams, worked examples and answers.</p>
         </div>
-        <Link className="learn-button" to={code ? `/learn?subject=${code}#collection` : '/learn#collection'}>Browse guides <ArrowRight size={17} /></Link>
+        <Link className="learn-button" to={collectionLink}>Browse guides <ArrowRight size={17} /></Link>
       </div>
+      {personalized && <p className="resource-source-help">These are focused topic guides, not the complete syllabus. Subject-teacher and language review is pending. Choose Browse guides for the wider Grade {grade} collection.</p>}
       <div className="resource-visual-grid">{previews.map(p => <Link key={p.id} to={'/study-packs/' + p.id} className="resource-visual-card">
         <TopicVisual pack={p} preview />
         <div><span>Grade {p.grade} · {p.subject}</span><h3>{p.title}</h3><span>Explore the diagram and lesson →</span></div>
       </Link>)}</div>
       <div className="resource-learning-paths">
-        <Link to="/learn#collection"><BookOpen size={20} /><div><strong>Visual guides</strong><span>Read → follow an example → practise</span></div></Link>
+        <Link to={collectionLink}><BookOpen size={20} /><div><strong>Visual guides</strong><span>Read → follow an example → practise</span></div></Link>
         <Link to="/search"><Search size={20} /><div><strong>Find a resource</strong><span>Search by subject, grade and type</span></div></Link>
         <Link to="/student-dashboard?section=ai"><GraduationCap size={20} /><div><strong>Ask the study assistant</strong><span>Premium AI tools · check source references</span></div></Link>
       </div>
