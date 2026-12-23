@@ -1,0 +1,19 @@
+# Learner admissions planning: December 2026
+
+The prior APS tool grouped different universities under one numerical threshold and selected a highest match using total points alone; the displayed subject minima were not enforced. It also treated a 0% entry as absent and marked NSC compliance based on too few conditions. The Comparison feature matched the word "university" between institutions, potentially showing another institution's deadline/prospectus and unsupported programme-wide APS/NBT claims. The tracker is manually maintained, not an official application service.
+
+## Primary-source verification
+- [DBE NSC achievement scale](https://www.education.gov.za/Portals/0/Documents/Policies/PolCondAdminManageNSC.pdf#page=62) and [NSC FAQs](https://www.education.gov.za/Curriculum/NationalSeniorCertificate%28NSC%29Examinations/FAQsonExams.aspx): level 1 for 0–29%; certification and degree endorsement have additional subject rules.
+- [UP 2027 undergraduate admission regulations](https://drupalwebprod-files.up.ac.za/Public/2026-03/Undergraduate%20Brochure%202027%20-%20Theology%20and%20Religion_Feb%202026.pdf?VersionId=jN5SNgQmWWHdv4wnGOFpyV0846V0dTMB#page=6): six recognised 20-credit subjects, 1–7 per subject, LO excluded, specific programme requirements.
+- [UCT official admissions eligibility](https://degree.uct.ac.za/students/applications-admission-requirements/eligibility-admission): percentage totals, English and required subjects; faculty-specific scores and other criteria apply.
+- [Wits entry requirements](https://www.wits.ac.za/undergraduate/entry-requirements/): different points table including LO and faculty-specific subjects.
+- [Stellenbosch actuarial programme admission](https://statistics-and-actuarial-science.sun.ac.za/programmes/actuarial-science/undergraduate/): example of an average and additional programme-specific language/mathematics requirements; not a university-wide rule.
+Checked December 23, 2026. No blanket threshold, NSC certification or admission prediction is justified by these sources.
+
+## Candidate
+- Local-only planning marks (nothing persisted or sent). Exactly six valid recognised academic subject percentages required; accepts genuine 0%, excludes LO, switches Mathematics/Mathematical Literacy without mixing marks. Shows NSC-level total out of 42, raw percentage total out of 600 and average; clearly not guaranteed eligibility or a university-specific weighted score. Links to primary sources and tells learner to check programme, subject rules, NBT, deadline and selection.
+- Comparison retains existing release gate. Exact normalized known aliases prevent cross-institution mixups; unmatched institutions only match exactly. Remove unsupported faculty-wide threshold and generic NBT claims. Keep approved prospectus and calendar data, but clearly distinguish personal tracked deadlines and require programme-level verification. HTTPS link checks and existing FileLink handling.
+- Application tracker uses owner ID and verified row changes, HTTPS link validation, personal deadline in SAST, explicit self-tracked stage and removal confirmation. No actual application submission, withdrawal, payment, or learner records in tests. Existing application document/entitlement gates not widened.
+- Opportunity page does not claim a static university count or automatically invent a next-year prospectus label; unavailable assistant reference loading does not block other tools. Only approved, active prospectus links supplied to assistant. No AI provider or quiz generator changes, fee or production DB changes.
+
+Unit arithmetic/identity and browser local-only mark calculations on phone and desktop included; full exact CI required. Any comparison feature already release-gated remains gated. Separate candidate from study room, resource and progress branches; no deployment in this draft.
