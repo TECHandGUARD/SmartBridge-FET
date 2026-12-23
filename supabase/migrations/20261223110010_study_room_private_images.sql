@@ -113,4 +113,4 @@ begin
 end;$$;
 create function public.study_image_paths(post_ids uuid[],reply_ids uuid[]) returns jsonb language sql stable security invoker set search_path='' as $$select smartbridge_private.study_image_paths($1,$2);$$;
 revoke all on function smartbridge_private.study_image_paths(uuid[],uuid[]),public.study_image_paths(uuid[],uuid[]) from public,anon;
-grant execute on function smartbridge_private.study_image_paths(uuid[],uuid[]) to authenticated;
+grant execute on function smartbridge_private.study_image_paths(uuid[],uuid[]),public.study_image_paths(uuid[],uuid[]) to authenticated;
