@@ -242,7 +242,7 @@ export default function ResourcesLibrary() {
         {}
         <StudyPackLinks grade={profile.grade ? profile.grade.replace('Grade ','') : null} subjectCodes={profile.subjects} />
         <OfficialCurriculumLibrary key={user?.id || 'visitor'} user={user}/>
-        <KnowledgeBookShelf />
+        <KnowledgeBookShelf key={user?.id || 'visitor'} grade={profile.grade} subjectCodes={profile.subjects} />
         <div className="mb-5"><h2 className="font-playfair text-2xl font-bold">Additional library documents</h2><p className="text-sm text-muted-foreground mt-2">Browse administrator-managed curriculum documents and additional resources. The official DBE links above remain available even during a library connection issue.</p></div>
         <Card className="mb-6 border-border shadow-sm">
           <CardContent className="pt-4 pb-4">
