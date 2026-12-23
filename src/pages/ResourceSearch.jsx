@@ -2,7 +2,7 @@ import KnowledgeBookShelf from '@/components/resources/KnowledgeBookShelf';
 import packs from '@/data/study-packs.json';
 import TopicVisual from '@/components/resources/TopicVisual';
 import {StudyPackLinks} from './StudyPacks';
-import { Link } from 'react-router-dom';
+import { Link,useSearchParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Lock, Star, X, ChevronDown, ChevronUp, AlertCircle, RefreshCw, Sparkles, Eye } from 'lucide-react';
 import FileLink from '@/components/operations/FileLink';
@@ -54,7 +54,7 @@ function ResourceCard({
   const sub = SUBJECTS.find(s => s.name === resource.subject);
   const guide = packs.find(p => resource.file_url === p.pdfUrl || resource.file_url?.endsWith(p.pdfUrl));
   return <div className="bg-card border border-border rounded-xl p-4 hover:shadow-md transition-all duration-300 hover:-translate-y-0.5">
-      {guide && <Link className="resource-result-image" to={'/study-packs/' + guide.id}><TopicVisual pack={guide} preview /><span>Open visual lesson →</span></Link>}
+      {guide && (!resource.is_premium||isPremium) && <Link className="resource-result-image" to={'/study-packs/' + guide.id}><TopicVisual pack={guide} preview /><span>Open visual lesson →</span></Link>}
       <div className="flex items-start gap-3">
         <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
           <Icon className="w-5 h-5 text-primary" />
@@ -88,11 +88,7 @@ function ResourceCard({
                     <Button size="sm" variant="outline" className="h-7 text-xs gap-1 text-amber-600 border-amber-200 hover:bg-amber-50">
                       <Lock className="w-3 h-3" /> Unlock
                     </Button>
-                  </Link> : <a href={resource.file_url} target="_blank" rel="noopener noreferrer">
-                    <Button size="sm" variant="outline" className="h-7 text-xs gap-1 hover:bg-primary/5">
-                      <Download className="w-3 h-3" /> Download
-                    </Button>
-                  </a> : null}
+                  </Link> : <FileLink reference={resource.file_url} className="inline-flex min-h-8 items-center rounded-md border px-2 text-xs font-medium text-primary">Open resource</FileLink> : null}
             </div>
           </div>
           {resource.description && <div className="mt-1">
@@ -118,6 +114,9 @@ export default function ResourceSearch() {
   const {
     user
   } = useAuth() || {};
+  const [params,setParams]=useSearchParams();
+  const resourceParam=params.get('resource');
+  const savedResource=resourceParam&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resourceParam)?resourceParam:null;
   const [query, setQuery] = useState('');
   const [resources, setResources] = useState([]);
   const [bookmarked, setBookmarked] = useState(new Set());
@@ -135,8 +134,8 @@ export default function ResourceSearch() {
     trialDaysLeft
   } = usePremiumAccess(user);
   useEffect(() => {
-    if (user?.email && CONFIG.ENABLE_BOOKMARKS) {
-      supabase.from('resource_bookmarks').select('resource_id').eq('user_email', user.email).then(({
+    if (user?.id && CONFIG.ENABLE_BOOKMARKS) {
+      supabase.from('resource_bookmarks').select('resource_id').eq('user_id', user.id).then(({
         data,
         error
       }) => {
@@ -145,13 +144,14 @@ export default function ResourceSearch() {
         }
       });
     }
-  }, [user]);
+  }, [user?.id]);
   const search = useCallback(async () => {
     setLoading(true);
     setSearched(true);
     setError(null);
     try {
       let supabaseQuery = supabase.from('resources').select('*').eq('is_approved', true);
+      if(savedResource) supabaseQuery=supabaseQuery.eq('id',savedResource);
       if (subject !== 'All') {
         supabaseQuery = supabaseQuery.eq('subject', subject);
       }
@@ -187,9 +187,10 @@ export default function ResourceSearch() {
     } finally {
       setLoading(false);
     }
-  }, [query, subject, grade, type, premiumFilter]);
+  }, [query, subject, grade, type, premiumFilter,savedResource]);
+  useEffect(()=>{if(savedResource)void search();},[savedResource,search]);
   const toggleBookmark = async resource => {
-    if (!user) {
+    if (!user?.id) {
       toast.error(CONFIG.MESSAGES.SIGN_IN_REQUIRED);
       return;
     }
@@ -210,6 +211,8 @@ export default function ResourceSearch() {
           error
         } = await supabase.from('resource_bookmarks').insert({
           user_email: user.email,
+          user_id: user.id,
+          resource_uuid: resource.id,
           resource_id: resource.id,
           resource_title: resource.title,
           subject: resource.subject,
@@ -226,13 +229,14 @@ export default function ResourceSearch() {
     }
   };
   const clearFilters = () => {
+    if(savedResource){setParams({}, {replace:true});setResources([]);setSearched(false);}
     setQuery('');
     setSubject('All');
     setGrade('All');
     setType('All');
     setPremiumFilter('all');
   };
-  const hasFilters = query.trim() || subject !== 'All' || grade !== 'All' || type !== 'All' || premiumFilter !== 'all';
+  const hasFilters = Boolean(savedResource) || query.trim() || subject !== 'All' || grade !== 'All' || type !== 'All' || premiumFilter !== 'all';
   return <div className="min-h-screen bg-background">
       {isOnTrial && <TrialBanner trialDaysLeft={trialDaysLeft} />}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -368,7 +372,7 @@ export default function ResourceSearch() {
                 <Search className="w-10 h-10 text-muted-foreground mx-auto mb-3 opacity-40" />
                 <p className="font-semibold mb-1">No resources found</p>
                 <p className="text-sm text-muted-foreground">
-                  {hasFilters ? 'Try adjusting your search or filters.' : 'Try different keywords or adjust the filters.'}
+                  {hasFilters ? 'The resource might be unavailable or filters may not match. Clear filters to browse again.' : 'Try different keywords or adjust the filters.'}
                 </p>
                 {hasFilters && <Button variant="outline" size="sm" onClick={clearFilters} className="mt-3">
                     Clear Filters
