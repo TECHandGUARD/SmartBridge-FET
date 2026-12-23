@@ -230,7 +230,7 @@ export default function ResourcesLibrary() {
               </p>
             </div>
             <Badge className="ml-auto bg-green-100 text-green-700 border-green-200 text-xs gap-1">
-              <Sparkles className="w-3 h-3" /> {filtered.length} documents
+              <Sparkles className="w-3 h-3" /> Free learning references
             </Badge>
           </div>
           <div className="mt-4 p-3 bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800 rounded-xl text-sm text-green-800 dark:text-green-400 flex items-center gap-2">
@@ -278,8 +278,7 @@ export default function ResourcesLibrary() {
               <div className="flex items-center gap-3">
                 <p className="text-sm text-muted-foreground" role="status">
                   {loading ? "Loading documents…" : error ? "Documents unavailable" : `${filtered.length} document${filtered.length !== 1 ? "s" : ""} found`}
-                  {/* count is reported only after a successful load */}
-                  {/*{filtered.length !== 1 ? 's' : ''} found */}
+                  
                 </p>
                 {totalDownloads > 0 && <span className="text-xs text-muted-foreground flex items-center gap-0.5">
                     <Download className="w-3 h-3" /> {totalDownloads} total downloads
