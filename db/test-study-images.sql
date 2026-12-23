@@ -41,6 +41,19 @@ do $$declare target uuid;begin select id into target from public.study_room_post
 end;$$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000009002","role":"authenticated"}',true);
 do $$begin if exists(select 1 from storage.objects where bucket_id='study-room-images') then raise exception 'Hidden image still visible';end if;end;$$;
+-- Synthetic reservation metadata only: prove the bounded pilot refuses more bytes without partial reservation.
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+insert into smartbridge_private.study_image_uploads(actor_id,request_id,action,room_id,position,byte_size,sha256)
+select '00000000-0000-4000-8000-000000009001',gen_random_uuid(),'posts','math',1,999999,repeat('d',64) from generate_series(1,100);
+do $$declare n bigint;begin
+ select count(*) into n from smartbridge_private.study_image_uploads;
+ begin
+  perform public.reserve_study_images('00000000-0000-4000-8000-000000009002','00000000-0000-4000-8000-000000009011','posts','math',null,jsonb_build_array(jsonb_build_object('size',20,'sha256',repeat('a',64))));
+  raise exception 'Capacity limit bypassed';
+ exception when raise_exception then if sqlerrm='Capacity limit bypassed' or sqlerrm<>'Study image capacity reached' then raise;end if;end;
+ if (select count(*) from smartbridge_private.study_image_uploads)<>n then raise exception 'Failed reservation retained a partial allocation';end if;
+end;$$;
 set local role anon;
 select set_config('request.jwt.claims','{"role":"anon"}',true);
 do $$begin if exists(select 1 from storage.objects where bucket_id='study-room-images') then raise exception 'Anonymous image access';end if;end;$$;
