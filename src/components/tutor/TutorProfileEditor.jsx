@@ -656,9 +656,7 @@ export default function TutorProfileEditor({
             <ShieldCheck className="w-4 h-4 text-primary" /> Your Verification Badge
           </p>
           <div className="flex gap-3 items-center">
-            {user?.role === 'sace_tutor' && profile?.is_verified === true && Boolean(profile?.sace_number) ? <Badge className="bg-green-100 text-green-700 border-green-200 text-sm gap-1.5 py-1.5 px-3 dark:bg-green-950/30 dark:text-green-300 dark:border-green-800">
-                <ShieldCheck className="w-4 h-4" /> SACE Verified
-              </Badge> : profile?.is_verified === true ? <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-sm gap-1.5 py-1.5 px-3 dark:bg-blue-950/30 dark:text-blue-300 dark:border-blue-800">
+            {profile?.is_verified === true ? <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-sm gap-1.5 py-1.5 px-3 dark:bg-blue-950/30 dark:text-blue-300 dark:border-blue-800">
                 <CheckCircle className="w-4 h-4" /> Admin Verified
               </Badge> : <Badge variant="outline" className="text-muted-foreground text-sm gap-1.5 py-1.5 px-3">
                 <AlertCircle className="w-4 h-4" /> Verification Pending
@@ -682,6 +680,7 @@ export default function TutorProfileEditor({
           </p>
           <div className="space-y-1.5">
             <Label className="text-xs">SACE Registration Number</Label>
+            <p className="text-xs text-muted-foreground">Registration details are separate from SmartBridge account approval.</p>
             <Input placeholder="e.g. 20012345678 (10-12 digits - leave blank if student tutor)" value={form.sace_number} onChange={e => handleFormChange(prev => ({
             ...prev,
             sace_number: e.target.value
