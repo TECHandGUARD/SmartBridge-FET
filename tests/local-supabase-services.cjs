@@ -336,13 +336,13 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  ok(await student.client.rpc('respond_parent_link',{link_id:messageLink.id,decision:'revoked'}));
  assert.ok((await chatParent.client.rpc('send_direct_message',{to_user:student.id,message_text:'Revoked link message',client_request_id:randomUUID()})).error);
  // Unused legacy discussions must deny all direct client operations.
- for (const client of [createClient(url,status.ANON_KEY,options),student.client,other.client,parent.client,tutor.client]) {
+ for (const client of [createClient(url,status.ANON_KEY,options),student.client,other.client,parent.client,tutor.client,operator.client]) {
    for (const table of ['discussion_posts','discussion_answers']) {
      const denied=await client.from(table).select('id').limit(1);
-     assert.ok(denied.error,'Legacy discussion read must be denied for '+table);
-     assert.ok((await client.from(table).insert({id:randomUUID()})).error,'Legacy discussion insert must be denied for '+table);
-     assert.ok((await client.from(table).update({id:randomUUID()}).eq('id',randomUUID())).error,'Legacy discussion update must be denied for '+table);
-     assert.ok((await client.from(table).delete().eq('id',randomUUID())).error,'Legacy discussion delete must be denied for '+table);
+     assert.equal(denied.error?.code,'42501','Legacy discussion read must be denied for '+table);
+     assert.equal((await client.from(table).insert({id:randomUUID()})).error?.code,'42501','Legacy discussion insert must be denied for '+table);
+     assert.equal((await client.from(table).update({id:randomUUID()}).eq('id',randomUUID())).error?.code,'42501','Legacy discussion update must be denied for '+table);
+     assert.equal((await client.from(table).delete().eq('id',randomUUID())).error?.code,'42501','Legacy discussion delete must be denied for '+table);
    }
  }
  for (const table of ['discussion_posts','discussion_answers']) assert.ok(!(await admin.from(table).select('id').limit(1)).error,'Trusted service retains operational access');
