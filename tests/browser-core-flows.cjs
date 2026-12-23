@@ -12,6 +12,7 @@ const assert=require('node:assert/strict');
  const errors=[]; const writes=[];
  const context=await browser.newContext();
  const page=await context.newPage(); page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message)});
+ let resourceFixture=false, resourceFailure=false;const resourceRequests=[];
  let profile={id:'00000000-0000-4000-8000-000000000101',email:'learner@example.test',full_name:'Test Learner',role:'user',onboarding_complete:false,is_active:true,is_super_admin:false};
  const authUser={id:profile.id,email:profile.email,user_metadata:{full_name:profile.full_name},aud:'authenticated',role:'authenticated'};
  const session={access_token:'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:authUser};
@@ -32,6 +33,12 @@ const assert=require('node:assert/strict');
  await context.route('https://smartbridge-test.supabase.co/**', async route=>{
   const req=route.request(),url=new URL(req.url()); let data=[];let status=200;
   if(deferredTables.includes(url.pathname.split('/').at(-1))) deferredRequests.push(url.pathname);
+  if(url.pathname==='/rest/v1/caps_documents'&&resourceFixture){
+   assert.equal(req.method(),'GET','Learners must not write document download counters');
+   resourceRequests.push(url.searchParams.toString());
+   if(resourceFailure){status=503;data={message:'Fixture library temporarily unavailable'};}
+   else data=[{id:'caps-shared',title:'Shared FET policy fixture',subject:'Mathematics',grade:'All Grades',document_type:'CAPS',file_url:'https://www.education.gov.za/example.pdf',download_count:0}];
+  }
   if(url.pathname==='/rest/v1/syllabus_progress') {
     if(req.method()==='POST') {const value=req.postDataJSON();const row=Array.isArray(value)?value[0]:value;assert.equal(row.student_id,profile.id);topicRows=[row];data=topicRows;}
     else if(req.method()==='DELETE') {assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);topicRows=[];data=[];}
@@ -180,6 +187,37 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('combobox').filter({hasText:'Grade 12'}).first().waitFor();
  assert.deepEqual(authUser.user_metadata.learner_study_profile,{grade:'Grade 12',subjects:['math','phsc']});
  console.log('PASS: login -> guided onboarding -> learner dashboard');
+ // The official reference library works independently of the managed backend.
+ resourceFixture=true;resourceFailure=true;
+ await page.goto('http://127.0.0.1:5173/resources-library');
+ const dbe=page.getByRole('region',{name:'CAPS & annual teaching plans',exact:true});
+ await dbe.getByRole('heading',{name:'Mathematics',exact:true}).waitFor();
+ assert.equal(await dbe.getByLabel('Curriculum subject').inputValue(),'mine');
+ assert.equal(await dbe.getByLabel('Curriculum grade').inputValue(),'12');
+ assert.equal(await dbe.locator('article').count(),2);
+ assert.equal(await dbe.locator('article a[href^="https://www.education.gov.za/"]').count(),4);
+ await page.getByText('Failed to load documents. Please try again.',{exact:true}).first().waitFor();
+ await dbe.getByRole('button',{name:'Show all curriculum references',exact:true}).click();
+ await dbe.getByText('60 references across 15 subjects',{exact:true}).waitFor();
+ await dbe.getByLabel('Curriculum subject').selectOption('xhhl');
+ await dbe.getByLabel('Curriculum grade').selectOption('10');
+ await dbe.getByText('2 references across 1 subjects',{exact:true}).waitFor();
+ assert.equal(await dbe.locator('article a[href^="https://www.education.gov.za/"]').count(),2);
+ await dbe.getByRole('button',{name:'My grade and subjects',exact:true}).click();
+ await dbe.getByText('4 references across 2 subjects',{exact:true}).waitFor();
+ resourceFailure=false;
+ await page.getByRole('button',{name:'Retry',exact:true}).click();
+ await page.getByText('Shared FET policy fixture',{exact:true}).waitFor();
+ await page.getByRole('combobox',{name:'Additional document grade'}).click();
+ await page.getByRole('option',{name:'Grade 12',exact:true}).click();
+ await page.getByText('Shared FET policy fixture',{exact:true}).waitFor();
+ assert.ok(resourceRequests.some(q=>decodeURIComponent(q).includes('grade=in.(')&&decodeURIComponent(q).includes('All+Grades')||decodeURIComponent(q).includes('All Grades')),'Grade filter includes shared curriculum');
+ assert.ok(resourceRequests.every(q=>q.includes('is_active=eq.true')));
+ await page.setViewportSize({width:320,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Resource library must fit 320px');
+ await page.setViewportSize({width:390,height:844});resourceFixture=false;
+ console.log('PASS: learner personalized official DBE references, 15-subject breadth, backend outage recovery and 320px library');
+
  await page.goto('http://127.0.0.1:5173/quiz');
  const selectors=page.getByRole('combobox');
  await selectors.nth(0).click();await page.getByRole('option',{name:'Mathematics',exact:true}).click();
