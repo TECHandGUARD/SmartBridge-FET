@@ -25,7 +25,7 @@ const assert=require('node:assert/strict');
  const deferredRequests=[];
  const deferredTables=['simulations','sim_quizzes','flashcards','weak_concepts','student_analytics','forum_answers','chat_rooms','chat_typing_status','tutor_applications','student_requests','tutor_verification_requests','school_subject_averages','booking_reschedule_requests'];
  const tutor={id:'tutor-1',user_id:'tutor-user',user_email:'tutor@example.test',full_name:'Test Tutor',hourly_rate:100,subjects:['Mathematics'],grades:['Grade 12'],is_verified:true,is_active:true,rating:5};
- const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,roomReplies=[],studyMemberships=[],failRoomList=true,failJoin=true,failReplies=true;const joinStudyCalls=[];
+ const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyModerationCalls=[];let studyControlFixture=false,studyRestrictionActive=false;const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,roomReplies=[],studyMemberships=[],failRoomList=true,failJoin=true,failReplies=true;const joinStudyCalls=[];
 
  // Keep browser fixtures isolated from live providers and third-party embeds.
  await context.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return host==='127.0.0.1'||host==='smartbridge-test.supabase.co'?route.continue():route.abort();});
@@ -96,7 +96,9 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/rest/v1/study_room_memberships') {assert.equal(url.searchParams.get('user_id'),'eq.'+profile.id);data=studyMemberships.map(room_id=>({room_id}));}
   if(url.pathname==='/rest/v1/rpc/study_participation_status') data={restricted:false};
   if(url.pathname==='/rest/v1/rpc/my_study_content') {const v=req.postDataJSON();data={posts:roomPosts.filter(p=>p.author_id===profile.id&&v.post_ids.includes(p.id)).map(p=>p.id),replies:roomReplies.filter(r=>r.author_id===profile.id&&v.reply_ids.includes(r.id)).map(r=>r.id)};}
-  if(url.pathname==='/rest/v1/rpc/study_control_centre') data={rooms:[],recent:[],posts:[],replies:[],reports:[],restrictions:[],report_total:0,can_restrict:profile.role==='admin'};
+  if(url.pathname==='/rest/v1/rpc/study_control_centre') data={rooms:[{id:'math',name:'Mathematics'}],recent:[],posts:[],replies:[],reports:studyControlFixture?[{id:'report-fixture',post_id:'post-fixture',reply_id:'reply-fixture',room_id:'math',reason:'privacy',priority:true,body:'Synthetic reported reply',created_at:'2026-10-13T10:00:00Z'}]:[],restrictions:studyRestrictionActive?[{user_id:'member-fixture',full_name:'Synthetic member',reason:'Fixture safety review'}]:[],report_total:studyControlFixture?53:0,can_restrict:profile.role==='admin'};
+  if(url.pathname==='/rest/v1/rpc/review_study_content'){studyModerationCalls.push(req.postDataJSON());data=true;}
+  if(url.pathname==='/rest/v1/rpc/set_study_member_restriction'){const args=req.postDataJSON();studyModerationCalls.push(args);studyRestrictionActive=args.restricted;data=true;}
   if(url.pathname==='/rest/v1/rpc/join_study_room') {
     const id=req.postDataJSON().chosen_room;joinStudyCalls.push(id);
     if(failJoin){status=503;data={message:'Temporary membership failure'};}else{await new Promise(resolve=>setTimeout(resolve,350));studyMemberships=[...new Set([...studyMemberships,id])];data=true;}
@@ -549,6 +551,27 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  console.log('PASS: legacy legal route redirects to actual content; staff roster/search/queued reminder/revocation and learner sharing controls');
  profile={...profile,role:'admin',is_super_admin:true};
  await page.goto('http://127.0.0.1:5173/admin');
+ // Verify the actual administrator controls target a reply and restrict study participation only.
+ studyControlFixture=true;
+ await page.getByLabel('Admin tools',{exact:true}).selectOption('study-moderation');
+ await page.getByRole('heading',{name:'Study Room Control Centre',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Open reports (53)',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Remove reported reply',exact:true}).click();
+ await page.getByText('Review saved',{exact:true}).waitFor();
+ assert.deepEqual(studyModerationCalls[0],{kind:'reply',target:'reply-fixture',decision:'rejected'});
+ await page.getByRole('button',{name:'Suspend member',exact:true}).click();
+ await page.getByLabel('Reason',{exact:true}).fill('Fixture safety review');
+ await page.getByRole('button',{name:'Confirm suspension',exact:true}).click();
+ await page.getByText('Study Room participation suspended',{exact:true}).waitFor();
+ assert.deepEqual(studyModerationCalls[1],{target_kind:'reply',target:'reply-fixture',restricted:true,reason:'Fixture safety review'});
+ await page.getByText('Synthetic member',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Restore access',exact:true}).click();
+ await page.getByLabel('Reason',{exact:true}).fill('Fixture restoration');
+ await page.getByRole('button',{name:'Confirm restoration',exact:true}).click();
+ await page.getByText('Study Room participation restored',{exact:true}).waitFor();
+ assert.deepEqual(studyModerationCalls[2],{target_kind:'member',target:'member-fixture',restricted:false,reason:'Fixture restoration'});
+ studyControlFixture=false;
+ console.log('PASS: admin study control centre true backlog, individual reply removal, restricted-member suspension and restoration controls');
  // A canceled test payment stays visible, without becoming real income or a confirmed refund.
  bookingRows=[{id:'test-booking',tutor_email:profile.email,tutor_id:profile.id,student_email:'learner@example.test',subject:'Tourism',status:'cancelled',amount:150,payment_status:'test_paid',payment_mode:'test',date:'2099-12-01',time:'10:00',duration_hours:1}];
  paymentOrderRows=[{id:'test-order',product:'booking',booking_id:'test-booking',status:'paid',mode:'test',amount_cents:15000,refund_status:'requested'}];
