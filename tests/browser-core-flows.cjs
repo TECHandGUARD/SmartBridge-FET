@@ -12,6 +12,7 @@ const assert=require('node:assert/strict');
  const errors=[]; const writes=[];
  const context=await browser.newContext();
  const page=await context.newPage(); page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message)});
+ const bookmarkResource='00000000-0000-4000-8000-000000009901',bookmarkId='00000000-0000-4000-8000-000000009902';let bookmarkFixture=false,bookmarkPresent=true;
  let profile={id:'00000000-0000-4000-8000-000000000101',email:'learner@example.test',full_name:'Test Learner',role:'user',onboarding_complete:false,is_active:true,is_super_admin:false};
  const authUser={id:profile.id,email:profile.email,user_metadata:{full_name:profile.full_name},aud:'authenticated',role:'authenticated'};
  const session={access_token:'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:authUser};
@@ -79,6 +80,13 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/rest/v1/tutor_directory') data=[tutor];
   if(url.pathname==='/rest/v1/tutor_bookings') data=bookingRows;
   if(url.pathname==='/rest/v1/payment_orders') data=paymentOrderRows;
+  if(url.pathname==='/rest/v1/study_sessions'&&profile.role==='student'&&url.searchParams.get('select')==='subject,date,hour') {const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));const today=parts.year+'-'+parts.month+'-'+parts.day;assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);data=sessions?[{subject:'Mathematics',date:today,hour:23}]:[];}
+  if(url.pathname==='/rest/v1/resource_bookmarks'&&bookmarkFixture){
+   assert.equal(url.searchParams.get('user_id'),'eq.'+profile.id);
+   if(req.method()==='DELETE'){assert.equal(url.searchParams.get('id'),'eq.'+bookmarkId);bookmarkPresent=false;data=[{id:bookmarkId}];}
+   else data=bookmarkPresent?[{id:bookmarkId,resource_uuid:bookmarkResource,resource_id:bookmarkResource,resource_title:'Saved worksheet fixture',subject:'Mathematics',grade:'Grade 12',created_at:'2026-12-21T12:00:00Z'}]:[];
+  }
+  if(url.pathname==='/rest/v1/resources'&&bookmarkFixture&&url.searchParams.get('id')==='eq.'+bookmarkResource){assert.equal(url.searchParams.get('is_approved'),'eq.true');data=[{id:bookmarkResource,title:'Saved worksheet fixture',subject:'Mathematics',grade:'Grade 12',type:'Worksheet',is_approved:true,is_premium:false}];}
   if(url.pathname==='/rest/v1/study_progress') data=sessions ? [{id:'progress-1',subject:'Mathematics',grade:'Grade 12',study_sessions:sessions,last_access:'2026-10-11'}] : [];
   if(url.pathname==='/rest/v1/rpc/create_booking') {
     const body=req.postDataJSON();bookingCalls.push(body);
@@ -231,10 +239,14 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  console.log('PASS: learner approves and revokes parent report access');
  await page.getByRole('button',{name:'My Progress',exact:true}).click();
  await page.getByRole('button',{name:'Track',exact:true}).click();
- await page.getByRole('combobox').nth(0).click();await page.getByRole('option',{name:/Mathematics/}).first().click();
+ await page.getByRole('combobox',{name:'Study session subject'}).filter({hasText:/Mathematics/}).waitFor();
+ await page.getByRole('combobox',{name:'Study session grade'}).filter({hasText:'Grade 12'}).waitFor();
  await page.getByRole('button',{name:'Log Study Session',exact:true}).click();
  await page.getByText(/^Study session logged!/).waitFor();
- assert.equal(sessionCalls.length,1);assert.ok(sessionCalls[0].request_id);
+ assert.equal(sessionCalls.length,1);assert.ok(sessionCalls[0].request_id);assert.equal(sessionCalls[0].chosen_grade,'Grade 12');assert.equal(sessionCalls[0].chosen_subject,'Mathematics');
+ await page.getByText('1 session',{exact:true}).waitFor();
+ await page.getByRole('region',{name:'My Progress Dashboard',exact:true}).getByText('Study activity by subject',{exact:true}).waitFor();
+ await page.getByRole('region',{name:'Study time heatmap by hour',exact:true}).locator('[title="1 session(s) on '+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(new Date().toLocaleString('en-US',{timeZone:'Africa/Johannesburg'})).getDay()]+' at 23:00"]').waitFor();
  console.log('PASS: progress tracker uses existing study-session records through one RPC');
  await page.getByRole('checkbox',{name:'Algebra',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('[role="checkbox"][aria-label="Algebra"]')?.getAttribute('aria-checked')==='true');
@@ -255,6 +267,17 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByText(/^Goal added successfully!/).waitFor();
  assert.ok(contractWrites.some(row=>row.week_start),'Goal saves with canonical fields');
  console.log('PASS: reminders and weekly goals use real schema fields and ownership IDs');
+ bookmarkFixture=true;
+ await page.goto('http://127.0.0.1:5173/student-dashboard?section=bookmarks');
+ await page.getByRole('link',{name:'Open saved resource',exact:true}).click();
+ await page.waitForURL('**/search?resource='+bookmarkResource);
+ await page.getByText('Saved worksheet fixture',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Saved worksheet fixture',{exact:true}).count(),1,'One resource must render exactly once');
+ await page.goto('http://127.0.0.1:5173/student-dashboard?section=bookmarks');
+ await page.getByRole('button',{name:'Remove bookmark Saved worksheet fixture',exact:true}).click();
+ await page.getByText('No saved resources yet.',{exact:true}).waitFor();
+ assert.equal(bookmarkPresent,false);bookmarkFixture=false;
+ console.log('PASS: owned bookmarked resource opens through approved search and removes with verified ownership');
  hasPremium=true;
  await page.goto('http://127.0.0.1:5173/student-dashboard?section=ai');
  const chatInput=page.getByPlaceholder('Ask about a CAPS concept, request a summary, or get practice questions…');

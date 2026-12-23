@@ -4,6 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Award, Loader2, AlertCircle, Shield } from 'lucide-react';
 import { toast } from 'sonner';
+import {useLearnerStudyActivity} from '@/hooks/useLearnerStudyActivity';
+import {studyActivity} from '@/lib/learner-study-activity';
 const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
 const ALL_BADGES = [{
   id: 'first_session',
@@ -58,7 +60,7 @@ const ALL_BADGES = [{
   category: 'Study',
   check: ({
     prog
-  }) => prog.length >= 3
+  }) => prog.filter(p=>Number(p.study_sessions)>0).length >= 3
 }, {
   id: 'all_rounder',
   emoji: '🎓',
@@ -67,7 +69,7 @@ const ALL_BADGES = [{
   category: 'Study',
   check: ({
     prog
-  }) => prog.length >= 5
+  }) => prog.filter(p=>Number(p.study_sessions)>0).length >= 5
 }, {
   id: 'grade12_hero',
   emoji: '🏆',
@@ -76,7 +78,7 @@ const ALL_BADGES = [{
   category: 'Study',
   check: ({
     prog
-  }) => prog.some(p => p.grade === 'Grade 12')
+  }) => prog.some(p => p.grade === 'Grade 12' && Number(p.study_sessions)>0)
 }, {
   id: 'first_quiz',
   emoji: '🧩',
@@ -220,11 +222,13 @@ export default function MilestoneBadges({
   user
 }) {
   const [earnedBadges, setEarnedBadges] = useState([]);
+  const activityQuery=useLearnerStudyActivity(user?.id);
+  const activeStreak=studyActivity(activityQuery.error?[]:activityQuery.data||[]).streak;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeCategory, setActiveCategory] = useState('All');
   const fetchAndProcessMilestones = useCallback(async () => {
-    if (!user?.email) {
+    if (!user?.id) {
       setLoading(false);
       return;
     }
@@ -234,74 +238,21 @@ export default function MilestoneBadges({
       const {
         data: prog,
         error: progError
-      } = await supabase.from('study_progress').select('study_sessions, grade, last_access').eq('user_email', user.email);
+      } = await supabase.from('study_progress').select('study_sessions, grade, last_access').eq('student_id', user.id);
       if (progError) throw progError;
       const {
         data: quizzes,
         error: quizError
-      } = await supabase.from('quiz_results').select('percentage').eq('student_email', user.email);
+      } = await supabase.from('quiz_results').select('percentage').eq('student_id', user.id).not('completed_at','is',null);
       if (quizError) throw quizError;
       const {
         data: bookings,
         error: bookingError
       } = await supabase.from('tutor_bookings').select('status').eq('student_email', user.email);
       if (bookingError) throw bookingError;
-      const rawDates = (prog || []).filter(p => p.last_access).map(p => p.last_access.split('T')[0]);
-      const uniqueSortedDates = [...new Set(rawDates)].sort((a, b) => new Date(b).getTime() - new Date(a).getTime());
-      let streak = 0;
-      if (uniqueSortedDates.length > 0) {
-        const todayStr = new Date().toISOString().split('T')[0];
-        const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-        if (uniqueSortedDates[0] === todayStr || uniqueSortedDates[0] === yesterdayStr) {
-          streak = 1;
-          for (let i = 1; i < uniqueSortedDates.length; i++) {
-            const dateCurrent = new Date(uniqueSortedDates[i - 1]).getTime();
-            const datePrevious = new Date(uniqueSortedDates[i]).getTime();
-            const dayDiff = (dateCurrent - datePrevious) / 86400000;
-            if (dayDiff === 1) {
-              streak++;
-            } else if (dayDiff > 1) {
-              break;
-            }
-          }
-        }
-      }
-      const ctx = {
-        prog: prog || [],
-        quizzes: quizzes || [],
-        bookings: bookings || [],
-        streak
-      };
-      const calculatedBadgeIds = ALL_BADGES.filter(b => b.check(ctx)).map(b => b.id);
-      setEarnedBadges(calculatedBadgeIds);
-      const currentBadges = user.badges || [];
-      const newlyEarned = calculatedBadgeIds.filter(b => !currentBadges.includes(b));
-      if (newlyEarned.length > 0) {
-        const updatedBadges = [...currentBadges, ...newlyEarned];
-        const {
-          error: updateError
-        } = await supabase.from('users').update({
-          badges: updatedBadges,
-          updated_at: new Date().toISOString()
-        }).eq('id', user.id);
-        if (updateError) throw updateError;
-        await Promise.resolve(supabase.from('activity_log').insert({
-          event_type: 'badges_earned',
-          user_email: user.email,
-          user_id: user.id || null,
-          description: `Earned ${newlyEarned.length} new badge(s)`,
-          metadata: {
-            badges: newlyEarned,
-            total_badges: calculatedBadgeIds.length
-          }
-        })).catch(() => {});
-        newlyEarned.forEach(badgeId => {
-          const matchedBadge = ALL_BADGES.find(b => b.id === badgeId);
-          if (matchedBadge) {
-            toast.success(`🏅 Badge Earned: ${matchedBadge.emoji} ${matchedBadge.label}!`);
-          }
-        });
-      }
+      const ctx={prog:prog||[],quizzes:quizzes||[],bookings:bookings||[],streak:activeStreak};
+      // Display activity-derived milestones; never rewrite the learner profile simply for opening a screen.
+      setEarnedBadges(ALL_BADGES.filter(b=>b.check(ctx)).map(b=>b.id));
     } catch (err) {
       console.error('Error processing badges:', err);
       setError(err.message || 'Failed to load badges');
@@ -309,7 +260,7 @@ export default function MilestoneBadges({
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user?.id,activeStreak]);
   useEffect(() => {
     fetchAndProcessMilestones();
   }, [fetchAndProcessMilestones]);
@@ -317,19 +268,19 @@ export default function MilestoneBadges({
   const filteredBadges = activeCategory === 'All' ? ALL_BADGES : ALL_BADGES.filter(b => b.category === activeCategory);
   const totalEarnedCount = earnedBadges.length;
   const earnedSet = new Set(earnedBadges);
-  if (loading) {
+  if (loading||activityQuery.isLoading) {
     return <Card className="border-border">
         <CardContent className="flex justify-center py-12">
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </CardContent>
       </Card>;
   }
-  if (error) {
+  if (error||activityQuery.error) {
     return <Card className="border-border">
         <CardContent className="flex flex-col items-center justify-center py-12 gap-2">
           <AlertCircle className="w-8 h-8 text-destructive" />
-          <p className="text-sm text-muted-foreground">{error}</p>
-          <button onClick={fetchAndProcessMilestones} className="px-4 py-2 bg-primary text-white rounded-lg text-sm hover:bg-primary/90">
+          <p className="text-sm text-muted-foreground">{error||'Study activity could not be loaded.'}</p>
+          <button onClick={()=>{void activityQuery.refetch();void fetchAndProcessMilestones();}} className="px-4 py-2 bg-primary text-white rounded-lg text-sm hover:bg-primary/90">
             Try Again
           </button>
         </CardContent>
@@ -341,7 +292,7 @@ export default function MilestoneBadges({
           <CardTitle className="text-base font-playfair flex items-center gap-2">
             <Award className="w-4 h-4 text-amber-500" /> Milestone Badges
             <Badge variant="outline" className="text-[9px] text-muted-foreground flex items-center gap-1">
-              <Shield className="w-3 h-3 text-green-500" /> Secure
+              <Shield className="w-3 h-3 text-green-500" /> Private
             </Badge>
           </CardTitle>
           <Badge className="bg-amber-100 text-amber-700 border-amber-200 text-xs dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800">
@@ -358,6 +309,7 @@ export default function MilestoneBadges({
                 </span>}
             </button>)}
         </div>
+        <p className="text-xs text-muted-foreground">Activity-based milestones; streaks use completed logs in the last 30 days, not school marks or qualifications.</p>
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-3 gap-2">
