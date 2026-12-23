@@ -25,7 +25,7 @@ const assert=require('node:assert/strict');
  const deferredRequests=[];
  const deferredTables=['simulations','sim_quizzes','flashcards','weak_concepts','student_analytics','forum_answers','chat_rooms','chat_typing_status','tutor_applications','student_requests','tutor_verification_requests','school_subject_averages','booking_reschedule_requests'];
  const tutor={id:'tutor-1',user_id:'tutor-user',user_email:'tutor@example.test',full_name:'Test Tutor',hourly_rate:100,subjects:['Mathematics'],grades:['Grade 12'],is_verified:true,is_active:true,rating:5};
- const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,roomReplies=[];
+ const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,roomReplies=[],studyMemberships=[],failRoomList=true,failJoin=true,failReplies=true;const joinStudyCalls=[];
 
  // Keep browser fixtures isolated from live providers and third-party embeds.
  await context.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return host==='127.0.0.1'||host==='smartbridge-test.supabase.co'?route.continue():route.abort();});
@@ -92,10 +92,14 @@ const assert=require('node:assert/strict');
   if(url.pathname.startsWith('/functions/')) {status=404;data={error:'Not available'};}
   // This flow tests deliberately paused checkout, with the actual catalogue shape.
   if(url.pathname==='/functions/v1/payment-gateways') {status=200;data={checkout_active:false,gateways:[]};}
-  if(url.pathname==='/rest/v1/study_rooms') data=[{id:'math',name:'Mathematics'}];
-  if(url.pathname==='/rest/v1/rpc/join_study_room') data=true;
-  if(url.pathname==='/rest/v1/study_room_posts') {assert.equal(url.searchParams.get('select').includes('author_email'),false);data=roomPosts;}
-  if(url.pathname==='/rest/v1/study_room_replies') data=roomReplies;
+  if(url.pathname==='/rest/v1/study_rooms') {if(failRoomList){failRoomList=false;status=503;data={message:'Temporary catalogue failure'};}else data=[{id:'acc',name:'Accounting'},{id:'math',name:'Mathematics'}];}
+  if(url.pathname==='/rest/v1/study_room_memberships') {assert.equal(url.searchParams.get('user_id'),'eq.'+profile.id);data=studyMemberships.map(room_id=>({room_id}));}
+  if(url.pathname==='/rest/v1/rpc/join_study_room') {
+    const id=req.postDataJSON().chosen_room;joinStudyCalls.push(id);
+    if(failJoin){failJoin=false;status=503;data={message:'Temporary membership failure'};}else{await new Promise(resolve=>setTimeout(resolve,350));studyMemberships=[...new Set([...studyMemberships,id])];data=true;}
+  }
+  if(url.pathname==='/rest/v1/study_room_posts') {assert.equal(url.searchParams.get('select').includes('author_email'),false);const id=url.searchParams.get('room_id').slice(3);assert.ok(studyMemberships.includes(id),'Board must not read a non-member room');data=roomPosts.filter(post=>post.room_id===id);}
+  if(url.pathname==='/rest/v1/study_room_replies') {if(failReplies){failReplies=false;status=503;data={message:'Temporary reply failure'};}else{const offset=Number(url.searchParams.get('offset')||0);data=roomReplies.slice(offset,offset+Number(url.searchParams.get('limit')||50));}}
   if(url.pathname==='/functions/v1/invoke-llm') {status=200;data={response:`## Female reproductive system
 
 The **ovaries** produce ova.
@@ -414,8 +418,27 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
 
  // Membership, failures and queued-content UI use the real endpoint contracts.
  await page.goto('http://127.0.0.1:5173/study-rooms');
+ await page.setViewportSize({width:320,height:900});
+ await page.getByText('Study rooms or your memberships could not be loaded. Please retry.',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Retry',exact:true}).click();
+ await page.getByRole('heading',{name:'Your subjects',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Mathematics',exact:true}).waitFor();
  await page.getByRole('button',{name:'Join study room',exact:true}).click();
+ await page.getByText('Unable to join this room. Check your connection and account eligibility, then retry.',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Join study room',exact:true}).click();
+ await page.getByRole('button',{name:'Joining…',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Accounting',exact:true}).isDisabled(),true,'Room switching must wait for the join result');
  await page.getByRole('heading',{name:'Approved note',exact:true}).waitFor();
+ assert.deepEqual(joinStudyCalls,['math','math']);
+ await page.getByRole('button',{name:'Accounting',exact:true}).click();
+ await page.getByRole('heading',{name:'Accounting',exact:true}).waitFor();
+ assert.equal(await page.getByRole('heading',{name:'Approved note',exact:true}).count(),0);
+ await page.getByRole('button',{name:'Mathematics Joined',exact:true}).click();
+ await page.getByRole('heading',{name:'Approved note',exact:true}).waitFor();
+ await page.reload();
+ await page.getByRole('heading',{name:'Approved note',exact:true}).waitFor();
+ assert.equal(joinStudyCalls.length,2,'Existing membership must survive page reload without another join');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Study rooms fit a 320px phone');
  await page.getByRole('button',{name:'New post',exact:true}).click();
  await page.getByLabel('Title',{exact:true}).fill('My queued note');
  await page.getByLabel('Your post',{exact:true}).fill('A useful explanation');
@@ -429,6 +452,9 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  assert.equal(studyCalls.length,2);assert.equal(studyCalls[0].request_id,studyCalls[1].request_id);
  await page.getByText('Awaiting review',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Replies (0)',exact:true}).click();
+ await page.getByText('Could not load replies. Please retry.',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Retry replies',exact:true}).click();
+ await page.getByText('No replies yet.',{exact:true}).waitFor();
  await page.getByLabel('Your reply',{exact:true}).fill('Helpful reply');
  await page.getByRole('button',{name:'Submit reply for review',exact:true}).click();
  await page.getByText('Helpful reply',{exact:true}).waitFor();
@@ -438,7 +464,8 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('button',{name:'Delete',exact:true}).click();
  await page.getByRole('button',{name:'Remove post',exact:true}).click();
  await page.getByRole('heading',{name:'My queued note',exact:true}).waitFor({state:'hidden'});
- console.log('PASS: study-room membership, fail-closed quotas, idempotent submission, queued replies, reports and withdrawal');
+ console.log('PASS: study-room personalized discovery, 320px layout, membership recovery and reload, reply retry, fail-closed quotas, idempotent submission, queued replies, reports and withdrawal');
+ await page.setViewportSize({width:1440,height:900});
 
  if(process.env.AUDIT_ALL_PAGES==='1' || process.argv.includes('--all-pages')) {
   const publicPages=['/privacy','/TermsOfService','/terms','/about-tech-guard','/forgot-password','/not-a-real-page'];
