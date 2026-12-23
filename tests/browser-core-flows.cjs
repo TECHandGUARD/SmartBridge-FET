@@ -17,6 +17,7 @@ const assert=require('node:assert/strict');
  let profile={id:'00000000-0000-4000-8000-000000000101',email:'learner@example.test',full_name:'Test Learner',role:'user',onboarding_complete:false,is_active:true,is_super_admin:false};
  const authUser={id:profile.id,email:profile.email,user_metadata:{full_name:profile.full_name},aud:'authenticated',role:'authenticated'};
  const session={access_token:'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:authUser};
+ const mfaCalls=[];let factorNumber=0;
  let failResult=true, failBooking=true, failOnboarding=false;
  let opportunitiesEnabled=true;
  let hasPremium=false;let examRows=[];const examWrites=[];
@@ -68,6 +69,29 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/auth/v1/user') data=authUser;
   if(url.pathname==='/rest/v1/rpc/my_feature_access') data=[{feature_key:'opportunities',is_enabled:opportunitiesEnabled,locked_message:'Opportunities are currently locked.'}];
   if(url.pathname==='/auth/v1/token') data=session;
+  if(url.pathname.startsWith('/auth/v1/factors')){
+   assert.equal(profile.role,'admin','Only the test admin uses authenticator setup');
+   authUser.factors ||= [];
+   const pieces=url.pathname.split('/').filter(Boolean),factorId=pieces[3],action=pieces[4];
+   mfaCalls.push({method:req.method(),factorId,action});
+   if(!factorId && req.method()==='POST'){
+    const body=req.postDataJSON();assert.equal(body.factor_type,'totp');
+    const id='00000000-0000-4000-8000-00000009'+String(++factorNumber).padStart(4,'0');
+    authUser.factors.push({id,factor_type:'totp',status:'unverified',friendly_name:body.friendly_name,created_at:new Date().toISOString()});
+    data={id,type:'totp',totp:{qr_code:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',secret:'SYNTHETICSETUPKEY',uri:'otpauth://totp/fixture'}};
+   }else if(action==='challenge')data={id:'fixture-challenge',type:'totp',expires_at:4102444800};
+   else if(action==='verify'){
+    const body=req.postDataJSON();assert.equal(body.challenge_id,'fixture-challenge');
+    if(body.code!=='123456'){status=400;data={message:'Invalid code',code:'mfa_verification_failed'};}
+    else{
+     authUser.factors=authUser.factors.map(f=>f.id===factorId?{...f,status:'verified'}:f);
+     session.access_token='eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:authUser.id,exp:4102444800,role:'authenticated',aal:'aal2',amr:[{method:'totp',timestamp:1}]})).toString('base64url')+'.test';
+     data=session;
+    }
+   }else if(req.method()==='DELETE'){
+    authUser.factors=authUser.factors.filter(f=>f.id!==factorId);data={id:factorId};
+   }
+  }
   if(url.pathname==='/rest/v1/users') data=req.headers().accept?.includes('vnd.pgrst.object')?profile:[profile];
   if(url.pathname==='/rest/v1/rpc/complete_onboarding') {if(failOnboarding){failOnboarding=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Setup temporarily unavailable. Please retry.'})});return;}writes.push(req.postDataJSON());const chosen=req.postDataJSON().requested_role;profile={...profile,role:chosen.includes('tutor')?'tutor_pending':chosen,onboarding_complete:true};data=profile;}
   if(url.pathname==='/rest/v1/quizzes') data=[{id:'quiz-1',title:'Test Quiz',subject:'Mathematics',grade:'Grade 12',questions:[{question:'Test question?',options:['A','B','C','D'],correct_index:0,explanation:'Test explanation'}]}];
@@ -655,6 +679,51 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByText('Document deleted.',{exact:true}).waitFor();
  assert.equal(legalRows.length,0);
  console.log('PASS: administrator document create, private audience guard, versioned edit and delete');
+
+ // Administrator-only setup pilot: no claim of enforced server MFA at this stage.
+ await page.goto('http://127.0.0.1:5173/admin');
+ await page.getByRole('link',{name:'Account security',exact:true}).click();
+ await page.getByRole('heading',{name:'Administrator security'}).waitFor();
+ await page.getByText('Password-only session',{exact:true}).waitFor();
+ await page.getByLabel('Device nickname').fill('Primary fixture');
+ await page.getByRole('button',{name:'Start setup',exact:true}).click();
+ await page.getByRole('img',{name:'Private authenticator setup QR code'}).waitFor();
+ await page.getByLabel('Six-digit authenticator code').fill('000000');
+ await page.getByRole('button',{name:'Confirm setup'}).click();
+ await page.getByRole('alert').filter({hasText:'Could not verify the code'}).waitFor();
+ assert.equal(await page.getByLabel('Six-digit authenticator code').inputValue(),'');
+ await page.getByLabel('Six-digit authenticator code').fill('123456');
+ await page.getByRole('button',{name:'Confirm setup'}).click();
+ await page.getByText('Second factor verified',{exact:true}).waitFor();
+ await page.getByRole('img',{name:'Private authenticator setup QR code'}).waitFor({state:'hidden'});
+ assert.equal(await page.getByRole('button',{name:'Remove this device'}).count(),0);
+ await page.getByLabel('Device nickname').fill('Backup fixture');
+ await page.getByRole('button',{name:'Start setup',exact:true}).click();
+ await page.getByRole('img',{name:'Private authenticator setup QR code'}).waitFor();
+ await page.getByLabel('Six-digit authenticator code').fill('123456');
+ await page.getByRole('button',{name:'Confirm setup'}).click();
+ await page.getByText(/2 verified authenticators on this account/).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Remove this device'}).count(),1);
+ assert.equal(await page.evaluate(()=>Object.values(localStorage).some(value=>value.includes('SYNTHETICSETUPKEY'))),false);
+ await page.getByRole('button',{name:'Remove this device'}).click();
+ await page.getByRole('button',{name:'Keep device'}).click();
+ assert.equal(authUser.factors.length,2);
+ // Leaving a partially completed setup removes the local QR/secret; the user can discard it after return.
+ await page.getByLabel('Device nickname').fill('Abandoned fixture');
+ await page.getByRole('button',{name:'Start setup',exact:true}).click();
+ await page.getByRole('img',{name:'Private authenticator setup QR code'}).waitFor();
+ await page.reload();
+ await page.getByRole('button',{name:'Discard incomplete setup'}).waitFor();
+ assert.equal(await page.getByRole('img',{name:'Private authenticator setup QR code'}).count(),0);
+ await page.getByRole('button',{name:'Discard incomplete setup'}).click();
+ await page.getByText('Incomplete setup removed.',{exact:true}).waitFor();
+ assert.equal(authUser.factors.length,2);
+ profile={...profile,role:'student',is_super_admin:false};
+ const beforeMfaCalls=mfaCalls.length;
+ await page.goto('http://127.0.0.1:5173/admin/security');
+ await page.waitForURL('http://127.0.0.1:5173/');
+ assert.equal(mfaCalls.length,beforeMfaCalls);
+ console.log('PASS: protected authenticator setup route, invalid-code retry, backup requirement, abandoned setup and learner denial');
 
  assert.deepEqual(errors,[]);
  assert.deepEqual(deferredRequests,[],'Deferred features must not query unfinished backend tables');

@@ -1,7 +1,7 @@
 // Real, disposable Auth/PostgREST/Storage/Edge services on the CI runner only.
 const fs=require('node:fs');const os=require('node:os');const path=require('node:path');
 const {execFile,spawn}=require('node:child_process');const {promisify}=require('node:util');
-const {randomUUID}=require('node:crypto');const assert=require('node:assert/strict');
+const {randomUUID,createHmac}=require('node:crypto');const assert=require('node:assert/strict');
 const {createClient}=require('@supabase/supabase-js');
 const execute=promisify(execFile);const root=fs.mkdtempSync(path.join(os.tmpdir(),'smartbridge-services-'));
 const cli=process.env.SUPABASE_TEST_CLI||'supabase';let worker;
@@ -12,8 +12,19 @@ function ok(result){if(result.error)throw new Error('Local API request failed: '
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 (async()=>{try{
  fs.cpSync(path.resolve('supabase'),path.join(root,'supabase'),{recursive:true});
+ // This activation function exists ONLY in the temporary test database. The application has no such RPC.
+ fs.writeFileSync(path.join(root,'supabase/migrations/20991231000000_test_admin_assurance_toggle.sql'),`
+ create function public.test_only_admin_assurance_set(p_required boolean) returns void
+ language plpgsql security definer set search_path='' as $$begin
+ if auth.role() is distinct from 'service_role' then raise exception 'Fixture service only' using errcode='42501';end if;
+ update smartbridge_private.admin_assurance_control set required=p_required where singleton;
+ end$$;
+ revoke all on function public.test_only_admin_assurance_set(boolean) from public,anon,authenticated;
+ grant execute on function public.test_only_admin_assurance_set(boolean) to service_role;
+ `);
+
  const config=path.join(root,'supabase/config.toml');
- fs.appendFileSync(config,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
+ fs.appendFileSync(config,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
  await command(['start','--exclude','studio,imgproxy,postgres-meta,logflare,vector,supavisor']);
  const status=JSON.parse((await command(['status','-o','json'])).stdout);
  const url=localOnly(status.API_URL);assert.ok(status.ANON_KEY&&status.SERVICE_ROLE_KEY,'Local legacy test keys required');
@@ -472,6 +483,104 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  assert.equal(ok(await staff.client.rpc('get_counselor_dashboard')).students.length,0);
  assert.ok((await staff.client.rpc('queue_counselor_reminder',{learner_id:student.id})).error);
  console.log('PASS: real staff assignment, learner consent/revocation, scoped roster, daily reminder deduplication and Realtime delivery');
+
+ // Rehearse account recovery on disposable Auth only. No generated secrets or codes are logged.
+ const mfaEmail=randomUUID()+'@example.invalid',mfaPassword='Local-'+randomUUID()+'-9!';
+ const setupClient=createClient(url,status.ANON_KEY,options);
+ const setupAccount=ok(await setupClient.auth.signUp({email:mfaEmail,password:mfaPassword}));
+ ok(await admin.from('users').update({role:'admin'}).eq('id',setupAccount.user.id));
+ const assurance=async client=>ok(await client.auth.mfa.getAuthenticatorAssuranceLevel()).currentLevel;
+ assert.equal(await assurance(setupClient),'aal1');
+ const lastSlot=new Map();
+ async function otp(factor){
+  let slot=Math.floor(Date.now()/30000);
+  // Avoid TOTP replay across independent sign-ins and the boundary of the validity window.
+  if(lastSlot.get(factor.id)===slot || Date.now()%30000>27000){
+   await new Promise(resolve=>setTimeout(resolve,30000-Date.now()%30000+600));
+   slot=Math.floor(Date.now()/30000);
+  }
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',secret=factor.totp.secret.toUpperCase().replace(/=+$/,'');
+  let bits=0,acc=0;const key=[];
+  for(const letter of secret){const value=alphabet.indexOf(letter);assert.ok(value>=0,'Invalid synthetic TOTP encoding');acc=(acc<<5)|value;bits+=5;if(bits>=8){bits-=8;key.push((acc>>>bits)&255);}}
+  const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(slot));
+  const hash=createHmac('sha1',Buffer.from(key)).update(counter).digest();
+  const offset=hash.at(-1)&15;
+  lastSlot.set(factor.id,slot);
+  return String((hash.readUInt32BE(offset)&0x7fffffff)%1000000).padStart(6,'0');
+ }
+ const enrollFactor=async (client,name)=>{
+  const factor=ok(await client.auth.mfa.enroll({factorType:'totp',friendlyName:name}));
+  assert.ok(factor.totp.qr_code.startsWith('data:image/svg+xml'));
+  ok(await client.auth.mfa.challengeAndVerify({factorId:factor.id,code:await otp(factor)}));
+  assert.equal(await assurance(client),'aal2');return factor;
+ };
+ const primary=await enrollFactor(setupClient,'Primary synthetic device');
+ const backup=await enrollFactor(setupClient,'Independent synthetic backup');
+ assert.equal(ok(await setupClient.auth.mfa.listFactors()).totp.length,2);
+ async function fresh(password=mfaPassword){
+  const client=createClient(url,status.ANON_KEY,options);
+  ok(await client.auth.signInWithPassword({email:mfaEmail,password}));
+  assert.equal(await assurance(client),'aal1','A fresh password sign-in alone must not be second-factor verified');
+  return client;
+ }
+ const primaryLogin=await fresh();
+ ok(await primaryLogin.auth.mfa.challengeAndVerify({factorId:primary.id,code:await otp(primary)}));
+ assert.equal(await assurance(primaryLogin),'aal2');
+ const backupLogin=await fresh();
+ assert.ok((await backupLogin.auth.mfa.unenroll({factorId:primary.id})).error,'Password-only session cannot remove verified factor');
+ ok(await backupLogin.auth.mfa.challengeAndVerify({factorId:backup.id,code:await otp(backup)}));
+ assert.equal(await assurance(backupLogin),'aal2');
+ ok(await backupLogin.auth.mfa.unenroll({factorId:primary.id}));
+ const remaining=ok(await backupLogin.auth.mfa.listFactors()).totp;
+ assert.equal(remaining.length,1);assert.equal(remaining[0].id,backup.id);
+ // Factor removal can lower assurance, so refresh/verify the remaining factor before replacing it.
+ if(await assurance(backupLogin)!=='aal2')ok(await backupLogin.auth.mfa.challengeAndVerify({factorId:backup.id,code:await otp(backup)}));
+ const replacement=await enrollFactor(backupLogin,'Replacement synthetic device');
+ assert.equal(ok(await backupLogin.auth.mfa.listFactors()).totp.length,2);
+ const replacementLogin=await fresh();
+ ok(await replacementLogin.auth.mfa.challengeAndVerify({factorId:replacement.id,code:await otp(replacement)}));
+ assert.equal(await assurance(replacementLogin),'aal2');
+ const recoveryLink=ok(await admin.auth.admin.generateLink({type:'recovery',email:mfaEmail}));
+ const resetClient=createClient(url,status.ANON_KEY,options);
+ ok(await resetClient.auth.verifyOtp({token_hash:recoveryLink.properties.hashed_token,type:'recovery'}));
+ assert.equal(await assurance(resetClient),'aal1','Password recovery does not verify a second factor');
+ assert.equal(ok(await resetClient.auth.mfa.listFactors()).totp.length,2);
+ assert.ok((await resetClient.auth.mfa.unenroll({factorId:backup.id})).error,'Recovery alone cannot remove a verified factor');
+ console.log('PASS: disposable Auth independent TOTP factors, fresh sign-ins, lost-factor replacement and recovery assurance; mandatory application enforcement is not part of this pilot');
+ // AAL2 must also be checked at the database boundary. Gate starts off in the real migration.
+ assert.deepEqual(ok(await resetClient.rpc('admin_assurance_status')),{required:false,verified:false});
+ const scopedStaff=await account('student');
+ assert.equal(ok(await replacementLogin.rpc('set_staff_account',{p_email:scopedStaff.email,p_permissions:['resources'],p_enabled:true,p_expected_version:0})),true);
+ assert.ok((await resetClient.rpc('test_only_admin_assurance_set',{p_required:true})).error,'Browser admin cannot turn enforcement on or off');
+ ok(await admin.rpc('test_only_admin_assurance_set',{p_required:true}));
+ assert.deepEqual(ok(await resetClient.rpc('admin_assurance_status')),{required:true,verified:false});
+ assert.deepEqual(ok(await replacementLogin.rpc('admin_assurance_status')),{required:true,verified:true});
+ assert.equal(ok(await resetClient.rpc('is_admin',{user_id:setupAccount.user.id})),false);
+ assert.equal(ok(await replacementLogin.rpc('is_admin',{user_id:setupAccount.user.id})),true);
+ assert.ok((await resetClient.rpc('staff_account_roster')).error,'Password recovery alone cannot access administrator roster');
+ assert.ok((await resetClient.rpc('set_staff_account',{p_email:scopedStaff.email,p_permissions:['announcements'],p_enabled:true,p_expected_version:1})).error);
+ assert.ok((await resetClient.rpc('set_payment_gateway',{provider_key:'yoco',is_enabled:false,chosen_mode:'test',display_priority:0})).error);
+ const plan=ok(await replacementLogin.from('subscription_prices').select('amount_cents,revision').eq('product','student').single());
+ assert.ok((await resetClient.rpc('set_subscription_price',{product_key:'student',new_amount_cents:plan.amount_cents+100,expected_revision:plan.revision})).error);
+ assert.ok((await resetClient.from('feature_toggles').insert({feature_key:'mfa-fixture-denied',label:'Synthetic fixture',is_enabled:false})).error);
+ assert.ok(Array.isArray(ok(await replacementLogin.rpc('staff_account_roster')).accounts));
+ assert.equal(ok(await replacementLogin.rpc('set_payment_gateway',{provider_key:'yoco',is_enabled:false,chosen_mode:'test',display_priority:0})),true);
+ const updatedPlan=ok(await replacementLogin.rpc('set_subscription_price',{product_key:'student',new_amount_cents:plan.amount_cents+100,expected_revision:plan.revision}));
+ assert.equal(updatedPlan.amount_cents,plan.amount_cents+100);
+ ok(await replacementLogin.from('feature_toggles').insert({feature_key:'mfa-fixture-allowed',label:'Synthetic fixture',is_enabled:false}));
+ assert.ok(Array.isArray(ok(await scopedStaff.client.rpc('staff_resource_queue'))),'Scoped staff can still do authorized work');
+ assert.ok((await scopedStaff.client.rpc('staff_account_roster')).error,'Scoped staff never gain full admin');
+ const learnerFactor=await enrollFactor(other.client,'Learner synthetic authenticator');
+ assert.equal(await assurance(other.client),'aal2');
+ assert.equal(ok(await other.client.rpc('is_admin',{user_id:other.id})),false);
+ assert.ok((await other.client.rpc('admin_assurance_status')).error);
+ assert.ok((await other.client.rpc('set_payment_gateway',{provider_key:'yoco',is_enabled:false,chosen_mode:'test',display_priority:0})).error);
+ assert.ok(learnerFactor.id);
+ ok(await admin.from('users').update({is_active:false}).eq('id',setupAccount.user.id));
+ assert.equal(ok(await replacementLogin.rpc('is_admin',{user_id:setupAccount.user.id})),false,'Role/account is checked at request time even with a previously verified session');
+ assert.ok((await replacementLogin.rpc('staff_account_roster')).error);
+ console.log('PASS: real database assurance prototype denies password recovery, forged capability, disabled verified administrator and MFA learner; authorized admin and scoped staff remain functional');
+
 
 
 }finally{worker?.kill('SIGTERM');try{await command(['stop']);}catch{}fs.rmSync(root,{recursive:true,force:true});}})().catch(error=>{console.error(clean(error.message));process.exitCode=1;});
