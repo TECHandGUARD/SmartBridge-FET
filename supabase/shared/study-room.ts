@@ -30,7 +30,7 @@ export function studyRoomHandler(action:'posts'|'replies'|'reports'|'quota',slug
    }else {
     payload.post_id=uuid(body.post_id,'post_id');
     if(action==='replies'){payload.body=text(body.body,'body',5000);payload.request_id=uuid(body.request_id,'request_id');}
-    else {payload.reason=text(body.reason,'reason',20);if(!reasons.has(String(payload.reason)))failure(400,'Invalid report reason');payload.comment=body.comment?text(body.comment,'comment',1000):null;}
+    else {if(body.reply_id)payload.reply_id=uuid(body.reply_id,'reply_id');payload.reason=text(body.reason,'reason',20);if(!reasons.has(String(payload.reason)))failure(400,'Invalid report reason');payload.comment=body.comment?text(body.comment,'comment',1000):null;}
    }
    const {data,error}=await client.rpc('submit_study_content',{actor_id:actor.id,action_name:action,payload});
    if(error){if(error.message==='Study action limit reached')failure(429,'Study action limit reached');failure(403,'Study action unavailable; check room membership and post status');}
