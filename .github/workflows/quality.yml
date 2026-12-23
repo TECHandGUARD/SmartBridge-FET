@@ -70,7 +70,18 @@ jobs:
           version: 2.120.0
       - run: npm ci --include=dev
       - run: npx playwright install --with-deps chromium
-      - run: node tests/local-supabase-services.cjs
+      - name: Install disposable networking tools (PR only)
+        if: github.event_name == 'pull_request'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends coturn socat
+          sudo systemctl stop coturn.service || true
+      - name: Verify classroom across isolated network paths
+        if: github.event_name == 'pull_request'
+        run: bash tests/ci-isolated-classroom-networks.sh
+      - name: Verify disposable local services
+        if: github.event_name != 'pull_request'
+        run: node tests/local-supabase-services.cjs
   encrypted-relay:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
