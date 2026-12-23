@@ -1,65 +1,18 @@
 import {Badge} from '@/components/ui/badge';
-import React, { useState, useEffect, useCallback } from 'react';
-import { supabase } from '@/lib/supabase';
+import {useLearnerStudyActivity} from '@/hooks/useLearnerStudyActivity';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Clock, Loader2, AlertCircle, Info, Shield } from 'lucide-react';
-import { toast } from 'sonner';
+import { studyActivity } from '@/lib/learner-study-activity';
 const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
+const HOURS=Array.from({length:24},(_,i)=>i);
 export default function StudyHeatmap({
   user
 }) {
-  const [heatmap, setHeatmap] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const fetchStudySessionHeatmap = useCallback(async () => {
-    if (!user?.email) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setLoading(true);
-      setError(null);
-      const {
-        data,
-        error: dbError
-      } = await supabase.from('study_sessions').select('session_date:date, session_hour:hour').eq('student_id', user.id).eq('is_completed', true);
-      if (dbError) throw dbError;
-      const sessions = data || [];
-      const calculatedHeatmap = {};
-      sessions.forEach(s => {
-        if (!s.session_date || s.session_hour === undefined) return;
-        const dateObj = new Date(s.session_date);
-        const rawDay = dateObj.getDay();
-        const dayIdx = rawDay === 0 ? 6 : rawDay - 1;
-        const key = `${dayIdx}-${s.session_hour}`;
-        calculatedHeatmap[key] = (calculatedHeatmap[key] || 0) + 1;
-      });
-      setHeatmap(calculatedHeatmap);
-      if (user?.email) {
-        await Promise.resolve(supabase.from('activity_log').insert({
-          event_type: 'heatmap_viewed',
-          user_email: user.email,
-          user_id: user.id || null,
-          description: 'Viewed study heatmap',
-          metadata: {
-            total_sessions: sessions.length,
-            unique_hours: Object.keys(calculatedHeatmap).length
-          }
-        })).catch(() => {});
-      }
-    } catch (err) {
-      console.error('Heatmap mapping failure:', err);
-      setError(err.message || 'Failed to load study heatmap data');
-      toast.error('Failed to load heatmap');
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
-  useEffect(() => {
-    fetchStudySessionHeatmap();
-  }, [fetchStudySessionHeatmap]);
+  const {data=[],isLoading:loading,error:failure,refetch:fetchStudySessionHeatmap}=useLearnerStudyActivity(user?.id);
+  const error=failure?'Failed to load study activity':null;
+  const activity=studyActivity(error?[]:data);
+  const heatmap=activity.heatmap,totalLogs=activity.completedLogs,daysStudied=activity.studyDays,limited=data.length===1000;
   const maxCountValue = Math.max(1, ...Object.values(heatmap));
   const getCellColorClass = count => {
     if (!count) return 'bg-muted/30 border-border dark:bg-muted/20';
@@ -88,7 +41,7 @@ export default function StudyHeatmap({
           </Badge>
         </div>
         <p className="text-[10px] text-muted-foreground mt-0.5">
-          Shows your study patterns by day and hour
+          Completed study logs in the last 30 days (South African time). Logs do not measure minutes or mastery.
         </p>
       </CardHeader>
 
@@ -97,13 +50,14 @@ export default function StudyHeatmap({
         {error && <div className="p-3 mb-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs font-semibold flex items-center gap-2 dark:bg-red-950/20 dark:border-red-800 dark:text-red-300">
             <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
             <span>{error}</span>
-            <button onClick={fetchStudySessionHeatmap} className="ml-auto text-primary hover:underline font-medium">
+            <button onClick={()=>void fetchStudySessionHeatmap()} className="ml-auto text-primary hover:underline font-medium">
               Retry
             </button>
           </div>}
 
-        <div className="overflow-x-auto pb-2">
-          <div className="min-w-[440px] px-1">
+        {limited&&!error&&<p role="status" className="text-xs">Showing the latest 1,000 completed logs in this period.</p>}
+        <div className="min-w-0 overflow-x-auto pb-2" role="region" aria-label="Study time heatmap by hour" tabIndex={0}>
+          <div className="min-w-[640px] px-1">
 
             {}
             <div className="flex gap-1 mb-1.5 ml-9">
@@ -125,31 +79,31 @@ export default function StudyHeatmap({
               </div>)}
 
             {}
-            {Object.keys(heatmap).length > 0 && !error && <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-border">
+            {totalLogs > 0 && !error && <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-border">
                 <div className="text-center">
                   <p className="text-xs font-black text-foreground">
-                    {Object.keys(heatmap).length}
+                    {daysStudied}
                   </p>
-                  <p className="text-[9px] text-muted-foreground">Active Hours</p>
+                  <p className="text-[9px] text-muted-foreground">Days Studied</p>
                 </div>
                 <div className="text-center">
                   <p className="text-xs font-black text-foreground">
-                    {Object.values(heatmap).reduce((a, b) => a + b, 0)}
+                    {totalLogs}
                   </p>
-                  <p className="text-[9px] text-muted-foreground">Total Sessions</p>
+                  <p className="text-[9px] text-muted-foreground">Completed Logs</p>
                 </div>
                 <div className="text-center">
                   <p className="text-xs font-black text-foreground">
                     {maxCountValue}
                   </p>
-                  <p className="text-[9px] text-muted-foreground">Peak Hour Sessions</p>
+                  <p className="text-[9px] text-muted-foreground">Peak Hour Logs</p>
                 </div>
               </div>}
 
             {}
             <div className="flex items-center justify-between gap-4 mt-3 pt-2 border-t border-border flex-wrap">
               <p className="text-[10px] text-muted-foreground flex items-center gap-1 font-medium">
-                <Info className="w-3.5 h-3.5 text-muted-foreground" /> Hover over cells to see session details.
+                <Info className="w-3.5 h-3.5 text-muted-foreground" /> Scroll to see all 24 hours; hover for counts.
               </p>
 
               <div className="flex items-center gap-1.5 ml-auto">
@@ -160,8 +114,8 @@ export default function StudyHeatmap({
             </div>
 
             {}
-            {Object.keys(heatmap).length === 0 && !error && <p className="text-xs font-medium text-muted-foreground text-center py-6 border border-dashed border-border bg-muted/20 rounded-xl mt-3">
-                No study sessions logged yet. Activity tracks automatically as you study.
+            {totalLogs === 0 && !error && <p className="text-xs font-medium text-muted-foreground text-center py-6 border border-dashed border-border bg-muted/20 rounded-xl mt-3">
+                No completed study logs in the last 30 days. Use Track after studying.
               </p>}
           </div>
         </div>

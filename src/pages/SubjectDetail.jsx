@@ -168,11 +168,11 @@ export default function SubjectDetail() {
       });
       if (resourcesError) throw resourcesError;
       setResources(data || []);
-      if (CONFIG.ENABLE_BOOKMARKS && user?.email) {
+      if (CONFIG.ENABLE_BOOKMARKS && user?.id) {
         const {
           data: bookmarkData,
           error: bookmarkError
-        } = await supabase.from('resource_bookmarks').select('resource_id').eq('user_email', user.email);
+        } = await supabase.from('resource_bookmarks').select('resource_id').eq('user_id', user.id);
         if (!bookmarkError && bookmarkData) {
           setBookmarked(new Set(bookmarkData.map(b => b.resource_id)));
         }
@@ -184,12 +184,12 @@ export default function SubjectDetail() {
     } finally {
       setLoading(false);
     }
-  }, [subject, user?.email]);
+  }, [subject, user?.id]);
   useEffect(() => {
     loadResources();
   }, [loadResources]);
   const toggleBookmark = async resource => {
-    if (!user) {
+    if (!user?.id) {
       toast.error(CONFIG.MESSAGES.SIGN_IN_REQUIRED);
       return;
     }
@@ -210,6 +210,8 @@ export default function SubjectDetail() {
           error
         } = await supabase.from('resource_bookmarks').insert({
           user_email: user.email,
+          user_id: user.id,
+          resource_uuid: resource.id,
           resource_id: resource.id,
           resource_title: resource.title,
           subject: resource.subject,
