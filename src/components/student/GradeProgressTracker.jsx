@@ -3,6 +3,8 @@ import { supabase } from '@/lib/supabaseClient';
 import { SUBJECTS } from '@/lib/subjects';
 import { readStudyProfile } from '@/components/student/LearnerStudyProfile';
 import { Link } from 'react-router-dom';
+import {useQueryClient} from '@tanstack/react-query';
+import {learnerStudyActivityKey} from '@/hooks/useLearnerStudyActivity';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -14,6 +16,7 @@ const GRADES = ['Grade 10', 'Grade 11', 'Grade 12'];
 export default function GradeProgressTracker({
   user
 }) {
+  const queryClient=useQueryClient();
   const logRequest = useRef(null);
   const writeInFlight=useRef(false);
   const profile=readStudyProfile(user?.user_metadata?.learner_study_profile);
@@ -78,6 +81,7 @@ export default function GradeProgressTracker({
       });
       if (error) throw error;
       logRequest.current = null;
+      void queryClient.invalidateQueries({queryKey:learnerStudyActivityKey(user.id)});
       await loadProgress();
       setShowForm(false);
       setForm(initialForm());
