@@ -14,6 +14,14 @@ do $$begin
 end;$$;
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
+do $$declare a text;b text;other_room text;actor uuid:='00000000-0000-4000-8000-000000000701';begin
+ a:=smartbridge_private.study_member_alias('math',actor);
+ if a !~ '^Member [A-F0-9]{12}$' or a<>smartbridge_private.study_member_alias('math',actor) or a='Member '||upper(substr(md5('math:'||actor::text),1,12)) then raise exception 'Room token not stable or still predictable';end if;
+ select id into other_room from public.study_rooms where id<>'math' limit 1;
+ if other_room is not null and a=smartbridge_private.study_member_alias(other_room,actor) then raise exception 'Room token reused across rooms';end if;
+ b:=smartbridge_private.study_member_alias('math','00000000-0000-4000-8000-000000000702');
+ if b=a then raise exception 'Two participants received same token';end if;
+end;$$;
 select public.submit_study_content('00000000-0000-4000-8000-000000000701','posts','{"room_id":"math","type":"Note","title":"Test note","body":"Explain differentiation","request_id":"00000000-0000-4000-8000-000000000711"}');
 do $$declare result jsonb;begin
  result:=public.submit_study_content('00000000-0000-4000-8000-000000000701','posts','{"room_id":"math","type":"Note","title":"Test note","body":"Explain differentiation","request_id":"00000000-0000-4000-8000-000000000711"}');
@@ -41,6 +49,9 @@ do $$begin
  begin perform author_id from public.study_room_posts;raise exception 'Private author ID exposed';exception when insufficient_privilege then null;end;
  begin perform author_id from public.study_room_replies;raise exception 'Private reply author ID exposed';exception when insufficient_privilege then null;end;
  begin perform author_email from public.study_room_posts;raise exception 'Private author email exposed';exception when insufficient_privilege then null;end;
+ begin perform actor_id from smartbridge_private.study_member_aliases;raise exception 'Private room alias mapping exposed';exception when insufficient_privilege then null;end;
+ begin perform smartbridge_private.study_member_alias('math',auth.uid());raise exception 'Client accessed alias allocator';exception when insufficient_privilege then null;end;
+
  begin insert into public.study_room_posts(room_id,subject,author_name,author_email,author_id,body) values('math','Mathematics','Fake','fake@example.test','00000000-0000-4000-8000-000000000702','bypass');raise exception 'Direct unmoderated post inserted';exception when insufficient_privilege then null;end;
 end;$$;
 set local role service_role;

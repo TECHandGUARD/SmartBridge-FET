@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/discovery.mjs",
     "lint": "eslint src --quiet",
     "lint:fix": "eslint src --fix",
     "typecheck": "tsc -p ./jsconfig.json",

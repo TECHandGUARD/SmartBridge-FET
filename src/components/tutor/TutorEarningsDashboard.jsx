@@ -1,3 +1,4 @@
+import MoneyRequestActions, {useMoneyRequestStatuses} from '@/components/finance/MoneyRequestActions';
 import ReleaseGate from '@/components/operations/ReleaseGate';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -34,12 +35,13 @@ function getNextPayoutDate() {
 
 function TutorEarningsDashboardImplementation({ user, onRequestPayout = undefined }) {
   const [bookings, setBookings] = useState([]);
+  const financeRequest = useMoneyRequestStatuses(bookings, user?.id);
   const [payouts, setPayouts] = useState([]);
   const [bankDetails, setBankDetails] = useState(null);
   const [period, setPeriod] = useState('all');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [requestingPayout, setRequestingPayout] = useState(false);
+  const [showYocoRequests, setShowYocoRequests] = useState(false);
   const [showBankModal, setShowBankModal] = useState(false);
   const [bankForm, setBankForm] = useState({
     bank_name: '', account_number: '', account_holder: '', branch_code: ''
@@ -136,45 +138,9 @@ function TutorEarningsDashboardImplementation({ user, onRequestPayout = undefine
     }
   };
 
-  const requestPayout = async () => {
-    if (!bankDetails?.account_number) {
-      toast.error('Please add your bank details before requesting a payout');
-      setShowBankModal(true);
-      return;
-    }
-
-    const pendingAmount = completed.reduce((s, b) => s + (b.amount || 0), 0) -
-                          payouts.filter(p => p.status === 'paid').reduce((s, p) => s + p.amount, 0);
-
-    if (pendingAmount < MIN_PAYOUT_THRESHOLD) {
-      toast.error(`Minimum payout amount is R${MIN_PAYOUT_THRESHOLD}. Current pending: R${pendingAmount}`);
-      return;
-    }
-
-    setRequestingPayout(true);
-    try {
-      const { error } = await supabase
-        .from('tutor_payouts')
-        .insert({
-          tutor_email: user.email,
-          tutor_name: user.full_name,
-          amount: pendingAmount,
-          status: 'pending',
-          booking_reference: `PAYOUT_${Date.now()}`,
-          created_at: new Date().toISOString()
-        });
-
-      if (error) throw error;
-
-      toast.success(`Payout request submitted for R${pendingAmount}. Admin will process within 3-5 business days.`);
-      if (onRequestPayout) onRequestPayout();
-      loadData(); // Refresh data
-    } catch (err) {
-      console.error('Error requesting payout:', err);
-      toast.error('Failed to request payout');
-    } finally {
-      setRequestingPayout(false);
-    }
+  const requestPayout = () => {
+    setShowYocoRequests(true);
+    void financeRequest.refresh();
   };
 
   const filteredBookings = useMemo(() => {
@@ -336,8 +302,8 @@ function TutorEarningsDashboardImplementation({ user, onRequestPayout = undefine
             <Button size="sm" variant="outline" onClick={exportEarningsCSV} className="gap-1.5 h-8" disabled={bookings.length === 0}>
               <Download className="w-3.5 h-3.5" /> Export
             </Button>
-            <Button size="sm" className="bg-primary gap-1.5 h-8" onClick={requestPayout} disabled={requestingPayout}>
-              {requestingPayout ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Banknote className="w-3.5 h-3.5" />}
+            <Button size="sm" className="bg-primary gap-1.5 h-8" onClick={requestPayout}>
+               <Banknote className="w-3.5 h-3.5" />
               Request Payout
             </Button>
           </div>
@@ -451,6 +417,17 @@ function TutorEarningsDashboardImplementation({ user, onRequestPayout = undefine
           </div>
         )}
 
+        {showYocoRequests&&<section aria-label="Yoco payout requests" className="rounded-xl border p-4 space-y-3">
+          <h3 className="font-semibold">Request Yoco payout</h3>
+          <p className="text-sm text-muted-foreground">Select a verified completed booking. The amount comes from the server. Submitting does not initiate a transfer.</p>
+          {financeRequest.error&&<p role="alert">Requests could not load. <Button size="sm" variant="ghost" onClick={financeRequest.refresh}>Retry</Button></p>}
+          {bookings.filter(b=>financeRequest.statuses[b.id]?.can_request_payout||financeRequest.statuses[b.id]?.kind==='payout').map(b=><article key={b.id} className="space-y-1">
+            <p className="text-sm font-medium">{b.subject} · {b.date}</p>
+            <MoneyRequestActions key={user?.id+':'+b.id} onlyKind="payout" booking={b} status={financeRequest.statuses[b.id]} refresh={financeRequest.refresh} viewerId={user?.id}/>
+          </article>)}
+          {!bookings.some(b=>financeRequest.statuses[b.id]?.can_request_payout||financeRequest.statuses[b.id]?.kind==='payout')&&!financeRequest.error&&<p className="text-sm">No eligible Yoco payouts are currently available.</p>}
+        </section>}
+
         {/* Payout Summary */}
         <div className="bg-muted/50 rounded-xl p-4 border border-border">
           <p className="text-sm font-semibold mb-2 flex items-center gap-1.5">
@@ -460,14 +437,14 @@ function TutorEarningsDashboardImplementation({ user, onRequestPayout = undefine
             <div className="flex items-center gap-2">
               <div className="w-2.5 h-2.5 rounded-full bg-green-500" />
               <div>
-                <p className="text-xs text-muted-foreground">Paid Out</p>
+                <p className="text-xs text-muted-foreground">Historical paid-out records</p>
                 <p className="font-semibold text-sm">R{paidPayouts.toLocaleString()}</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />
               <div>
-                <p className="text-xs text-muted-foreground">Pending</p>
+                <p className="text-xs text-muted-foreground">Estimated pending (not approval)</p>
                 <p className="font-semibold text-sm">R{pendingAmount.toLocaleString()}</p>
               </div>
             </div>
@@ -475,17 +452,17 @@ function TutorEarningsDashboardImplementation({ user, onRequestPayout = undefine
 
           {pendingAmount > 0 && pendingAmount < MIN_PAYOUT_THRESHOLD && (
             <div className="text-[10px] text-amber-600 mb-2">
-              ⚠️ Pending payout below R{MIN_PAYOUT_THRESHOLD}. Will process once threshold is reached.
+              Historical estimate below R{MIN_PAYOUT_THRESHOLD}. Actual eligible amounts are confirmed by the server.
             </div>
           )}
 
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5">
             <div className="flex items-center gap-2">
               <Calendar className="w-3.5 h-3.5 text-amber-600" />
-              <p className="text-xs font-semibold text-amber-800">Next Payout: {getNextPayoutDate()}</p>
+              <p className="text-xs font-semibold text-amber-800">Payouts require a verified decision</p>
             </div>
             <p className="text-[10px] text-amber-700 mt-1">
-              Payouts processed weekly. Minimum: R{MIN_PAYOUT_THRESHOLD} | Cut-off: Wednesday 12:00
+              Payout timing depends on approval and a confirmed transfer.
             </p>
           </div>
         </div>

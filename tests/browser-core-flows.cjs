@@ -12,6 +12,9 @@ const assert=require('node:assert/strict');
  const errors=[]; const writes=[];
  const context=await browser.newContext();
  const page=await context.newPage(); page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message)});
+ const bookmarkResource='00000000-0000-4000-8000-000000009901',bookmarkId='00000000-0000-4000-8000-000000009902';let bookmarkFixture=false,bookmarkPresent=true;
+ let resourceFixture=false, resourceFailure=false;const resourceRequests=[];
+ let privateRating=null;const feedbackWrites=[];const rawRatingRequests=[];
  let profile={id:'00000000-0000-4000-8000-000000000101',email:'learner@example.test',full_name:'Test Learner',role:'user',onboarding_complete:false,is_active:true,is_super_admin:false};
  const authUser={id:profile.id,email:profile.email,user_metadata:{full_name:profile.full_name},aud:'authenticated',role:'authenticated'};
  const session={access_token:'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:authUser};
@@ -23,15 +26,40 @@ const assert=require('node:assert/strict');
  let counselorRosterApproved=true; let counselorLinkState='';
  let legalRows=[];
  const deferredRequests=[];
- const deferredTables=['simulations','sim_quizzes','flashcards','weak_concepts','student_analytics','forum_answers','chat_rooms','chat_typing_status','tutor_applications','student_requests','tutor_verification_requests','school_subject_averages','booking_reschedule_requests'];
+ let dashboardResourcesFail=false,dashboardAnnouncementsFail=false,parentDirectoryFail=false;
+ const deferredTables=['school_counselors','simulations','sim_quizzes','flashcards','weak_concepts','student_analytics','forum_answers','chat_rooms','chat_typing_status','tutor_applications','student_requests','tutor_verification_requests','school_subject_averages','booking_reschedule_requests'];
  const tutor={id:'tutor-1',user_id:'tutor-user',user_email:'tutor@example.test',full_name:'Test Tutor',hourly_rate:100,subjects:['Mathematics'],grades:['Grade 12'],is_verified:true,is_active:true,rating:5};
+ const tutorReviewCalls=[],rawTutorReviewCalls=[];
  const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyModerationCalls=[];let studyImageMode={uploads_enabled:true,peer_reads_enabled:true,reserved_bytes:1000,linked_bytes:1000};const studyImageControlCalls=[];let studyControlFixture=false,studyRestrictionActive=false;const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,imageCapacityDenied=false,roomReplies=[],studyMemberships=[],failRoomList=true,oldStudyBackend=true,failJoin=true,failReplies=true;const joinStudyCalls=[];
-
  // Keep browser fixtures isolated from live providers and third-party embeds.
  await context.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return host==='127.0.0.1'||host==='smartbridge-test.supabase.co'?route.continue():route.abort();});
  await context.route('https://smartbridge-test.supabase.co/**', async route=>{
   const req=route.request(),url=new URL(req.url()); let data=[];let status=200;
   if(deferredTables.includes(url.pathname.split('/').at(-1))) deferredRequests.push(url.pathname);
+  if(url.pathname==='/rest/v1/resources'&&url.searchParams.get('select')==='id,title,subject,grade,type,is_premium'&&dashboardResourcesFail){status=503;data={message:'Fixture resource outage'};}
+  if(url.pathname==='/rest/v1/platform_announcements'&&dashboardAnnouncementsFail){status=503;data={message:'Fixture announcement outage'};}
+  if(url.pathname==='/rest/v1/resource_ratings') {rawRatingRequests.push(url.pathname);status=403;data={message:'Raw rating table denied'};}
+  if(url.pathname==='/rest/v1/rpc/resource_rating_summary') {
+   assert.deepEqual(Object.keys(req.postDataJSON()),['p_resource_id']);
+   data={count:privateRating?3:2,average:privateRating?4.33:4,mine:privateRating};
+  }
+  if(url.pathname==='/rest/v1/rpc/save_resource_feedback') {
+   const body=req.postDataJSON();assert.deepEqual(Object.keys(body).sort(),['p_comment','p_rating','p_resource_id','p_update_comment']);
+   feedbackWrites.push(body);privateRating={rating:body.p_rating,comment:body.p_comment};data=true;
+  }
+  if(url.pathname==='/rest/v1/caps_documents'&&resourceFixture){
+   assert.equal(req.method(),'GET','Learners must not write document download counters');
+   resourceRequests.push(url.searchParams.toString());
+   if(resourceFailure){status=503;data={message:'Fixture library temporarily unavailable'};}
+   else data=[{id:'caps-shared',title:'Shared FET policy fixture',subject:'Mathematics',grade:'All Grades',document_type:'CAPS',file_url:'https://www.education.gov.za/example.pdf',download_count:0}];
+  }
+  if(url.pathname==='/rest/v1/tutor_reviews') {rawTutorReviewCalls.push(url.pathname);status=403;data={message:'Raw tutor reviews denied'};}
+  if(url.pathname==='/rest/v1/rpc/submit_verified_tutor_review') {
+   const body=req.postDataJSON();assert.deepEqual(Object.keys(body).sort(),['p_booking_id','p_comment','p_rating']);
+   tutorReviewCalls.push(body);data=tutorReviewCalls.length===1;
+  }
+  if(url.pathname==='/rest/v1/rpc/public_tutor_review_summary') data=[];
+  if(url.pathname==='/rest/v1/rpc/private_tutor_feedback') data=[];
   if(url.pathname==='/rest/v1/syllabus_progress') {
     if(req.method()==='POST') {const value=req.postDataJSON();const row=Array.isArray(value)?value[0]:value;assert.equal(row.student_id,profile.id);topicRows=[row];data=topicRows;}
     else if(req.method()==='DELETE') {assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);topicRows=[];data=[];}
@@ -57,6 +85,7 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/auth/v1/user') data=authUser;
   if(url.pathname==='/rest/v1/rpc/my_feature_access') data=[{feature_key:'opportunities',is_enabled:opportunitiesEnabled,locked_message:'Opportunities are currently locked.'}];
   if(url.pathname==='/auth/v1/token') data=session;
+  if(url.pathname==='/rest/v1/rpc/admin_assurance_status')data={required:false,verified:false};
   if(url.pathname==='/rest/v1/users') data=req.headers().accept?.includes('vnd.pgrst.object')?profile:[profile];
   if(url.pathname==='/rest/v1/rpc/complete_onboarding') {if(failOnboarding){failOnboarding=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Setup temporarily unavailable. Please retry.'})});return;}writes.push(req.postDataJSON());const chosen=req.postDataJSON().requested_role;profile={...profile,role:chosen.includes('tutor')?'tutor_pending':chosen,onboarding_complete:true};data=profile;}
   if(url.pathname==='/rest/v1/quizzes') data=[{id:'quiz-1',title:'Test Quiz',subject:'Mathematics',grade:'Grade 12',questions:[{question:'Test question?',options:['A','B','C','D'],correct_index:0,explanation:'Test explanation'}]}];
@@ -76,9 +105,16 @@ const assert=require('node:assert/strict');
     if(req.method()==='POST') { const body=req.postDataJSON();const row=Array.isArray(body)?body[0]:body;assert.ok(row.week_start);assert.ok(row.target);assert.equal('target_value' in row,false);assert.equal(row.student_id,profile.id);contractWrites.push(row);goalRows=[{...row,id:'goal-1'}];data=goalRows[0]; }
     else {assert.equal(url.searchParams.has('week_start_date'),false);data=goalRows;}
   }
-  if(url.pathname==='/rest/v1/tutor_directory') data=[tutor];
+  if(url.pathname==='/rest/v1/tutor_directory') {if(parentDirectoryFail&&profile.role==='parent'){status=503;data={message:'Fixture outage'};}else data=[tutor];}
   if(url.pathname==='/rest/v1/tutor_bookings') data=bookingRows;
   if(url.pathname==='/rest/v1/payment_orders') data=paymentOrderRows;
+  if(url.pathname==='/rest/v1/study_sessions'&&profile.role==='student'&&url.searchParams.get('select')==='subject,date,hour') {const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));const today=parts.year+'-'+parts.month+'-'+parts.day;assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);data=sessions?[{subject:'Mathematics',date:today,hour:23}]:[];}
+  if(url.pathname==='/rest/v1/resource_bookmarks'&&bookmarkFixture){
+   assert.equal(url.searchParams.get('user_id'),'eq.'+profile.id);
+   if(req.method()==='DELETE'){assert.equal(url.searchParams.get('id'),'eq.'+bookmarkId);bookmarkPresent=false;data=[{id:bookmarkId}];}
+   else data=bookmarkPresent?[{id:bookmarkId,resource_uuid:bookmarkResource,resource_id:bookmarkResource,resource_title:'Saved worksheet fixture',subject:'Mathematics',grade:'Grade 12',created_at:'2026-12-21T12:00:00Z'}]:[];
+  }
+  if(url.pathname==='/rest/v1/resources'&&bookmarkFixture&&url.searchParams.get('id')==='eq.'+bookmarkResource){assert.equal(url.searchParams.get('is_approved'),'eq.true');data=[{id:bookmarkResource,title:'Saved worksheet fixture',subject:'Mathematics',grade:'Grade 12',type:'Worksheet',is_approved:true,is_premium:false}];}
   if(url.pathname==='/rest/v1/study_progress') data=sessions ? [{id:'progress-1',subject:'Mathematics',grade:'Grade 12',study_sessions:sessions,last_access:'2026-10-11'}] : [];
   if(url.pathname==='/rest/v1/rpc/create_booking') {
     const body=req.postDataJSON();bookingCalls.push(body);
@@ -192,6 +228,65 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('combobox').filter({hasText:'Grade 12'}).first().waitFor();
  assert.deepEqual(authUser.user_metadata.learner_study_profile,{grade:'Grade 12',subjects:['math','phsc']});
  console.log('PASS: login -> guided onboarding -> learner dashboard');
+ dashboardResourcesFail=true;dashboardAnnouncementsFail=true;
+ await page.goto('http://127.0.0.1:5173/student-dashboard');
+ await page.getByText('Recent resources could not be loaded.',{exact:false}).waitFor();
+ await page.getByText('Announcements could not be loaded.',{exact:false}).waitFor();
+ await page.getByRole('button',{name:'My Progress',exact:true}).click();
+ await page.getByRole('button',{name:'Track',exact:true}).waitFor();
+ await page.goto('http://127.0.0.1:5173/student-dashboard');
+ await page.getByRole('button',{name:'Retry recent resources',exact:true}).waitFor();
+ dashboardResourcesFail=false;dashboardAnnouncementsFail=false;
+ await page.getByRole('button',{name:'Retry recent resources',exact:true}).click();
+ await page.getByText(/No approved resources match your grade and subjects yet/).waitFor();
+ await page.getByRole('button',{name:'Retry announcements',exact:true}).click();
+ await page.getByRole('button',{name:'Retry announcements',exact:true}).waitFor({state:'hidden'});
+ assert.ok(!deferredRequests.some(p=>p.includes('school_counselors')),'Legacy roster must never be queried from learner dashboard');
+ console.log('PASS: dashboard navigation remains usable during independent resource/announcement outages, retries recover, legacy roster not fetched');
+
+ // The official reference library works independently of the managed backend.
+ const resourceViewport=page.viewportSize();resourceFixture=true;resourceFailure=true;
+ await page.goto('http://127.0.0.1:5173/resources-library');
+ const dbe=page.getByRole('region',{name:'CAPS & annual teaching plans',exact:true});
+ await dbe.getByRole('heading',{name:'Mathematics',exact:true}).waitFor();
+ assert.equal(await dbe.getByLabel('Curriculum subject').inputValue(),'mine');
+ assert.equal(await dbe.getByLabel('Curriculum grade').inputValue(),'12');
+ assert.equal(await dbe.locator('article').count(),2);
+ assert.equal(await dbe.locator('article a[href^="https://www.education.gov.za/"]').count(),4);
+ await page.getByText('Failed to load documents. Please try again.',{exact:true}).first().waitFor();
+ await dbe.getByRole('button',{name:'Show all curriculum references',exact:true}).click();
+ await dbe.getByText('60 references across 15 subjects',{exact:true}).waitFor();
+ await dbe.getByLabel('Curriculum subject').selectOption('xhhl');
+ await dbe.getByLabel('Curriculum grade').selectOption('10');
+ await dbe.getByText('2 references across 1 subjects',{exact:true}).waitFor();
+ assert.equal(await dbe.locator('article a[href^="https://www.education.gov.za/"]').count(),2);
+ await dbe.getByRole('button',{name:'My grade and subjects',exact:true}).click();
+ await dbe.getByText('4 references across 2 subjects',{exact:true}).waitFor();
+ resourceFailure=false;
+ await page.getByRole('button',{name:'Retry',exact:true}).click();
+ await page.getByText('Shared FET policy fixture',{exact:true}).waitFor();
+ await page.getByRole('combobox',{name:'Additional document grade'}).click();
+ await page.getByRole('option',{name:'Grade 12',exact:true}).click();
+ await page.getByText('Shared FET policy fixture',{exact:true}).waitFor();
+ assert.ok(resourceRequests.some(q=>{const grade=new URLSearchParams(q).get('grade');return grade?.startsWith('in.(')&&grade.includes('All Grades')&&grade.includes('Grade 12');}),'Grade filter includes shared curriculum');
+ assert.ok(resourceRequests.every(q=>q.includes('is_active=eq.true')));
+ await page.getByRole('button',{name:/Rate & review/}).first().click();
+ await page.getByText('Other learners see only combined star ratings, never your name, email or written feedback.').waitFor();
+ const ratingInput=page.getByPlaceholder(/Optional private comment/);
+ await page.getByRole('button',{name:'Rate 5 stars',exact:true}).click();
+ await ratingInput.fill('Private fixture feedback');
+ await page.getByRole('button',{name:'Submit Rating',exact:true}).click();
+ await page.getByText('Update your rating',{exact:true}).waitFor();
+ assert.equal(await ratingInput.inputValue(),'Private fixture feedback');
+ assert.deepEqual(feedbackWrites,[{p_resource_id:'caps-shared',p_rating:5,p_comment:'Private fixture feedback',p_update_comment:true}]);
+ assert.deepEqual(rawRatingRequests,[]);
+ console.log('PASS: private document feedback UI uses only protected RPCs, not raw table or client identity');
+ await page.setViewportSize({width:320,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Resource library must fit 320px');
+ await page.setViewportSize(resourceViewport);resourceFixture=false;
+ console.log('PASS: learner personalized official DBE references, 15-subject breadth, backend outage recovery and 320px library');
+
+
  await page.goto('http://127.0.0.1:5173/quiz');
  const selectors=page.getByRole('combobox');
  await selectors.nth(0).click();await page.getByRole('option',{name:'Mathematics',exact:true}).click();
@@ -227,6 +322,23 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await submitBooking.click();await page.getByText('Test Tutor',{exact:true}).waitFor();
  assert.equal(bookingCalls.length,2);assert.equal(bookingCalls[0].request_id,bookingCalls[1].request_id);assert.equal('amount' in bookingCalls[0],false);
  console.log('PASS: shared booking RPC retries with the same ID and supplies no browser price');
+ const previousBookingRows=bookingRows;
+ bookingRows=bookingRows.map(row=>({...row,status:'completed'}));
+ await page.goto('http://127.0.0.1:5173/bookings');
+ await page.getByRole('button',{name:'Review',exact:true}).click();
+ await page.getByRole('button',{name:'Rate 5 stars',exact:true}).click();
+ await page.getByPlaceholder('Share your experience. Do not include names or contact details.').fill('Private session fixture');
+ await page.getByRole('button',{name:'Submit Review',exact:true}).click();
+ await page.getByText('Verified session review saved.',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Review',exact:true}).click();
+ await page.getByRole('button',{name:'Rate 5 stars',exact:true}).click();
+ await page.getByRole('button',{name:'Submit Review',exact:true}).click();
+ await page.getByText('You have already reviewed this session.',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Cancel',exact:true}).click();
+ assert.deepEqual(tutorReviewCalls[0],{p_booking_id:'booking-1',p_rating:5,p_comment:'Private session fixture'});
+ assert.equal(tutorReviewCalls.length,2);assert.deepEqual(rawTutorReviewCalls,[]);
+ bookingRows=previousBookingRows;
+ console.log('PASS: completed session review UI saves one verified private review; duplicate denied without raw data access');
  profile={...profile,role:'parent'};
  await page.goto('http://127.0.0.1:5173/parent-dashboard');
  await page.getByLabel("Learner's email").fill('learner@example.test');
@@ -234,6 +346,17 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByText('pending',{exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Approve report access'}).count(),0);
  console.log('PASS: parent requests access without a self-approval control');
+ parentDirectoryFail=true;
+ await page.goto('http://127.0.0.1:5173/parent-dashboard?section=tutors');
+ await page.getByRole('alert').filter({hasText:'The tutor directory is temporarily unavailable.'}).waitFor();
+ assert.equal(await page.getByText('No verified tutors are currently listed').count(),0);
+ parentDirectoryFail=false;
+ assert.equal(await page.getByRole('link',{name:'Bookings & refunds'}).getAttribute('href'),'/bookings');
+ await page.getByRole('button',{name:'Retry loading tutors'}).click();
+ await page.getByText('Test Tutor',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Admin verified',{exact:true}).count(),1);
+ assert.equal(await page.getByText('✅ SACE',{exact:true}).count(),0);
+ console.log('PASS: parent tutor directory distinguishes outage from empty results and uses honest verification labels');
  profile={...profile,role:'student'};
  await page.goto('http://127.0.0.1:5173/student-dashboard');
  await page.getByRole('button',{name:'Approve report access'}).click();
@@ -243,10 +366,14 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  console.log('PASS: learner approves and revokes parent report access');
  await page.getByRole('button',{name:'My Progress',exact:true}).click();
  await page.getByRole('button',{name:'Track',exact:true}).click();
- await page.getByRole('combobox').nth(0).click();await page.getByRole('option',{name:/Mathematics/}).first().click();
+ await page.getByRole('combobox',{name:'Study session subject'}).filter({hasText:/Mathematics/}).waitFor();
+ await page.getByRole('combobox',{name:'Study session grade'}).filter({hasText:'Grade 12'}).waitFor();
  await page.getByRole('button',{name:'Log Study Session',exact:true}).click();
  await page.getByText(/^Study session logged!/).waitFor();
- assert.equal(sessionCalls.length,1);assert.ok(sessionCalls[0].request_id);
+ assert.equal(sessionCalls.length,1);assert.ok(sessionCalls[0].request_id);assert.equal(sessionCalls[0].chosen_grade,'Grade 12');assert.equal(sessionCalls[0].chosen_subject,'Mathematics');
+ await page.getByText('1 session',{exact:true}).waitFor();
+ await page.getByRole('region',{name:'My Progress Dashboard',exact:true}).getByText('Study activity by subject',{exact:true}).waitFor();
+ await page.getByRole('region',{name:'Study time heatmap by hour',exact:true}).locator('[title="1 session(s) on '+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(new Date().toLocaleString('en-US',{timeZone:'Africa/Johannesburg'})).getDay()]+' at 23:00"]').waitFor();
  console.log('PASS: progress tracker uses existing study-session records through one RPC');
  await page.getByRole('checkbox',{name:'Algebra',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('[role="checkbox"][aria-label="Algebra"]')?.getAttribute('aria-checked')==='true');
@@ -267,6 +394,17 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByText(/^Goal added successfully!/).waitFor();
  assert.ok(contractWrites.some(row=>row.week_start),'Goal saves with canonical fields');
  console.log('PASS: reminders and weekly goals use real schema fields and ownership IDs');
+ bookmarkFixture=true;
+ await page.goto('http://127.0.0.1:5173/student-dashboard?section=bookmarks');
+ await page.getByRole('link',{name:'Open saved resource',exact:true}).click();
+ await page.waitForURL('**/search?resource='+bookmarkResource);
+ await page.getByText('Saved worksheet fixture',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Saved worksheet fixture',{exact:true}).count(),1,'One resource must render exactly once');
+ await page.goto('http://127.0.0.1:5173/student-dashboard?section=bookmarks');
+ await page.getByRole('button',{name:'Remove bookmark Saved worksheet fixture',exact:true}).click();
+ await page.getByText('No saved resources yet.',{exact:true}).waitFor();
+ assert.equal(bookmarkPresent,false);bookmarkFixture=false;
+ console.log('PASS: owned bookmarked resource opens through approved search and removes with verified ownership');
  hasPremium=true;
  await page.goto('http://127.0.0.1:5173/student-dashboard?section=ai');
  const chatInput=page.getByPlaceholder('Ask about a CAPS concept, request a summary, or get practice questions…');

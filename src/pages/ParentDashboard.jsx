@@ -3,7 +3,7 @@ import MessagingInbox from '@/components/messaging/MessagingInbox';
 import useSubscriptionPrices from '@/hooks/useSubscriptionPrices';
 import { useDashboardSection } from '@/lib/useDashboardSection';
 import { useAuth } from '@/lib/AuthContext';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
 import { SUBJECTS } from '@/lib/subjects';
@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Users, BookOpen, TrendingUp, Star, ArrowRight, Crown } from 'lucide-react';
-import { toast } from 'sonner';
+import { withTimeout } from '@/lib/auth-utils';
 import ParentQuickActions from '@/components/parent/ParentQuickActions';
 import DashboardPremiumGate from '@/components/ui/DashboardPremiumGate';
 import ParentSummaryReport from '@/components/parent/ParentSummaryReport';
@@ -26,39 +26,37 @@ export default function ParentDashboard() {
   const amount = prices.data?.find(row => row.product === 'parent')?.amount_cents;
   const subscriptionLabel = Number.isInteger(amount) ? `R${(amount/100).toFixed(2)}/month` : 'View current price';
   const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading } = usePremiumAccess(user);
-  const [tutors, setTutors] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [directory, setDirectory] = useState({ owner: null, status: 'loading', tutors: [] });
+  const requestVersion = useRef(0);
+  const owner = user?.id;
+  const current = directory.owner === owner ? directory : { status: 'loading', tutors: [] };
+  const { tutors, status: directoryStatus } = current;
   const [activeSection, toggleSection] = useDashboardSection('parent');
 
   const loadTutors = useCallback(async () => {
-    if (!user?.email) {
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
+    const version = ++requestVersion.current;
+    if (!owner) return;
+    setDirectory({ owner, status: 'loading', tutors: [] });
     try {
-      const { data, error } = await supabase
+      const { data, error } = await withTimeout(supabase
         .from('tutor_directory')
-        .select('*')
+        .select('id,full_name,subjects,is_verified')
         .eq('is_verified', true)
         .order('rating', { ascending: false })
-        .limit(4);
-
-      if (error) throw error;
-      setTutors(data || []);
-    } catch (err) {
-      console.error('Error loading tutors:', err);
-      toast.error('Failed to load tutors');
-    } finally {
-      setLoading(false);
+        .limit(4));
+      if (error || !Array.isArray(data)) throw error || new Error('Directory unavailable');
+      if (version === requestVersion.current)
+        setDirectory({ owner, status: 'ready', tutors: data });
+    } catch {
+      if (version === requestVersion.current)
+        setDirectory({ owner, status: 'error', tutors: [] });
     }
-  }, [user?.email]);
+  }, [owner]);
 
   useEffect(() => {
-    loadTutors();
+    void loadTutors();
+    return () => { ++requestVersion.current; };
   }, [loadTutors]);
-
 
   if (!user) {
     return (
@@ -98,7 +96,7 @@ export default function ParentDashboard() {
             )}
           </>}
         >
-          <nav aria-label="Parent workspace tools"><Link to="/meetings" className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline">Virtual Meetings</Link></nav>
+          <nav aria-label="Parent workspace tools" className="flex flex-wrap gap-x-4 gap-y-1"><Link to="/bookings" className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline">Bookings & refunds</Link><Link to="/meetings" className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline">Virtual Meetings</Link></nav>
         </WorkspaceHeader>
 
         {/* Quick Nav */}
@@ -162,10 +160,12 @@ export default function ParentDashboard() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-3">
-                {loading ? (
-                  [1,2,3].map(i => <div key={i} className="h-14 bg-muted rounded-xl animate-pulse" />)
+                {directoryStatus === 'loading' ? (
+                  <div role="status"><p className="sr-only">Loading featured tutors</p>{[1,2,3].map(i => <div aria-hidden="true" key={i} className="h-14 mb-2 bg-muted rounded-xl animate-pulse" />)}</div>
+                ) : directoryStatus === 'error' ? (
+                  <div role="alert" className="space-y-2"><p className="text-sm">The tutor directory is temporarily unavailable.</p><Button variant="outline" size="sm" onClick={loadTutors}>Retry loading tutors</Button></div>
                 ) : tutors.length === 0 ? (
-                  <p className="text-sm text-muted-foreground py-4 text-center">No verified tutors yet</p>
+                  <p className="text-sm text-muted-foreground py-4 text-center">No verified tutors are currently listed</p>
                 ) : (
                   tutors.map((tutor) => (
                     <div key={tutor.id} className="flex items-center gap-3 p-3 rounded-xl bg-muted/50">
@@ -176,7 +176,7 @@ export default function ParentDashboard() {
                         <p className="text-sm font-semibold">{tutor.full_name}</p>
                         <p className="text-xs text-muted-foreground truncate">{tutor.subjects?.slice(0, 2).join(', ')}</p>
                       </div>
-                      {tutor.is_verified && <Badge className="bg-green-100 text-green-700 border-green-200 text-xs">✅ SACE</Badge>}
+                      {tutor.is_verified && <Badge className="bg-green-100 text-green-700 border-green-200 text-xs">Admin verified</Badge>}
                     </div>
                   ))
                 )}
@@ -228,7 +228,7 @@ export default function ParentDashboard() {
             <div className="grid sm:grid-cols-3 gap-4">
               {[
                 { label: 'Subjects Available', value: SUBJECTS.length, icon: BookOpen, color: 'bg-primary/10 text-primary' },
-                { label: 'Verified Tutors', value: tutors.length, icon: Users, color: 'bg-blue-100 text-blue-700' },
+                { label: 'Featured Verified Tutors', value: directoryStatus === 'ready' ? tutors.length : '—', icon: Users, color: 'bg-blue-100 text-blue-700' },
                 { label: 'Grades Covered', value: '10 – 12', icon: TrendingUp, color: 'bg-green-100 text-green-700' },
               ].map(({ label, value, icon: Icon, color }) => (
                 <Card key={label} className="border-border">

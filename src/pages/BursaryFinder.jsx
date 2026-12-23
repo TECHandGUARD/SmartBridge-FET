@@ -1,3 +1,4 @@
+import MatricNextSteps from '@/components/opportunities/MatricNextSteps';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,7 @@ export default function BursaryFinder() {
       <p className="max-w-xl text-sm leading-6 mt-4 text-emerald-50">Explore real bursaries, compare closing dates and apply directly with the funder. Keep closed rounds visible to plan ahead.</p>
     </div></header>
     <div className="max-w-5xl mx-auto px-4 py-6 space-y-5">
+        <div className="mb-4"><MatricNextSteps /></div>
       <p className="text-sm text-muted-foreground">Dates use South African time. “Open” means within the published application window; funding and eligibility are decided by the provider. Check its notice before applying.</p>
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Search bursaries" className="pl-10 bg-white" placeholder="Search a subject, funder or bursary" value={query} onChange={e => setQuery(e.target.value)} /></div>

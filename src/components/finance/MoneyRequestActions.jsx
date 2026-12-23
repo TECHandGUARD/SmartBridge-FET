@@ -1,0 +1,59 @@
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {supabase} from '@/lib/supabaseClient';
+import {Button} from '@/components/ui/button';
+import {Textarea} from '@/components/ui/textarea';
+
+const labels={pending:'Request pending approval',approved:'Approved — payment or settlement is still pending',rejected:'Request declined',request_under_review:'A request is already under review'};
+export function useMoneyRequestStatuses(bookings,userId){
+ const key=useMemo(()=>bookings.filter(b=>b.payment_mode==='live'&&b.payment_status==='paid'&&Number(b.amount)>0).map(b=>b.id).sort().join(','),[bookings]);
+ const [snapshot,setSnapshot]=useState({owner:null,key:'',data:{},error:false});
+ const seq=useRef(0);
+ const refresh=useCallback(async()=>{
+  const version=++seq.current;
+  if(!key||!userId){setSnapshot({owner:userId,key,data:{},error:false});return;}
+  try{
+   const ids=key.split(','),results={};
+   for(let i=0;i<ids.length;i+=200){
+    const {data,error}=await supabase.rpc('yoco_money_request_statuses',{booking_keys:ids.slice(i,i+200)});
+    if(error||!data||typeof data!=='object')throw Error('Unavailable');Object.assign(results,data);
+   }
+   if(seq.current===version)setSnapshot({owner:userId,key,data:results,error:false});
+  }catch{if(seq.current===version)setSnapshot({owner:userId,key,data:{},error:true});}
+ },[key,userId]);
+ useEffect(()=>{void refresh();return()=>{seq.current+=1;};},[refresh]);
+ const current=snapshot.owner===userId&&snapshot.key===key?snapshot:{data:{},error:false};
+ return {statuses:current.data,error:current.error,refresh};
+}
+export default function MoneyRequestActions({booking,status,refresh,viewerId,onlyKind=null}){
+ const [kind,setKind]=useState(''),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const [requestKey,setRequestKey]=useState('');
+ const active=useRef(false),inFlight=useRef(false);
+ useEffect(()=>{active.current=true;return()=>{active.current=false;};},[booking.id,viewerId]);
+ if(!status||(!status.status&&!status.can_request_refund&&!status.can_request_payout&&!message))return null;
+ const choose=next=>{setKind(next);setMessage('');setReason('');setRequestKey(crypto.randomUUID());};
+ const submit=async()=>{
+  if(inFlight.current||reason.trim().length<10||!requestKey)return;
+  inFlight.current=true;setBusy(true);setMessage('');
+  try{
+   const {data,error}=await supabase.rpc('request_yoco_money_movement',{booking_key:booking.id,kind,request_key:requestKey,request_reason:reason.trim()});
+   if(error||!data?.status)throw Error('Request failed');
+   if(active.current){setMessage(data.status==='request_under_review'?'A request is already under review.':data.status==='approved'?'Request already approved. Settlement is still pending.':data.duplicate?'Request already submitted.':'Request submitted. No money has been transferred.');setKind('');setReason('');}
+   await refresh();
+  }catch{if(active.current)setMessage('The request could not be confirmed. Retry or refresh its status. No transfer was initiated by this request.');}
+  finally{inFlight.current=false;if(active.current)setBusy(false);}
+ };
+ return <div className="mt-3 space-y-2 rounded-lg border p-3">
+  {status.status&&<p className="text-sm font-medium" role="status">{status.kind==='payout'&&booking.payout_status==='paid'?'Tutor transfer recorded':labels[status.status]||'Request under review'}</p>}
+  {message&&<p role="status" className="text-sm">{message}</p>}
+  {!kind&&<div className="flex flex-wrap gap-2">
+   {status.can_request_refund&&onlyKind!=='payout'&&<Button variant="outline" size="sm" onClick={()=>choose('refund')}>Request refund</Button>}
+   {status.can_request_payout&&onlyKind!=='refund'&&<Button variant="outline" size="sm" onClick={()=>choose('payout')}>Request payout</Button>}
+   {status.status&&<Button variant="ghost" size="sm" onClick={refresh}>Refresh request status</Button>}
+  </div>}
+  {kind&&<div className="space-y-2"><label className="text-sm font-medium" htmlFor={'finance-reason-'+booking.id}>{kind==='refund'?'Why are you requesting a refund?':'Reason for payout request'}</label>
+   <Textarea id={'finance-reason-'+booking.id} value={reason} onChange={e=>setReason(e.target.value)} maxLength={500} disabled={busy} placeholder="Brief explanation only; do not include bank or card details."/>
+   <p className="text-xs text-muted-foreground">{Number.isFinite(Number(kind==='refund'?status.refund_amount_cents:status.payout_amount_cents))&&(kind==='refund'?status.refund_amount_cents:status.payout_amount_cents)!=null?('Request amount: R'+(Number(kind==='refund'?status.refund_amount_cents:status.payout_amount_cents)/100).toFixed(2)+'. '):''}Submitting a request does not approve or transfer money.</p>
+   <div className="flex flex-wrap gap-2"><Button size="sm" onClick={submit} disabled={busy||reason.trim().length<10}>{busy?'Submitting…':'Submit request'}</Button><Button variant="ghost" size="sm" onClick={()=>setKind('')} disabled={busy}>Cancel</Button></div>
+  </div>}
+ </div>;
+}

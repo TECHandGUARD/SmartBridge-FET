@@ -12,7 +12,8 @@ const {chromium}=require('playwright');const {spawn}=require('node:child_process
    const req=route.request(),url=new URL(req.url()),args=req.postData()?req.postDataJSON():null;let data=[];
    if(url.pathname==='/auth/v1/user')data=auth;
    if(url.pathname==='/auth/v1/token')data={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:user.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:auth};
-   if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?user:[user];
+   if(url.pathname==='/rest/v1/rpc/admin_assurance_status')data={required:false,verified:false};
+  if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?user:[user];
    if(url.pathname==='/rest/v1/presentation_decks'){
     if(req.method()==='POST'){assert.equal(args.owner_id,user.id);const deck={...args,revision:1,updated_at:new Date().toISOString()};decks.push(deck);data=deck;}
     else if(req.method()==='PATCH'){const d=decks.find(d=>d.id===url.searchParams.get('id')?.slice(3)&&String(d.revision)===url.searchParams.get('revision')?.slice(3));if(d){Object.assign(d,args,{revision:d.revision+1});data=d;}else data=null;}

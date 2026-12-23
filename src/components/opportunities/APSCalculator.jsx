@@ -1,374 +1,43 @@
-import { ExternalLink } from 'lucide-react';
-import React, { useState } from 'react';
-import { Calculator, Info, ChevronDown, ChevronUp, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-const SUBJECTS = [{
-  id: "hl",
-  name: "Home Language (HL)",
-  required: true,
-  isLO: false
-}, {
-  id: "fal",
-  name: "First Additional Language (FAL)",
-  required: true,
-  isLO: false
-}, {
-  id: "math",
-  name: "Mathematics",
-  required: false,
-  isLO: false,
-  conflictsWith: "mathlit"
-}, {
-  id: "mathlit",
-  name: "Mathematical Literacy",
-  required: false,
-  isLO: false,
-  conflictsWith: "math"
-}, {
-  id: "physci",
-  name: "Physical Sciences",
-  required: false,
-  isLO: false
-}, {
-  id: "lifesci",
-  name: "Life Sciences",
-  required: false,
-  isLO: false
-}, {
-  id: "geog",
-  name: "Geography",
-  required: false,
-  isLO: false
-}, {
-  id: "hist",
-  name: "History",
-  required: false,
-  isLO: false
-}, {
-  id: "acc",
-  name: "Accounting",
-  required: false,
-  isLO: false
-}, {
-  id: "bus",
-  name: "Business Studies",
-  required: false,
-  isLO: false
-}, {
-  id: "econ",
-  name: "Economics",
-  required: false,
-  isLO: false
-}, {
-  id: "lo",
-  name: "Life Orientation (LO)",
-  required: true,
-  isLO: true
-}, {
-  id: "elective1",
-  name: "Elective 3",
-  required: false,
-  isLO: false
-}, {
-  id: "elective2",
-  name: "Elective 4",
-  required: false,
-  isLO: false
-}, {
-  id: "elective3",
-  name: "Elective 5 (Optional)",
-  required: false,
-  isLO: false
-}];
-function percentToAPS(pct) {
-  if (pct >= 80) return 7;
-  if (pct >= 70) return 6;
-  if (pct >= 60) return 5;
-  if (pct >= 50) return 4;
-  if (pct >= 40) return 3;
-  if (pct >= 30) return 2;
-  if (pct >= 1 && pct < 30) return 1;
-  return 0;
+import {useState} from 'react';
+import {Calculator,ExternalLink} from 'lucide-react';
+import {Card,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
+import {Badge} from '@/components/ui/badge';
+import {Button} from '@/components/ui/button';
+import {nscAchievement,sixSubjectPlan} from '@/lib/admission-planning';
+const SOURCES=[
+ ['University of Pretoria','Six recognised 20-credit subjects on the 1–7 NSC scale; LO excluded. Check your programme’s required subjects.','https://drupalwebprod-files.up.ac.za/Public/2026-03/Undergraduate%20Brochure%202027%20-%20Theology%20and%20Religion_Feb%202026.pdf?VersionId=jN5SNgQmWWHdv4wnGOFpyV0846V0dTMB#page=6'],
+ ['University of Cape Town','UCT uses percentage-based and faculty-specific scores, with English and required subjects included.','https://degree.uct.ac.za/students/applications-admission-requirements/eligibility-admission'],
+ ['University of the Witwatersrand','Wits uses its own points table including Life Orientation, English and required faculty subjects.','https://www.wits.ac.za/undergraduate/entry-requirements/'],
+ ['Stellenbosch University','Selection can use a percentage average and programme-specific weighting. Check the faculty’s current selection rules.','https://statistics-and-actuarial-science.sun.ac.za/programmes/actuarial-science/undergraduate/']
+];
+const MARK_FIELDS=[['hl','Home Language'],['fal','First Additional Language'],['math','Mathematics or Mathematical Literacy'],['elective1','Elective subject 1'],['elective2','Elective subject 2'],['elective3','Elective subject 3']];
+function readMark(value){if(value===undefined||value===''||!/^\d{1,3}$/.test(value))return null;const mark=Number(value);return nscAchievement(mark)===null?null:mark;}
+export default function APSCalculator(){
+ const [marks,setMarks]=useState({});
+ const [math,setMath]=useState('Mathematics');
+ const academic=MARK_FIELDS.map(([id])=>readMark(marks[id]));
+ const estimate=sixSubjectPlan(academic),entered=academic.filter(v=>v!==null).length;
+ const field=(id,label,counts=true)=>{
+  const raw=marks[id]??'',mark=readMark(raw),invalid=raw!==''&&mark===null;
+  return <div key={id} className="grid grid-cols-[minmax(0,1fr)_5rem_3rem] gap-2 items-center">
+   <label htmlFor={'aps-mark-'+id} className="text-sm font-medium break-words">{label}</label>
+   <input id={'aps-mark-'+id} type="number" inputMode="numeric" min="0" max="100" step="1" value={raw} onChange={e=>setMarks(p=>({...p,[id]:e.target.value}))} className="min-h-11 w-full rounded-md border bg-background px-2 text-sm" aria-invalid={invalid} placeholder="%"/>
+   <span className="text-center text-xs font-medium">{mark===null?'—':counts?nscAchievement(mark):'Not counted'}</span>
+   {invalid&&<p role="alert" className="col-span-full text-xs text-destructive">Enter a whole-number percentage from 0 to 100.</p>}
+  </div>;
+ };
+ return <Card className="max-w-2xl mx-auto">
+  <CardHeader><CardTitle role="heading" aria-level={3} className="flex items-center gap-2"><Calculator className="h-5 w-5 text-primary"/>SmartBridge APS & admissions planning</CardTitle><Badge variant="outline" className="w-fit">Planning estimate · not an admission decision</Badge><p className="text-sm text-muted-foreground">Enter six recognised academic subject percentages. Use the subjects required by your selected programme; if you take extra subjects, check the institution’s selection rules. Marks are not sent or saved by this calculator.</p></CardHeader>
+  <CardContent className="space-y-5">
+   <div className="flex flex-wrap gap-2 justify-between items-center"><p role="status" className="text-sm">{entered} of 6 academic marks entered</p><Button type="button" variant="outline" size="sm" onClick={()=>setMarks({})}>Clear marks</Button></div>
+   <label className="block text-sm font-medium">Mathematics subject<select aria-label="Mathematics subject" className="mt-1 min-h-11 w-full rounded-md border bg-background px-2" value={math} onChange={e=>{setMath(e.target.value);setMarks(p=>({...p,math:''}));}}><option>Mathematics</option><option>Mathematical Literacy</option></select></label>
+   <div className="grid grid-cols-[minmax(0,1fr)_5rem_3rem] gap-2 text-xs text-muted-foreground"><span>Subject</span><span>Mark %</span><span>Level</span></div>
+   <div className="space-y-3">{MARK_FIELDS.map(([id,label])=>field(id,id==='math'?math:label))}{field('lo','Life Orientation (optional reference)',false)}</div>
+   <div className="rounded-xl border bg-muted/30 p-4 space-y-3" aria-live="polite">
+    {estimate?<><div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{[['NSC-level total',estimate.points+' / 42'],['Six-mark total',estimate.percentageTotal+' / 600'],['Six-subject average',estimate.average.toFixed(1)+'%']].map(([label,value])=><div key={label} className="rounded-lg bg-card p-3 border"><p className="text-2xl font-bold">{value}</p><p className="text-xs text-muted-foreground">{label}</p></div>)}</div><p className="text-xs text-muted-foreground">The NSC-level total matches the arithmetic of UP’s six-subject method if your entered subjects meet the specific programme's rules. The percentage total and average are starting points only for percentage-based systems, not an institution-specific selection score.</p></>:<p className="text-sm">Enter all six valid marks to calculate an estimate. A mark of 0% is a valid entered mark at NSC level 1; it is not a blank field.</p>}
+   </div>
+   <p className="text-sm rounded-lg border p-3"><strong>Before applying:</strong> confirm NSC endorsement, recognised subjects, required language and mathematics type, subject minimums, selection criteria, NBT requirements and deadlines in the official programme prospectus. High scores do not guarantee an offer, and this tool does not certify NSC completion.</p>
+   <section className="space-y-3"><h3 className="font-semibold">Check your university’s actual requirements</h3><p className="text-xs text-muted-foreground">Official sources reviewed 23 December 2026. Admission rules vary by faculty and year.</p>{SOURCES.map(([name,detail,url])=><article key={name} className="rounded-lg border p-3"><h4 className="font-medium text-sm">{name}</h4><p className="text-xs text-muted-foreground my-1">{detail}</p><a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-primary underline">Read official requirements <ExternalLink className="h-3 w-3"/></a></article>)}<a href="https://www.education.gov.za/Curriculum/NationalSeniorCertificate%28NSC%29Examinations/FAQsonExams.aspx" target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline">DBE NSC requirements and FAQs</a></section>
+  </CardContent>
+ </Card>;
 }
-const APS_BENCHMARKS = [{
-  label: "Medicine / Health Sciences (UCT, Wits, SU)",
-  min: 42,
-  color: "bg-red-50 text-red-700 border-red-200",
-  reqs: {
-    math: 70,
-    physci: 70,
-    hl: 60
-  },
-  useLO: false,
-  nbt: "AL + QL + MAT required",
-  url: "https://www.uct.ac.za/study/undergraduate/health-sciences"
-}, {
-  label: "Health Sciences (UJ, UP, UKZN)",
-  min: 38,
-  color: "bg-rose-50 text-rose-700 border-rose-200",
-  reqs: {
-    math: 60,
-    physci: 60
-  },
-  useLO: true,
-  nbt: "AL + QL required",
-  url: "https://www.uj.ac.za/study/health-sciences"
-}, {
-  label: "Engineering & Built Environment (UCT, Wits, SU)",
-  min: 36,
-  color: "bg-orange-50 text-orange-700 border-orange-200",
-  reqs: {
-    math: 75,
-    physci: 70
-  },
-  useLO: false,
-  nbt: "AL + QL + MAT required",
-  url: "https://www.uct.ac.za/study/undergraduate/engineering"
-}, {
-  label: "Engineering & IT (UJ, UP, UKZN)",
-  min: 32,
-  color: "bg-amber-50 text-amber-800 border-amber-200",
-  reqs: {
-    math: 65,
-    physci: 60
-  },
-  useLO: true,
-  nbt: "AL + QL + MAT required",
-  url: "https://www.up.ac.za/engineering"
-}, {
-  label: "Commerce / Law (UCT, Wits, SU)",
-  min: 34,
-  color: "bg-amber-50 text-amber-800 border-amber-200",
-  reqs: {
-    math: 60
-  },
-  useLO: true,
-  nbt: "AL + QL required (Commerce); AL + QL + MAT for Actuarial",
-  url: "https://www.uct.ac.za/study/undergraduate/commerce"
-}, {
-  label: "Commerce / Law (UJ, UP, UKZN)",
-  min: 30,
-  color: "bg-yellow-50 text-yellow-800 border-yellow-200",
-  reqs: {
-    math: 55
-  },
-  useLO: true,
-  nbt: "AL + QL required",
-  url: "https://www.uj.ac.za/study/commerce"
-}, {
-  label: "Humanities / Social Sciences (UCT, Wits, SU)",
-  min: 28,
-  color: "bg-blue-50 text-blue-700 border-blue-200",
-  reqs: {},
-  useLO: true,
-  nbt: "AL + QL required (recommended)",
-  url: "https://www.uct.ac.za/study/undergraduate/humanities"
-}, {
-  label: "Humanities / Arts (UJ, UP, UKZN)",
-  min: 24,
-  color: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  reqs: {},
-  useLO: true,
-  nbt: "AL + QL recommended",
-  url: "https://www.up.ac.za/humanities"
-}, {
-  label: "Science (UCT, Wits, SU)",
-  min: 32,
-  color: "bg-purple-50 text-purple-700 border-purple-200",
-  reqs: {
-    math: 65,
-    physci: 60
-  },
-  useLO: false,
-  nbt: "AL + QL + MAT required",
-  url: "https://www.uct.ac.za/study/undergraduate/science"
-}, {
-  label: "Science (UJ, UP, UKZN)",
-  min: 28,
-  color: "bg-violet-50 text-violet-700 border-violet-200",
-  reqs: {
-    math: 55
-  },
-  useLO: true,
-  nbt: "AL + QL + MAT required",
-  url: "https://www.uj.ac.za/study/science"
-}, {
-  label: "Education (Teaching) - All Universities",
-  min: 26,
-  color: "bg-teal-50 text-teal-700 border-teal-200",
-  reqs: {
-    hl: 50,
-    fal: 40
-  },
-  useLO: true,
-  nbt: "AL + QL required",
-  url: "https://www.up.ac.za/education"
-}, {
-  label: "Diploma Programmes / TVET Colleges",
-  min: 19,
-  color: "bg-green-50 text-green-700 border-green-200",
-  reqs: {},
-  useLO: true,
-  nbt: "Not required (check specific programmes)",
-  url: "https://www.dhet.gov.za/tvet"
-}];
-const NBT_INFO = {
-  "AL": "Academic Literacy - Tests reading comprehension, vocabulary, and text analysis",
-  "QL": "Quantitative Literacy - Tests numerical reasoning, data handling, and problem-solving",
-  "MAT": "Mathematics - Tests algebra, functions, calculus, and problem-solving"
-};
-const propTypes = {};
-export default function APSCalculator() {
-  const [marks, setMarks] = useState({});
-  const [showBenchmarks, setShowBenchmarks] = useState(false);
-  const [showNBTInfo, setShowNBTInfo] = useState(false);
-  const handleMark = (id, val) => {
-    const num = val === '' ? 0 : Math.max(0, Math.min(100, parseInt(val) || 0));
-    setMarks(prev => {
-      const updated = {
-        ...prev,
-        [id]: num
-      };
-      const currentSubject = SUBJECTS.find(s => s.id === id);
-      if (currentSubject?.conflictsWith && num > 0) {
-        updated[currentSubject.conflictsWith] = 0;
-      }
-      return updated;
-    });
-  };
-  const scoredSubjects = SUBJECTS.map(s => {
-    const pct = marks[s.id] || 0;
-    const aps = percentToAPS(pct);
-    return {
-      ...s,
-      pct,
-      aps
-    };
-  }).filter(s => s.pct > 0);
-  const academicSubjects = scoredSubjects.filter(s => !s.isLO);
-  const loSubject = scoredSubjects.find(s => s.isLO);
-  const sortedAcademic = [...academicSubjects].sort((a, b) => b.aps - a.aps);
-  const top6Academic = sortedAcademic.slice(0, 6);
-  const academicAPS = top6Academic.reduce((sum, s) => sum + s.aps, 0);
-  let loPoints = 0;
-  if (loSubject) {
-    if (loSubject.pct >= 80) loPoints = 3;else if (loSubject.pct >= 70) loPoints = 2;else if (loSubject.pct >= 60) loPoints = 1;
-  }
-  const generalAPS = academicAPS + loPoints;
-  const totalActiveCount = scoredSubjects.length;
-  const satisfiesHL = (marks['hl'] || 0) >= 40;
-  const satisfiesFAL = (marks['fal'] || 0) >= 30;
-  const isNSCCompliant = totalActiveCount >= 7 && satisfiesHL && satisfiesFAL;
-  const qualified = APS_BENCHMARKS.filter(b => {
-    const scoreToCompare = b.useLO ? generalAPS : academicAPS;
-    return scoreToCompare >= b.min;
-  });
-  const topQualified = qualified[0];
-  return <Card className="border-slate-200 shadow-xl max-w-xl mx-auto bg-white">
-      <CardHeader className="pb-3 border-b border-slate-50 bg-slate-50/50">
-        <CardTitle className="flex items-center gap-2 text-lg font-bold text-slate-800">
-          <Calculator className="w-5 h-5 text-blue-600" /> SmartBridge APS Engine
-        </CardTitle>
-        <p className="text-xs text-slate-500">Official Department of Education NSC Matrix Integration</p>
-        <Badge variant="outline" className="text-[10px] bg-green-50 text-green-700 border-green-200">
-          ✓ Verified with 2026/2027 University Requirements
-        </Badge>
-      </CardHeader>
-
-      <CardContent className="space-y-4 pt-4">
-
-        {}
-        <div className="grid grid-cols-2 gap-3 bg-slate-900 text-white rounded-xl p-4 shadow-inner">
-          <div className="border-r border-slate-700 pr-2">
-            <div className="text-3xl font-black text-blue-400">{academicAPS}</div>
-            <div className="text-[11px] font-bold text-slate-300">Academic APS</div>
-            <p className="text-[9px] text-slate-400 leading-tight">UCT, Wits, SU framework (Excludes LO)</p>
-          </div>
-          <div className="pl-2">
-            <div className="text-3xl font-black text-emerald-400">{generalAPS}</div>
-            <div className="text-[11px] font-bold text-slate-300">General APS</div>
-            <p className="text-[9px] text-slate-400 leading-tight">UJ, UP, UNISA framework (Includes LO)</p>
-          </div>
-        </div>
-
-        {}
-        {totalActiveCount > 0 && <div className={`p-2.5 rounded-lg flex items-start gap-2 border text-[11px] ${isNSCCompliant ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
-            {isNSCCompliant ? <>
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <div><strong>NSC Compliant:</strong> Subject requirements and core language thresholds verified for official Certificate release.</div>
-              </> : <>
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <div>
-                  <strong>NSC Warning:</strong> Standard certificates require 7 total subjects including Home Language at ≥40% and First Additional Language at ≥30%.
-                </div>
-              </>}
-          </div>}
-
-        {}
-        {totalActiveCount > 0 && topQualified && <div className={`p-3 rounded-xl border text-center text-xs font-bold ${topQualified.color}`}>
-            🎓 Highest Application Match: {topQualified.label}
-            {topQualified.nbt && <div className="text-[10px] font-normal mt-1 opacity-75">
-                NBT: {topQualified.nbt}
-              </div>}
-          </div>}
-
-        {}
-        <div className="space-y-1 bg-slate-50/50 p-2 rounded-xl border border-slate-100">
-          {SUBJECTS.map(s => {
-          const hasValue = (marks[s.id] || 0) > 0;
-          const isRowHighlighted = top6Academic.some(t => t.id === s.id) || s.isLO && hasValue;
-          if (s.id === 'mathlit' && (marks['math'] || 0) > 0) return null;
-          if (s.id === 'math' && (marks['mathlit'] || 0) > 0) return null;
-          return <div key={s.id} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors border ${isRowHighlighted ? 'bg-blue-50/40 border-blue-100/40' : 'border-transparent'}`}>
-                <div className="flex-1 min-w-0">
-                  <div className="text-xs font-semibold text-slate-700 flex items-center gap-0.5">
-                    {s.name}
-                    {s.required && <span className="text-red-500 font-bold text-[10px]">*</span>}
-                  </div>
-                </div>
-
-                <input type="number" min="0" max="100" placeholder="%" value={marks[s.id] || ''} onChange={e => handleMark(s.id, e.target.value)} className="w-16 h-8 text-xs font-bold text-center rounded-md border border-slate-200 bg-white px-1 focus:ring-2 focus:ring-blue-500 focus:outline-none" />
-
-                <div className={`w-8 text-center text-xs font-black py-0.5 rounded ${hasValue && percentToAPS(marks[s.id]) >= 6 ? 'bg-emerald-100 text-emerald-800' : hasValue && percentToAPS(marks[s.id]) >= 4 ? 'bg-blue-100 text-blue-800' : hasValue ? 'bg-slate-200 text-slate-700' : 'text-slate-300'}`}>
-                  {hasValue ? percentToAPS(marks[s.id]) : '—'}
-                </div>
-              </div>;
-        })}
-        </div>
-
-        <p className="text-[10px] text-slate-400 flex items-center gap-1">
-          <Info className="w-3 h-3 text-slate-400" /> Best 6 academic courses are colored. LO contributes differently per university.
-        </p>
-
-        {}
-        <button type="button" className="flex items-center gap-1 text-xs text-blue-600 font-bold hover:underline pt-1" onClick={() => setShowBenchmarks(b => !b)}>
-          {showBenchmarks ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          Check University Faculty Sub-Minimum Rules
-        </button>
-
-        {}
-        {showBenchmarks && <div className="space-y-2 pt-2 border-t border-slate-100">
-            <h4 className="text-xs font-bold text-slate-700">South African University Requirements</h4>
-            <p className="text-[10px] text-slate-500 italic">✓ Verified against official 2026/2027 university websites</p>
-
-            {APS_BENCHMARKS.map((benchmark, index) => <div key={index} className={`p-2.5 rounded-lg border text-[11px] ${benchmark.color}`}>
-                <div className="font-bold">{benchmark.label}</div>
-                <div className="text-[10px] opacity-90">
-                  APS: {benchmark.min} • LO included: {benchmark.useLO ? 'Yes' : 'No'}
-                  {Object.keys(benchmark.reqs).length > 0 && <div className="mt-1">
-                      Subject minimums: {Object.entries(benchmark.reqs).map(([subject, min]) => `${subject.charAt(0).toUpperCase() + subject.slice(1)}: ${min}%`).join(' • ')}
-                    </div>}
-                  {benchmark.nbt && <div className="mt-1 text-[10px] font-medium">
-                      NBT: {benchmark.nbt}
-                    </div>}
-                  {benchmark.url && <a href={benchmark.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 mt-1 text-[10px] text-blue-600 hover:underline">
-                      <ExternalLink className="w-3 h-3" /> Verify on official website
-                    </a>}
-                </div>
-              </div>)}
-          </div>}
-      </CardContent>
-    </Card>;
-}
-APSCalculator.propTypes = propTypes;

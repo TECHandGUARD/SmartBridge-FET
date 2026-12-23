@@ -14,10 +14,33 @@ create or replace function smartbridge_private.community_account_allowed(actor u
  select (($1=(select auth.uid())) or coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb->>'role'='service_role') and exists(select 1 from public.users u where u.id=$1 and u.is_active=true and not exists(select 1 from smartbridge_private.study_member_suspensions s where s.user_id=u.id and s.active) and (u.is_super_admin=true or (u.onboarding_complete=true and (u.role='student' or (u.role in ('tutor','sace_tutor','student_tutor') and exists(select 1 from public.tutor_profiles t where t.user_id=u.id and t.is_verified=true))))));
 $$;
 
-create function smartbridge_private.study_member_alias(chosen_room text,actor uuid) returns text language sql immutable set search_path='' as $$
- select case when $2 is null then 'Member' else 'Member '||upper(substr(md5($1||':'||$2::text),1,12)) end;
-$$;
-revoke all on function smartbridge_private.study_member_alias(text,uuid) from public,anon,authenticated;
+-- Room-specific random token rather than a predictable hash of an account identifier.
+-- The private lookup is not readable by clients, including ordinary moderators.
+create table smartbridge_private.study_member_aliases(
+ room_id text not null references public.study_rooms(id) on delete cascade,
+ actor_id uuid not null references public.users(id) on delete cascade,
+ alias text not null check(alias ~ '^Member [A-F0-9]{12}$'),
+ primary key(room_id,actor_id),
+ unique(room_id,alias)
+);
+alter table smartbridge_private.study_member_aliases enable row level security;
+revoke all on smartbridge_private.study_member_aliases from public,anon,authenticated,service_role;
+create function smartbridge_private.study_member_alias(chosen_room text,actor uuid) returns text
+language plpgsql volatile security definer set search_path='' as $$
+declare result text; candidate text;attempt integer;
+begin
+ if $2 is null or not exists(select 1 from public.users u where u.id=$2) or not exists(select 1 from public.study_rooms r where r.id=$1) then return 'Member';end if;
+ for attempt in 1..5 loop
+   select a.alias into result from smartbridge_private.study_member_aliases a where a.room_id=$1 and a.actor_id=$2;
+   if result is not null then return result;end if;
+   candidate:='Member '||upper(substr(replace(gen_random_uuid()::text,'-',''),1,12));
+   insert into smartbridge_private.study_member_aliases(room_id,actor_id,alias) values($1,$2,candidate) on conflict do nothing;
+ end loop;
+ select a.alias into result from smartbridge_private.study_member_aliases a where a.room_id=$1 and a.actor_id=$2;
+ if result is null then raise exception 'Could not allocate room alias';end if;
+ return result;
+end;$$;
+revoke all on function smartbridge_private.study_member_alias(text,uuid) from public,anon,authenticated,service_role;
 grant execute on function smartbridge_private.study_member_alias(text,uuid) to service_role;
 update public.study_room_posts set author_name=smartbridge_private.study_member_alias(room_id,author_id);
 update public.study_room_replies r set author_name=smartbridge_private.study_member_alias(p.room_id,r.author_id) from public.study_room_posts p where p.id=r.post_id;
@@ -100,7 +123,7 @@ begin
  elsif target_kind='reply' and restricted then select author_id into actor from public.study_room_replies where id=target;
  elsif target_kind='member' and not restricted then select user_id into actor from smartbridge_private.study_member_suspensions where user_id=target and active;
  else raise exception 'Invalid restriction target';end if;
- if actor is null or actor=auth.uid() or smartbridge_private.is_admin(actor) then raise exception 'Member cannot be restricted';end if;
+ if actor is null or actor=auth.uid() or exists(select 1 from public.users u where u.id=actor and (u.is_super_admin=true or u.role='admin')) then raise exception 'Member cannot be restricted';end if;
  perform pg_advisory_xact_lock(hashtextextended('study-member:'||actor::text,0));
  insert into smartbridge_private.study_member_suspensions(user_id,active,reason,changed_by,changed_at) values(actor,restricted,clean_reason,auth.uid(),now())
  on conflict(user_id) do update set active=excluded.active,reason=excluded.reason,changed_by=excluded.changed_by,changed_at=excluded.changed_at;

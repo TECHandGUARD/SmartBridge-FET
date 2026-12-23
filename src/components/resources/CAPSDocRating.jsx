@@ -9,15 +9,17 @@ import { toast } from 'sonner';
 // Configuration (Soft-coded for admin control)
 // ============================================================
 
-const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
 const STARS = [1, 2, 3, 4, 5];
 
 // ============================================================
 // Main Component
 // ============================================================
 
-export default function CAPSDocRating({ docId, user, onRatingUpdate = undefined }) {
-  const [ratings, setRatings] = useState([]);
+export default function CAPSDocRating(props) {
+  return <PrivateRatingForm key={`${props.docId || ''}:${props.user?.id || ''}`} {...props} />;
+}
+function PrivateRatingForm({ docId, user, onRatingUpdate = undefined }) {
+  const [summary, setSummary] = useState({ count: 0, average: 0, mine: null });
   const [showPanel, setShowPanel] = useState(false);
   const [hovered, setHovered] = useState(0);
   const [selected, setSelected] = useState(0);
@@ -25,34 +27,26 @@ export default function CAPSDocRating({ docId, user, onRatingUpdate = undefined 
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [ready, setReady] = useState(false);
 
-  const userEmail = user?.email;
+  const userId = user?.id;
 
   const fetchRatings = useCallback(async () => {
-    if (!docId) return;
+    if (!docId || !userId) return;
 
     setLoading(true);
+    setReady(false);
     setError(null);
+    setSummary({ count: 0, average: 0, mine: null });
+    setSelected(0); setComment('');
 
     try {
-      const { data, error: queryError } = await supabase
-        .from('resource_ratings')
-        .select('*')
-        .eq('resource_id', docId)
-        .order('created_at', { ascending: false });
-
+      const { data, error: queryError } = await supabase.rpc('resource_rating_summary', { p_resource_id: docId });
       if (queryError) throw queryError;
-
-      setRatings(data || []);
-
-      // Check if current user has rated
-      if (userEmail) {
-        const mine = data?.find(r => r.user_email === userEmail);
-        if (mine) {
-          setSelected(mine.rating);
-          setComment(mine.comment || '');
-        }
-      }
+      setSummary(data || { count: 0, average: 0, mine: null });
+      setSelected(Number(data?.mine?.rating || 0));
+      setComment(data?.mine?.comment || '');
+      setReady(true);
     } catch (err) {
       console.error('Error fetching ratings:', err);
       setError('Failed to load ratings');
@@ -60,26 +54,23 @@ export default function CAPSDocRating({ docId, user, onRatingUpdate = undefined 
     } finally {
       setLoading(false);
     }
-  }, [docId, userEmail]);
+  }, [docId, userId]);
 
   useEffect(() => {
     if (showPanel) fetchRatings();
   }, [showPanel, fetchRatings]);
 
-  const avgRating = ratings.length
-    ? (ratings.reduce((s, r) => s + r.rating, 0) / ratings.length)
-    : 0;
-
-  const ratingCount = ratings.length;
+  const avgRating = Number(summary.average || 0);
+  const ratingCount = Number(summary.count || 0);
   const avgDisplay = avgRating > 0 ? avgRating.toFixed(1) : null;
 
   const handleSubmit = async () => {
-    if (!userEmail) {
+    if (!userId) {
       toast.error('Please log in to rate documents.');
       return;
     }
 
-    if (!selected) {
+    if (!ready || !selected) {
       toast.error('Please select a star rating.');
       return;
     }
@@ -88,55 +79,11 @@ export default function CAPSDocRating({ docId, user, onRatingUpdate = undefined 
     setError(null);
 
     try {
-      const existing = ratings.find(r => r.user_email === userEmail);
-
-      const payload = {
-        rating: selected,
-        comment: comment.trim() || null,
-        updated_at: new Date().toISOString()
-      };
-
-      if (existing) {
-        // Update existing rating
-        const { error: updateError } = await supabase
-          .from('resource_ratings')
-          .update(payload)
-          .eq('id', existing.id);
-
-        if (updateError) throw updateError;
-        toast.success('Rating updated!');
-      } else {
-        // Create new rating
-        const { error: insertError } = await supabase
-          .from('resource_ratings')
-          .insert({
-            resource_id: docId,
-            user_email: userEmail,
-            rating: selected,
-            comment: comment.trim() || null,
-            created_at: new Date().toISOString()
-          });
-
-        if (insertError) throw insertError;
-        toast.success('Rating saved — thank you!');
-      }
-
-      // Log activity for POPIA compliance
-      await Promise.resolve(supabase
-        .from('activity_log')
-        .insert({
-          event_type: 'resource_rated',
-          user_email: userEmail,
-          user_id: user?.id || null,
-          description: `Rated resource ${docId} with ${selected} stars`,
-          metadata: {
-            resource_id: docId,
-            rating: selected,
-            has_comment: !!comment.trim()
-          }
-        }))
-        .catch(() => {}); // Silent fail for logging
-
+      const { error: saveError } = await supabase.rpc('save_resource_feedback', {
+        p_resource_id: docId, p_rating: selected, p_comment: comment.trim() || null, p_update_comment: true
+      });
+      if (saveError) throw saveError;
+      toast.success('Feedback saved — thank you!');
       // Refresh ratings
       await fetchRatings();
 
@@ -183,7 +130,7 @@ export default function CAPSDocRating({ docId, user, onRatingUpdate = undefined 
           {error && (
             <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
-              <p className="text-xs text-red-700">{error}</p>
+              <div><p className="text-xs text-red-700">{error}</p>{!ready && <Button size="sm" variant="outline" onClick={fetchRatings}>Retry loading feedback</Button>}</div>
             </div>
           )}
 
@@ -191,7 +138,7 @@ export default function CAPSDocRating({ docId, user, onRatingUpdate = undefined 
           <div className="bg-muted/40 rounded-xl p-3 space-y-2">
             <p className="text-xs font-semibold text-foreground">
               Rate this document
-              {userEmail && <span className="text-muted-foreground font-normal ml-1">as {userEmail}</span>}
+              <span className="text-muted-foreground font-normal ml-1">(private feedback to authorised administrators)</span>
             </p>
 
             <div className="flex items-center gap-2">
@@ -224,7 +171,8 @@ export default function CAPSDocRating({ docId, user, onRatingUpdate = undefined 
             </div>
 
             <Textarea
-              placeholder="Optional comment — what did you find helpful?"
+              placeholder="Optional private comment — what was helpful? Do not include personal details."
+              maxLength={1000}
               className="text-xs min-h-[60px] resize-none"
               value={comment}
               onChange={e => setComment(e.target.value)}
@@ -236,12 +184,12 @@ export default function CAPSDocRating({ docId, user, onRatingUpdate = undefined 
                 size="sm"
                 className="h-7 text-xs bg-primary gap-1"
                 onClick={handleSubmit}
-                disabled={submitting || !selected}
+                disabled={submitting || loading || !ready || !selected || !userId}
               >
                 {submitting ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
                 {submitting ? 'Saving...' : 'Submit Rating'}
               </Button>
-              {selected > 0 && ratings.some(r => r.user_email === userEmail) && (
+              {selected > 0 && summary.mine != null && (
                 <span className="text-[10px] text-muted-foreground">
                   Update your rating
                 </span>
@@ -249,41 +197,8 @@ export default function CAPSDocRating({ docId, user, onRatingUpdate = undefined 
             </div>
           </div>
 
-          {/* Existing Comments */}
-          {loading ? (
-            <div className="flex justify-center py-2">
-              <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-            </div>
-          ) : ratings.filter(r => r.comment).length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-muted-foreground flex items-center gap-2">
-                <MessageSquare className="w-3 h-3" />
-                Comments ({ratings.filter(r => r.comment).length})
-              </p>
-              <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
-                {ratings.filter(r => r.comment).map(r => (
-                  <div key={r.id} className="flex gap-2 text-xs bg-background rounded-lg p-2 border border-border/50">
-                    <div className="flex-shrink-0 w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-[10px]">
-                      {r.user_email?.[0]?.toUpperCase() || '?'}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-center gap-1">
-                          {STARS.map(n => (
-                            <Star key={n} className={`w-3 h-3 ${n <= r.rating ? 'fill-amber-400 stroke-amber-500' : 'fill-transparent stroke-muted-foreground'}`} />
-                          ))}
-                        </div>
-                        <span className="text-[10px] text-muted-foreground">
-                          {r.created_at ? new Date(r.created_at).toLocaleDateString('en-ZA') : ''}
-                        </span>
-                      </div>
-                      <p className="text-muted-foreground leading-snug mt-0.5">{r.comment}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          {loading && <div className="flex justify-center py-2"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div>}
+          <p className="text-xs text-muted-foreground">Other learners see only combined star ratings, never your name, email or written feedback.</p>
         </div>
       )}
     </div>
