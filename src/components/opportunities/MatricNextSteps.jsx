@@ -17,6 +17,6 @@ export default function MatricNextSteps(){
     <p className="text-sm mt-1">{timely?'The linked Central Applications Service site currently describes its project as under review; an active application flow was not visible at the last check.':'Check the current Central Applications Service status.'} Contact institutions via their official admissions pages; do not assume applications or late places are open.</p>
     <p className="text-xs mt-2"><a className="underline" href="https://www.cas.ac.za/" target="_blank" rel="noopener noreferrer">CAS status</a> · <a className="underline" href="https://www.dhet.gov.za/RegionalOffices/educational-institutions/technical-vocational-education-and-training-colleges-tvet-colleges.html" target="_blank" rel="noopener noreferrer">DHET public TVET directory</a></p>
    </article>
-  </div><p className="text-xs text-muted-foreground">SmartBridge provides guidance and tracking only. Submit applications, supporting documents and appeals on the official provider portal.</p>
+  </div><p className="text-xs text-muted-foreground">SmartBridge provides guidance and tracking only. Submit applications, supporting documents and appeals on the official provider portal. NSFAS does not charge for applications or appeals; never share your password or one-time code.</p>
  </section>;
 }
