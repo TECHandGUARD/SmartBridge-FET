@@ -24,7 +24,7 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
   const profile=ok(await client.from('users').select('role,is_super_admin').eq('id',signup.user.id).single());
   assert.equal(profile.role,'user');assert.equal(profile.is_super_admin,false);
   ok(await client.rpc('complete_onboarding',{requested_role:role,sace_number:role==='sace_tutor'?'TEST-SACE':'',policy_accepted:true,tutor_agreement_accepted:role==='sace_tutor'}));
-  return {client,id:signup.user.id,email,token:signup.session.access_token};}
+  return {client,id:signup.user.id,email,password,token:signup.session.access_token};}
  const student=await account('student'),other=await account('student'),parent=await account('parent'),tutor=await account('sace_tutor');
  const studyProfile={grade:'Grade 11',subjects:['math','phsc']};
  ok(await student.client.auth.updateUser({data:{learner_study_profile:studyProfile}}));
@@ -457,5 +457,7 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  assert.ok((await staff.client.rpc('queue_counselor_reminder',{learner_id:student.id})).error);
  console.log('PASS: real staff assignment, learner consent/revocation, scoped roster, daily reminder deduplication and Realtime delivery');
 
+
+ await require('./browser-local-classroom.cjs')({url,anonKey:status.ANON_KEY,admin,account});
 
 }finally{worker?.kill('SIGTERM');try{await command(['stop']);}catch{}fs.rmSync(root,{recursive:true,force:true});}})().catch(error=>{console.error(clean(error.message));process.exitCode=1;});

@@ -69,6 +69,7 @@ jobs:
         with:
           version: 2.120.0
       - run: npm ci --include=dev
+      - run: npx playwright install --with-deps chromium
       - run: node tests/local-supabase-services.cjs
   encrypted-relay:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
