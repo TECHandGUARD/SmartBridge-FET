@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Trophy, Flame, Loader2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { sastDate,shiftDate,studyActivity } from '@/lib/learner-study-activity';
 const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
 const UserProps = {
   email: PropTypes.string.isRequired,
@@ -48,7 +49,7 @@ const BADGES = [{
   id: 'bookworm',
   label: 'Bookworm',
   icon: '📚',
-  desc: 'Accessed 10+ resources',
+  desc: 'Logged 10 or more study sessions',
   colorClass: 'bg-green-50 text-green-700 border-green-200 dark:bg-green-950/30 dark:text-green-300 dark:border-green-800'
 }];
 export default function StudyGamification({
@@ -58,69 +59,46 @@ export default function StudyGamification({
   const [earnedBadges, setEarnedBadges] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [limited,setLimited]=useState(false);
+  const [retry,setRetry]=useState(0);
   useEffect(() => {
-    if (!user?.email) return;
-    fetchAndProcessGamificationMetrics();
-  }, [user?.email]);
-  const fetchAndProcessGamificationMetrics = async () => {
+    if (!user?.id) {setLoading(false);return;}
+    const controller=new AbortController();
+    void fetchAndProcessGamificationMetrics(controller.signal);
+    return ()=>controller.abort();
+  }, [user?.id,retry]);
+  const fetchAndProcessGamificationMetrics = async signal => {
     try {
       setLoading(true);
-      setError(null);
-      const [quizQuery, progressQuery] = await Promise.all([supabase.from('quiz_results').select('percentage, score').eq('student_email', user.email), supabase.from('study_progress').select('study_sessions, last_access').eq('user_email', user.email)]);
+      setError(null);setQuizResults([]);setEarnedBadges([]);setLimited(false);
+      const today=sastDate(),start=shiftDate(today,-29);
+      const [quizQuery, progressQuery] = await Promise.all([supabase.from('quiz_results').select('percentage,score').eq('student_id', user.id).gte('completed_at',start+'T00:00:00+02:00').lt('completed_at',shiftDate(today,1)+'T00:00:00+02:00').order('completed_at',{ascending:false}).limit(1000).abortSignal(signal), supabase.from('study_sessions').select('date,hour').eq('student_id',user.id).eq('is_completed',true).gte('date',start).lte('date',today).order('date',{ascending:false}).limit(1000).abortSignal(signal)]);
+      if(signal.aborted)return;
       if (quizQuery.error) throw quizQuery.error;
       if (progressQuery.error) throw progressQuery.error;
       const qr = quizQuery.data || [];
       const prog = progressQuery.data || [];
+      setLimited(qr.length===1000||prog.length===1000);
       setQuizResults(qr);
       const badges = [];
       if (qr.length >= 1) badges.push('first_quiz');
       if (qr.some(q => q.percentage >= 100)) badges.push('top_scorer');
       if (qr.filter(q => q.percentage >= 80).length >= 5) badges.push('quiz_master');
-      const totalAccess = prog.reduce((s, p) => s + (p.study_sessions || 0), 0);
-      if (totalAccess >= 10) badges.push('bookworm');
-      const rawDates = prog.filter(p => p.last_access).map(p => p.last_access.split('T')[0]);
-      const uniqueSortedDates = [...new Set(rawDates)].sort((a, b) => new Date(b).getTime() - new Date(a).getTime());
-      let streak = 0;
-      if (uniqueSortedDates.length > 0) {
-        const todayStr = new Date().toISOString().split('T')[0];
-        const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-        if (uniqueSortedDates[0] === todayStr || uniqueSortedDates[0] === yesterdayStr) {
-          streak = 1;
-          for (let i = 1; i < uniqueSortedDates.length; i++) {
-            const prevTime = new Date(uniqueSortedDates[i - 1]).getTime();
-            const currTime = new Date(uniqueSortedDates[i]).getTime();
-            const dayDifference = (prevTime - currTime) / 86400000;
-            if (dayDifference === 1) {
-              streak++;
-            } else if (dayDifference > 1) {
-              break;
-            }
-          }
-        }
-      }
-      if (streak >= 3) badges.push('streak_3');
-      if (streak >= 7) badges.push('streak_7');
+      const activity=studyActivity(prog);
+      if (activity.completedLogs >= 10) badges.push('bookworm');
+      if (activity.streak >= 3) badges.push('streak_3');
+      if (activity.streak >= 7) badges.push('streak_7');
       setEarnedBadges(badges);
-      await Promise.resolve(supabase.from('activity_log').insert({
-        event_type: 'gamification_viewed',
-        user_email: user.email,
-        user_id: user.id || null,
-        description: 'Viewed gamification dashboard',
-        metadata: {
-          total_quizzes: qr.length,
-          total_badges: badges.length,
-          streak: streak
-        }
-      })).catch(() => {});
     } catch (err) {
+      if(signal.aborted)return;
       console.error('Gamification tracking failure:', err);
       setError(err.message || 'Failed to pull player reward data.');
       toast.error('Failed to load achievements');
     } finally {
-      setLoading(false);
+      if(!signal.aborted)setLoading(false);
     }
   };
-  const totalPoints = quizResults.length * 10 + quizResults.reduce((s, q) => s + (q.score || 0), 0) + earnedBadges.length * 50;
+  const totalPoints = quizResults.length * 10 + quizResults.reduce((sum,q)=>sum+(Number.isFinite(Number(q.score))?Math.max(0,Number(q.score)):0),0) + earnedBadges.length * 50;
   const level = Math.floor(totalPoints / 100) + 1;
   const progressToNext = totalPoints % 100;
   if (loading) {
@@ -138,20 +116,21 @@ export default function StudyGamification({
             <Trophy className="w-4 h-4 text-amber-500 shrink-0" /> Study Achievements
           </CardTitle>
           <Badge variant="outline" className="text-[9px] text-muted-foreground flex items-center gap-1">
-            <Shield className="w-3 h-3 text-green-500" /> Secure
+            <Shield className="w-3 h-3 text-green-500" /> Private
           </Badge>
         </div>
+        <p className="text-xs text-muted-foreground">Last 30 days · motivational activity, not a school grade. Badges and XP reflect this period.</p>
       </CardHeader>
 
       <CardContent className="space-y-4 pt-4">
         {}
         {error && <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-red-700 text-[11px] font-medium flex items-center gap-2 dark:bg-red-950/20 dark:border-red-800 dark:text-red-300">
             <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-            <span>{error}</span>
+            <span role="alert">{error}</span><button type="button" className="underline" onClick={()=>setRetry(n=>n+1)}>Retry achievements</button>
           </div>}
 
         {}
-        <div className="bg-gradient-to-r from-primary/5 to-amber-500/10 border border-border rounded-xl p-4">
+        {!error&&<><p className="text-xs text-muted-foreground">{limited?'Showing up to 1,000 recent logs/attempts.':''}</p><div className="bg-gradient-to-r from-primary/5 to-amber-500/10 border border-border rounded-xl p-4">
           <div className="flex items-center justify-between mb-2">
             <div>
               <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wider">Level {level}</p>
@@ -204,6 +183,7 @@ export default function StudyGamification({
             <p className="text-[9px] font-bold text-muted-foreground uppercase mt-0.5">Rank</p>
           </div>
         </div>
+      </>}
       </CardContent>
     </Card>;
 }
