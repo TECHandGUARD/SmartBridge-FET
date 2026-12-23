@@ -116,3 +116,6 @@
 .studio-video-grid.is-compact .studio-video-placeholder > span:not(.studio-avatar),.studio-video-grid.is-compact .studio-video-placeholder small { display:none; }
 @media(max-width:767px){ .studio-video-grid.is-compact,.studio-video-grid--classroom.is-compact { grid-template-columns:repeat(2,minmax(0,1fr)); } .studio-video-grid.is-compact .studio-tile { min-height:100px; max-height:120px; } }
 
+
+.studio-recovery { flex-direction:column; align-items:flex-start; }
+.studio-recovery .studio-button { min-height:44px; }
