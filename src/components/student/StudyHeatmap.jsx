@@ -1,49 +1,18 @@
 import {Badge} from '@/components/ui/badge';
-import React, { useState, useEffect, useCallback } from 'react';
-import { supabase } from '@/lib/supabase';
+import {useLearnerStudyActivity} from '@/hooks/useLearnerStudyActivity';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Clock, Loader2, AlertCircle, Info, Shield } from 'lucide-react';
-import { toast } from 'sonner';
-import { sastDate,shiftDate,studyActivity } from '@/lib/learner-study-activity';
+import { studyActivity } from '@/lib/learner-study-activity';
 const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const HOURS=Array.from({length:24},(_,i)=>i);
 export default function StudyHeatmap({
   user
 }) {
-  const [heatmap, setHeatmap] = useState({});
-  const [totalLogs,setTotalLogs]=useState(0);
-  const [daysStudied,setDaysStudied]=useState(0);
-  const [limited,setLimited]=useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const fetchStudySessionHeatmap = useCallback(async () => {
-    if (!user?.id) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setLoading(true);
-      setError(null);setHeatmap({});setTotalLogs(0);setDaysStudied(0);setLimited(false);
-      const {
-        data,
-        error: dbError
-      } = await supabase.from('study_sessions').select('date,hour').eq('student_id', user.id).eq('is_completed',true).gte('date',shiftDate(sastDate(),-29)).lte('date',sastDate()).order('date',{ascending:false}).limit(1000);
-      if (dbError) throw dbError;
-      const sessions=data||[];
-      const activity=studyActivity(sessions);
-      setHeatmap(activity.heatmap);setTotalLogs(activity.completedLogs);setDaysStudied(activity.studyDays);setLimited(sessions.length===1000);
-    } catch (err) {
-      console.error('Heatmap mapping failure:', err);
-      setError(err.message || 'Failed to load study heatmap data');
-      toast.error('Failed to load heatmap');
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.id]);
-  useEffect(() => {
-    fetchStudySessionHeatmap();
-  }, [fetchStudySessionHeatmap]);
+  const {data=[],isLoading:loading,error:failure,refetch:fetchStudySessionHeatmap}=useLearnerStudyActivity(user?.id);
+  const error=failure?'Failed to load study activity':null;
+  const activity=studyActivity(error?[]:data);
+  const heatmap=activity.heatmap,totalLogs=activity.completedLogs,daysStudied=activity.studyDays,limited=data.length===1000;
   const maxCountValue = Math.max(1, ...Object.values(heatmap));
   const getCellColorClass = count => {
     if (!count) return 'bg-muted/30 border-border dark:bg-muted/20';
@@ -81,7 +50,7 @@ export default function StudyHeatmap({
         {error && <div className="p-3 mb-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs font-semibold flex items-center gap-2 dark:bg-red-950/20 dark:border-red-800 dark:text-red-300">
             <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
             <span>{error}</span>
-            <button onClick={fetchStudySessionHeatmap} className="ml-auto text-primary hover:underline font-medium">
+            <button onClick={()=>void fetchStudySessionHeatmap()} className="ml-auto text-primary hover:underline font-medium">
               Retry
             </button>
           </div>}
