@@ -80,7 +80,7 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/rest/v1/tutor_directory') data=[tutor];
   if(url.pathname==='/rest/v1/tutor_bookings') data=bookingRows;
   if(url.pathname==='/rest/v1/payment_orders') data=paymentOrderRows;
-  if(url.pathname==='/rest/v1/study_sessions') {const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);data=sessions?[{subject:'Mathematics',date:today,hour:23}]:[];}
+  if(url.pathname==='/rest/v1/study_sessions'&&profile.role==='student'&&url.searchParams.get('select')==='subject,date,hour') {const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));const today=parts.year+'-'+parts.month+'-'+parts.day;assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);data=sessions?[{subject:'Mathematics',date:today,hour:23}]:[];}
   if(url.pathname==='/rest/v1/resource_bookmarks'&&bookmarkFixture){
    assert.equal(url.searchParams.get('user_id'),'eq.'+profile.id);
    if(req.method()==='DELETE'){assert.equal(url.searchParams.get('id'),'eq.'+bookmarkId);bookmarkPresent=false;data=[{id:bookmarkId}];}
