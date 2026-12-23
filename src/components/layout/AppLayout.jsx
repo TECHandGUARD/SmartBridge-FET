@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { supabase } from '@/lib/supabaseClient';
 import Navbar from './Navbar';
 import NotificationInbox from '@/components/operations/NotificationInbox';
+import ClassroomRing from '@/components/live/ClassroomRing';
 import Footer from './Footer';
 import MobileHeader from './MobileHeader';
 import MobileBottomTabs from './MobileBottomTabs';
@@ -50,6 +51,8 @@ export default function AppLayout() {
     <div className="hidden lg:block"><Navbar user={user} /></div>
     <div className="lg:hidden"><MobileHeader user={user} /></div>
     {user?.id && <NotificationInbox userId={user.id} />}
+    {user?.id && user.onboarding_complete && (user.role==='student' || tutorVerified===true) &&
+      <ClassroomRing key={user.id} userId={user.id} participantColumn={user.role==='student'?'student_id':'tutor_id'}/>}
     {user?.id && <GuidedTour role={user.role} pathname={location.pathname} />}
     <main id="main-content" ref={main} tabIndex={-1} className="app-main min-w-0 flex-1 outline-none">
       <motion.div className="min-w-0" key={location.pathname} initial={{ opacity: reducedMotion ? 1 : 0 }} animate={{ opacity: 1 }} transition={{ duration: reducedMotion ? 0 : 0.15 }}><Outlet context={{ user }} /></motion.div>

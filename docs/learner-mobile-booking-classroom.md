@@ -17,3 +17,7 @@ Scope: the learner's authenticated **Bookings** page and the handoff into SmartB
 ## Staged rollout
 
 This first release includes only booking guidance, retry and same-tab handoff. It does not change the LiveClassroom component, media, relay, RLS, or database migrations. The existing signed-in classroom checks still enforce admission. Re-run the booking fixtures and existing application checks before release. The separate classroom recovery, scheduled tones and retention changes remain on PR #138, where physical phone and isolated cross-network testing is still outstanding. No real bookings or payments are used.
+
+## Classroom recovery and scheduled ring candidate (not deployed)
+
+PR #138 is being reconciled with the latest booking, directory and finance controls. Preserve profile-ID booking, Yoco payout/refund approval, and the server admission check. Physical timed-ring and actual-device tutor-to-learner calls on isolated networks remain required. Browser fixture or synthetic audio success is not a substitute. Neither a live charge nor a live booking is needed.

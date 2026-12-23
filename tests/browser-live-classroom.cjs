@@ -12,24 +12,27 @@ const assert = require('node:assert/strict');
   let browser;
   try {
     for (let n=0;n<100;n++) { try { await fetch('http://127.0.0.1:5182/login'); break; } catch { await new Promise(r=>setTimeout(r,100)); } }
-    browser = await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+    browser = await chromium.launch({headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required',...(process.env.CLASSROOM_LOCAL_ICE_ONLY==='1'?['--disable-features=WebRtcHideLocalIpsWithMdns']:[])],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
     const people = ['tutor','student','student'].map((role,i)=>({id:`00000000-0000-4000-8000-00000000010${i+1}`,email:`live${i}@example.test`,role,full_name:`Test ${role}`,is_active:true,onboarding_complete:true}));
     const localStart = new Date(Date.now()+119*60000).toISOString();
     const booking = {id:randomUUID(),tutor_id:people[0].id,student_id:people[1].id,tutor_email:people[0].email,student_email:people[1].email,tutor_name:'Test tutor',subject:'Mathematics',date:localStart.slice(0,10),time:localStart.slice(11,16),start_time:new Date(Date.now()-60000).toISOString(),end_time:new Date(Date.now()+29*60000).toISOString(),duration_hours:0.5,amount:0,is_intro:true,status:'confirmed',session_link:null};
-    const signals=[],errors=[]; let allowed=true, failRead=false;
+    const signals=[],errors=[]; let allowed=true, failRead=false, failAccessOnce=false;
     async function open(person, denied=false) {
       const context=await browser.newContext({permissions:['camera','microphone'],viewport:{width:person.role==='tutor'?1280:390,height:900}});
       // Instrument real browser objects, without replacing WebRTC or camera/mic capture.
-      await context.addInitScript(({screenSharing,relayServers})=>{
+      await context.addInitScript(({screenSharing,relayServers,localIceOnly})=>{
         window.testPeers=[];window.testTracks=[];
         const Original=window.RTCPeerConnection;
-        window.RTCPeerConnection=class extends Original {constructor(...args){super(...(relayServers?[{...args[0],iceServers:relayServers,iceTransportPolicy:"relay"}]:args));window.testPeers.push(this);}setConfiguration(config){return super.setConfiguration(relayServers?{...config,iceServers:relayServers,iceTransportPolicy:"relay"}:config);}};
+        window.RTCPeerConnection=class extends Original {constructor(...args){super(...(relayServers?[{...args[0],iceServers:relayServers,iceTransportPolicy:"relay"}]:localIceOnly?[{...args[0],iceServers:[]}]:args));window.testPeers.push(this);}setConfiguration(config){return super.setConfiguration(relayServers?{...config,iceServers:relayServers,iceTransportPolicy:"relay"}:localIceOnly?{...config,iceServers:[]}:config);}};
         const media=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-        navigator.mediaDevices.getUserMedia=async options=>{const stream=await media(options);window.testTracks.push(...stream.getTracks());return stream;};
+        navigator.mediaDevices.getUserMedia=async options=>{
+          if(window.testDelayCapture){await new Promise(resolve=>window.testReleaseCapture=resolve);}
+          const stream=await media(options);window.testTracks.push(...stream.getTracks());return stream;
+        };
         // A canvas gives deterministic screen pixels, with a real replaceTrack sender.
         navigator.mediaDevices.getDisplayMedia=async()=>{if(window.testCancelScreenShare){window.testCancelScreenShare=false;throw new DOMException('Cancelled','NotAllowedError');}const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;canvas.getContext('2d').fillRect(0,0,320,240);const stream=canvas.captureStream(10);window.testTracks.push(...stream.getTracks());return stream;};
         if(!screenSharing)navigator.mediaDevices.getDisplayMedia=undefined;
-      },{screenSharing:person.role!=='student',relayServers});
+      },{screenSharing:person.role!=='student',relayServers,localIceOnly:process.env.CLASSROOM_LOCAL_ICE_ONLY==='1'});
       const auth={...person,user_metadata:{learner_study_profile:{grade:'Grade 11',subjects:['math']},full_name:person.full_name},aud:'authenticated',role:'authenticated'};
       const session={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:person.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:auth};
       // Disable WebSocket delivery deliberately: REST recovery must establish the call.
@@ -40,7 +43,10 @@ const assert = require('node:assert/strict');
         if(url.pathname==='/auth/v1/token') data=session;
         if(url.pathname==='/rest/v1/users') data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];
         if(url.pathname==='/rest/v1/tutor_profiles') data={is_verified:true};
-        if(url.pathname==='/rest/v1/rpc/can_join_live_classroom') data=allowed&&!denied&&[booking.tutor_id,booking.student_id].includes(person.id);
+        if(url.pathname==='/rest/v1/rpc/can_join_live_classroom') {
+          if(failAccessOnce && person.id===booking.student_id){failAccessOnce=false;status=503;data={message:'Fixture access check interruption'};}
+          else data=allowed&&!denied&&[booking.tutor_id,booking.student_id].includes(person.id);
+        }
         if(url.pathname==='/rest/v1/tutor_bookings') data=req.headers().accept?.includes('vnd.pgrst.object')?booking:[booking];
         if(url.pathname==='/rest/v1/classroom_signals') {
           if(req.method()==='POST') {const row=req.postDataJSON();assert.equal(row.sender_id,person.id);assert.equal(row.booking_id,booking.id);assert.ok(row.payload.session_id);signals.push({...row,id:randomUUID(),created_at:new Date().toISOString()});}
@@ -70,6 +76,38 @@ const assert = require('node:assert/strict');
     for(const width of [320,390,768,1280]){await learner.setViewportSize({width,height:900});assert.ok(await learner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'classroom must fit '+width);}
     await learner.setViewportSize({width:390,height:900});await tutor.screenshot({path:'/tmp/premium-classroom-desktop.png',fullPage:true});await learner.screenshot({path:'/tmp/premium-classroom-phone.png',fullPage:true});
     if(process.env.CLASSROOM_LAYOUT_ONLY==='1')return;
+    if(process.env.CLASSROOM_RECOVERY_ONLY==='1'){
+      failAccessOnce=true;
+      await learner.reload();
+      await learner.getByRole('alert').filter({hasText:'We couldn’t check your booking'}).waitFor();
+      assert.ok(await learner.getByRole('button',{name:'Join classroom',exact:true}).isDisabled());
+      await learner.getByRole('button',{name:'Check booking again'}).click();
+      await learner.getByText('Ready to join your private classroom',{exact:true}).waitFor();
+
+      await learner.evaluate(()=>{window.testDelayCapture=true;});
+      await learner.getByRole('button',{name:'Join classroom',exact:true}).click();
+      await learner.waitForFunction(()=>typeof window.testReleaseCapture==='function');
+      await learner.getByRole('button',{name:'Cancel joining'}).click();
+      await learner.evaluate(()=>{window.testDelayCapture=false;window.testReleaseCapture();});
+      await learner.waitForFunction(()=>window.testTracks.length>0&&window.testTracks.every(t=>t.readyState==='ended'));
+      assert.equal(await learner.getByRole('button',{name:'Leave',exact:true}).count(),0);
+
+      await learner.getByRole('button',{name:'Join classroom to watch and listen'}).click();
+      await learner.getByRole('heading',{name:'The call is taking longer to connect'}).waitFor({timeout:24000});
+      const count=await learner.evaluate(()=>window.testTracks.length);
+      await learner.context().setOffline(true);
+      await learner.getByRole('heading',{name:'Your device is offline'}).waitFor();
+      assert.ok(await learner.getByRole('button',{name:'Switch to audio and slides'}).isDisabled());
+      await learner.context().setOffline(false);
+      await learner.getByRole('button',{name:'Switch to audio and slides'}).click();
+      await learner.getByRole('button',{name:'Leave',exact:true}).waitFor();
+      assert.equal(await learner.evaluate(()=>window.testTracks.length),count,'listen-only mode never requests microphone during a switch');
+      assert.equal(await learner.getByRole('button',{name:'Switch to audio and slides'}).count(),0);
+      assert.deepEqual(errors,[]);
+      console.log('PASS: phone permissions cancellation cleans up late tracks, booking recheck, stalled connection hint, offline guidance and listen-only low-data rejoin. Media connection not claimed.');
+      return;
+    }
+
     await join(tutor);failRead=true;await join(learner);await connected();assert.equal(await learner.getByRole('button',{name:'Share screen',exact:true}).count(),0);await learner.getByText('Screen sharing is unavailable in this browser. Audio, video and viewing shared screens are still available.').waitFor();assert.equal(await learner.getByRole('alert').count(),0);console.log('PASS: real bidirectional audio/video, tutor first, failed REST read recovery and WebSocket unavailable');
     await learner.getByRole('button',{name:'Mute',exact:true}).click();await learner.getByRole('button',{name:'Camera off',exact:true}).click();await learner.getByLabel('Your message',{exact:true}).fill('Please explain the fraction using text.');await learner.getByRole('button',{name:'Post message',exact:true}).click();await tutor.getByRole('log',{name:'Call messages'}).getByText('Please explain the fraction using text.',{exact:true}).waitFor();
     await tutor.getByLabel('Your message',{exact:true}).fill('Yes — let us use equal parts.');await tutor.getByRole('button',{name:'Post message',exact:true}).click();await learner.getByRole('log',{name:'Call messages'}).getByText('Yes — let us use equal parts.',{exact:true}).waitFor();assert.equal(await outsider.getByRole('log',{name:'Call messages'}).count(),0);
