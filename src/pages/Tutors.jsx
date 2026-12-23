@@ -1,22 +1,23 @@
 import { tutorRate, rateLabel } from '@/lib/tutor-pricing';
 import { useAuth } from '@/lib/AuthContext';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Search, Star, CheckCircle, CalendarDays, Radio, MessageCircle, User, ShieldCheck, Video, Loader2 } from 'lucide-react';
+import { Search, Star, CheckCircle, CalendarDays, MessageCircle, User, Video, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import BookingModal from '@/components/tutor/BookingModal';
 import LiveTutorChat from '@/components/tutor/LiveTutorChat';
 import TutorProfileModal from '@/components/tutor/TutorProfileModal';
+import {withTimeout} from '@/lib/auth-utils';
 
 async function fetchTutorsWithRatings(tutors) {
   const batches = [];
   for (let i = 0; i < tutors.length; i += 100) batches.push(tutors.slice(i,i+100));
   const result = [];
   for (const batch of batches) {
-    const { data, error } = await supabase.rpc('public_tutor_review_summary', { p_profile_ids: batch.map(t => t.id) });
+    const { data, error } = await withTimeout(supabase.rpc('public_tutor_review_summary', { p_profile_ids: batch.map(t => t.id) })).catch(()=>({data:null,error:true}));
     const summaries = new Map((error ? [] : data || []).map(row => [row.profile_id,row]));
     for (const tutor of batch) {
       const summary = summaries.get(tutor.id);
@@ -29,6 +30,10 @@ async function fetchTutorsWithRatings(tutors) {
 
 export default function Tutors() {
   const { user } = useAuth() || {};
+  return <TutorDirectory key={user?.id||'signed-out'} user={user}/>;
+}
+function TutorDirectory({user}) {
+  const requestVersion=useRef(0);
   const [tutors, setTutors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -36,32 +41,17 @@ export default function Tutors() {
   const [bookingTutor, setBookingTutor] = useState(null);
   const [chatTutor, setChatTutor] = useState(null);
   const [profileTutor, setProfileTutor] = useState(null);
-  const [tutorUsers, setTutorUsers] = useState([]);
-
-  const loadLiveSessions = useCallback(async () => {
-    try {
-      const { data, error } = await supabase
-        .from('users')
-        .select('email, session_platform')
-        .eq('in_session', true);
-
-      if (error) throw error;
-      setTutorUsers(data || []);
-    } catch (error) {
-      console.error('Failed to load live sessions:', error);
-    }
-  }, []);
-
   const loadTutors = useCallback(async () => {
+    const version=++requestVersion.current;
     setLoading(true);
     setError(null);
     try {
       // Load verified tutors
-      const { data: tutorsList, error: tutorsError } = await supabase
+      const { data: tutorsList, error: tutorsError } = await withTimeout(supabase
         .from('tutor_directory')
-        .select('*')
+        .select('id,user_id,full_name,bio,avatar_url,subjects,grades,hourly_rate,is_verified,video_url,subject_rates,offers_free_intro')
         .eq('is_verified', true)
-        .order('rating', { ascending: false });
+        .order('rating', { ascending: false }));
 
       if (tutorsError) throw tutorsError;
 
@@ -69,21 +59,21 @@ export default function Tutors() {
       const tutorsWithRatings = await fetchTutorsWithRatings(tutorsList || []);
 
       const sortedTutors = tutorsWithRatings.sort((a, b) => (b.rating || 0) - (a.rating || 0));
-      setTutors(sortedTutors);
-    } catch (error) {
-      console.error('Failed to load tutors:', error);
+      if(version===requestVersion.current)setTutors(sortedTutors);
+    } catch {
+      if(version!==requestVersion.current)return;
       setError('Failed to load tutors. Please try again.');
       toast.error('Failed to load tutors');
       setTutors([]);
     } finally {
-      setLoading(false);
+      if(version===requestVersion.current)setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadTutors();
-    loadLiveSessions();
-  }, [loadTutors, loadLiveSessions]);
+    void loadTutors();
+    return ()=>{++requestVersion.current;};
+  }, [loadTutors]);
 
   const [debouncedSearch, setDebouncedSearch] = useState(search);
   useEffect(() => {
@@ -96,12 +86,10 @@ export default function Tutors() {
     t.subjects?.some((s) => s.toLowerCase().includes(debouncedSearch.toLowerCase()))
   );
 
-  const inSessionEmails = new Set(tutorUsers.map(u => u.email));
-  const sessionPlatforms = Object.fromEntries(tutorUsers.map(u => [u.email, u.session_platform]));
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div role="status" aria-label="Loading tutor directory" className="min-h-screen flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
     );
@@ -111,7 +99,7 @@ export default function Tutors() {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="text-center max-w-md">
-          <p className="text-red-500 font-medium mb-4">{error}</p>
+          <p role="alert" className="text-red-500 font-medium mb-4">{error}</p>
           <Button onClick={loadTutors} variant="outline">Retry</Button>
         </div>
       </div>
@@ -124,12 +112,13 @@ export default function Tutors() {
         <div className="text-center mb-10">
           <Badge className="mb-3 bg-primary/10 text-primary border-primary/20">Find Your Perfect Match</Badge>
           <h1 className="font-playfair text-4xl font-bold text-foreground mb-3">Find a Tutor</h1>
-          <p className="text-muted-foreground max-w-xl mx-auto">Connect with qualified tutors. See their photo, watch their intro video, and choose who's right for you.</p>
+          <p className="text-muted-foreground max-w-xl mx-auto">Find administrator-reviewed tutors, compare their subjects and rates, and connect through SmartBridge.</p>
         </div>
 
         <div className="relative max-w-md mx-auto mb-10">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
+            aria-label="Search by tutor name or subject"
             placeholder="Search by name or subject..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -142,7 +131,7 @@ export default function Tutors() {
             <div className="text-6xl mb-4">👨‍🏫</div>
             <p className="text-xl font-semibold mb-2">No tutors found</p>
             <p className="text-muted-foreground">
-              {tutors.length === 0 ? 'Tutors will appear here once they register.' : 'Try adjusting your search.'}
+              {tutors.length === 0 ? 'Tutors appear here after profile review and listing requirements are complete.' : 'Try adjusting your search.'}
             </p>
           </div>
         ) : (
@@ -163,24 +152,7 @@ export default function Tutors() {
                       <p className="font-playfair font-bold text-foreground">{tutor.full_name}</p>
                     </div>
 
-                    {/* Verification Badge */}
-                    {tutor.is_verified && (
-                      tutor.sace_number ? (
-                        <Badge className="bg-green-100 text-green-700 border-green-200 text-xs mt-0.5 gap-1">
-                          <ShieldCheck className="w-3 h-3" /> SACE Verified
-                        </Badge>
-                      ) : (
-                        <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-xs mt-0.5 gap-1">
-                          <CheckCircle className="w-3 h-3" /> Admin Verified
-                        </Badge>
-                      )
-                    )}
-
-                    {inSessionEmails.has(tutor.user_email) && (
-                      <Badge className="bg-red-100 text-red-700 border-red-200 text-xs gap-1 animate-pulse mt-0.5">
-                        <Radio className="w-3 h-3" /> Live in {sessionPlatforms[tutor.user_email]}
-                      </Badge>
-                    )}
+                    {tutor.is_verified && <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-xs mt-0.5 gap-1"><CheckCircle className="w-3 h-3" /> Admin Verified</Badge>}
                   </div>
                 </div>
 
@@ -211,8 +183,8 @@ export default function Tutors() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between mt-4">
-                  <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                     {tutor.rating && tutor.rating > 0 ? (
                       <span className="flex items-center gap-1">
                         <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
