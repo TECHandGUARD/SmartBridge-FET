@@ -25,7 +25,7 @@ const assert=require('node:assert/strict');
  const deferredRequests=[];
  const deferredTables=['simulations','sim_quizzes','flashcards','weak_concepts','student_analytics','forum_answers','chat_rooms','chat_typing_status','tutor_applications','student_requests','tutor_verification_requests','school_subject_averages','booking_reschedule_requests'];
  const tutor={id:'tutor-1',user_id:'tutor-user',user_email:'tutor@example.test',full_name:'Test Tutor',hourly_rate:100,subjects:['Mathematics'],grades:['Grade 12'],is_verified:true,is_active:true,rating:5};
- const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyModerationCalls=[];let studyControlFixture=false,studyRestrictionActive=false;const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,roomReplies=[],studyMemberships=[],failRoomList=true,oldStudyBackend=true,failJoin=true,failReplies=true;const joinStudyCalls=[];
+ const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyModerationCalls=[];let studyControlFixture=false,studyRestrictionActive=false;const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,imageCapacityDenied=false,roomReplies=[],studyMemberships=[],failRoomList=true,oldStudyBackend=true,failJoin=true,failReplies=true;const joinStudyCalls=[];
 
  // Keep browser fixtures isolated from live providers and third-party embeds.
  await context.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return host==='127.0.0.1'||host==='smartbridge-test.supabase.co'?route.continue():route.abort();});
@@ -119,7 +119,7 @@ The **ovaries** produce ova.
 
 Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],source_mode:'documents_and_general',web_search:'unavailable'};}
   if(url.pathname==='/functions/v1/check-rate-limit') {if(denyStudyQuota){denyStudyQuota=false;status=503;data={error:'Unavailable'};}else{status=200;data={allowed:true};}}
-  if(url.pathname==='/functions/v1/moderate-post') {studyCalls.push(req.postDataJSON());if(failStudyPost){failStudyPost=false;status=503;data={error:'Unavailable'};}else{status=200;data={id:'00000000-0000-4000-8000-000000000203',status:'approved',approved:true};roomPosts=[...roomPosts,{...req.postDataJSON(),...data,author_id:profile.id,author_name:'Member fixture',moderation_status:'approved',created_at:'2026-10-13T10:01:00Z'}];}}
+  if(url.pathname==='/functions/v1/moderate-post') {studyCalls.push(req.postDataJSON());if(imageCapacityDenied&&req.postDataJSON().images?.length){status=429;data={error:'Study image capacity reached'};}else if(failStudyPost){failStudyPost=false;status=503;data={error:'Unavailable'};}else{status=200;data={id:'00000000-0000-4000-8000-000000000203',status:'approved',approved:true};roomPosts=[...roomPosts,{...req.postDataJSON(),...data,author_id:profile.id,author_name:'Member fixture',moderation_status:'approved',created_at:'2026-10-13T10:01:00Z'}];}}
   if(url.pathname==='/functions/v1/moderate-reply') {status=200;data={id:'00000000-0000-4000-8000-000000000204',status:'approved',approved:true};roomReplies=[{...req.postDataJSON(),...data,author_id:profile.id,author_name:'Member fixture',moderation_status:'approved',created_at:'2026-10-13T10:02:00Z'}];}
   if(url.pathname==='/functions/v1/report-content') {status=200;data={id:'report-1',status:'received',approved:true};}
   if(url.pathname==='/rest/v1/rpc/archive_study_post') {roomPosts=roomPosts.filter(post=>post.id!==req.postDataJSON().target);data=true;}
@@ -487,6 +487,25 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('button',{name:'Delete',exact:true}).click();
  await page.getByRole('button',{name:'Remove post',exact:true}).click();
  await page.getByRole('heading',{name:'My live note',exact:true}).waitFor({state:'hidden'});
+ // Capacity reached must not silently publish text or discard a selected image.
+ imageCapacityDenied=true;
+ await page.getByRole('button',{name:'New post',exact:true}).click();
+ await page.getByLabel('Title',{exact:true}).fill('Capacity fallback fixture');
+ await page.getByLabel('Your post',{exact:true}).fill('Preserve this study draft');
+ await page.getByLabel('Post images (optional)',{exact:true}).setInputFiles({name:'work.jpg',mimeType:'image/jpeg',buffer:studyTestImage});
+ await page.getByAltText('Selected study image 1',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Publish post',exact:true}).click();
+ await page.getByText('Your draft and images are kept. Retry, or remove the images and publish your text instead.',{exact:true}).waitFor();
+ assert.equal(await page.getByLabel('Your post',{exact:true}).inputValue(),'Preserve this study draft');
+ assert.equal(await page.getByAltText('Selected study image 1',{exact:true}).count(),1);
+ assert.equal(await page.getByRole('heading',{name:'Capacity fallback fixture',exact:true}).count(),0);
+ const refused=studyCalls.at(-1);
+ await page.getByRole('button',{name:'Remove image 1',exact:true}).click();
+ await page.getByRole('button',{name:'Publish post',exact:true}).click();
+ await page.getByRole('heading',{name:'Capacity fallback fixture',exact:true}).waitFor();
+ assert.equal(studyCalls.at(-1).images,undefined);assert.notEqual(studyCalls.at(-1).request_id,refused.request_id);
+ imageCapacityDenied=false;
+ console.log('PASS: image capacity refusal preserves draft; explicit text-only publication succeeds');
  console.log('PASS: study-room personalized discovery, 320px layout, membership recovery and reload, reply retry, fail-closed quotas, idempotent submission, immediately published posts and replies, reports and withdrawal');
  await page.setViewportSize({width:1440,height:900});
 
