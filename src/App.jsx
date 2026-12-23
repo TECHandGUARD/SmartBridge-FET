@@ -1,3 +1,4 @@
+import PublicMetadata from "@/components/PublicMetadata";
 import {captureAttribution,readAttribution} from '@/lib/marketing';
 import {supabase} from '@/lib/supabaseClient';
 import {meetingReturnPath} from '@/lib/meeting-navigation';
@@ -443,6 +444,7 @@ export default function App() {
       <AuthProvider>
         <Router>
           <MarketingAttribution />
+          <PublicMetadata />
           <ConnectivityNotice />
           <AuthenticatedApp />
           <Toaster />

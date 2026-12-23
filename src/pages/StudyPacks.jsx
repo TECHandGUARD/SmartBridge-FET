@@ -110,7 +110,7 @@ function Guide() {
   if (!p)
     return (
       <div className="learn-page">
-        <Header /><div className="max-w-6xl mx-auto px-6 pt-4"><ShareLinks path={window.location.pathname+window.location.search} title="Free SmartBridge FET study guides"/></div>
+        <Header /><div className="max-w-6xl mx-auto px-6 pt-4"><ShareLinks path={window.location.pathname} title="Free SmartBridge FET study guides"/></div>
         <main className="learn-shell">
           <h1>Guide not found</h1>
           <Link to="/learn#collection">Browse available guides</Link>
@@ -120,7 +120,7 @@ function Guide() {
   const f = fileById.get(p.id);
   return (
     <div className="learn-page">
-      <Header /><div className="max-w-6xl mx-auto px-6 pt-4"><ShareLinks path={window.location.pathname+window.location.search} title="Free SmartBridge FET study guides"/></div>
+      <Header /><div className="max-w-6xl mx-auto px-6 pt-4"><ShareLinks path={window.location.pathname} title="Free SmartBridge FET study guides"/></div>
       <main
         className="learn-shell learn-reader"
         lang={
@@ -334,7 +334,7 @@ export default function StudyPacks() {
   };
   return (
     <div className="learn-page">
-      <Header /><div className="max-w-6xl mx-auto px-6 pt-4"><ShareLinks path={window.location.pathname+window.location.search} title="Free SmartBridge FET study guides"/></div>
+      <Header /><div className="max-w-6xl mx-auto px-6 pt-4"><ShareLinks path={window.location.pathname} title="Free SmartBridge FET study guides"/></div>
       <main>
         <section className="learn-hero learn-shell">
           <div>
@@ -360,6 +360,11 @@ export default function StudyPacks() {
             <p className="learn-caption">
               Free guides · No card required · Download once, study offline
             </p>
+            <details className="mt-5"><summary className="cursor-pointer font-semibold">How do I prepare for an exam?</summary>
+              <p className="mt-3">In Grades 10 and 11, check the term topics with your teacher. Try one example without notes, explain each step and redo the question you missed a day later.</p>
+              <p className="mt-3">In Grade 12, choose a subject from the <a className="underline" rel="noreferrer" href="https://www.education.gov.za/Curriculum/NationalSeniorCertificate%28NSC%29Examinations/PastExamPapers.aspx">DBE past papers</a>. Time one section, mark it with the memo and list the steps that cost you marks.</p>
+              <p className="mt-3">Applying to university? Check how your chosen programme calculates its admission point score (APS), whether it requires the <a className="underline" rel="noreferrer" href="https://nbt.ac.za/content/faq-0">National Benchmark Tests</a> and when applications close. Check bursary deadlines separately with each funder.</p>
+            </details>
           </div>
           <div className="learn-preview">
             <p className="learn-eyebrow">INSIDE THE COLLECTION / GRADE 12</p>
@@ -543,7 +548,7 @@ export default function StudyPacks() {
                     href={p.pdfUrl}
                     download
                     aria-label={
-                      "Download " + p.subject + " Grade " + p.grade + " PDF"
+                      Math.ceil(fileById.get(p.id).bytes / 1024) + " KB — Download " + p.subject + " Grade " + p.grade + " PDF"
                     }
                   >
                     <Download size={16} />{" "}

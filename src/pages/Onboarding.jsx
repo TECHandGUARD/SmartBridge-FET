@@ -1,3 +1,4 @@
+import {reportSetup} from '@/lib/setup-event';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
@@ -73,6 +74,7 @@ export default function Onboarding({ user, onComplete }) {
         tutor_agreement_accepted: tutor && agreementAccepted,
       }));
       if (requestError) throw requestError;
+      reportSetup(role);
       await onComplete?.();
       navigate(getDashboardPath({ ...user, role, onboarding_complete: true }), { replace: true });
     } catch (failure) {
