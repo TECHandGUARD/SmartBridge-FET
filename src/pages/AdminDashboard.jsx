@@ -769,6 +769,7 @@ export default function AdminDashboard() {
           </Button>}
         >
           <nav aria-label="Admin workspace shortcuts" className="flex flex-wrap gap-x-5 gap-y-1">
+            <Link to="/admin/security" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Account security</Link>
             <Link to="/meetings" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Virtual Meetings</Link>
             <Link to="/presentations" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Presentation Studio</Link>
           </nav>

@@ -11,7 +11,8 @@ try{
   await context.route('**/*',r=>['127.0.0.1','smartbridge-test.supabase.co'].includes(new URL(r.request().url()).hostname)?r.continue():r.abort());
   await context.route('https://smartbridge-test.supabase.co/**',async route=>{const req=route.request(),url=new URL(req.url()),args=req.postData()?req.postDataJSON():{};let data=[],status=200;
    if(url.pathname==='/auth/v1/user')data=user;if(url.pathname==='/auth/v1/token')data=session;
-   if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];
+   if(url.pathname==='/rest/v1/rpc/admin_assurance_status')data={required:false,verified:false};
+  if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];
    if(url.pathname.endsWith('/rpc/get_staff_access'))data=access;
    if(url.pathname.endsWith('/rpc/staff_account_roster'))data={accounts,audit:[]};
    if(url.pathname.endsWith('/rpc/set_staff_account')){saves.push(args);accounts=[{user_id:'worker',email:args.p_email,full_name:'Worker',permissions:args.p_permissions,enabled:args.p_enabled,version:saves.length,is_active:true}];data=true;}

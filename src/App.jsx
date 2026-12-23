@@ -11,6 +11,7 @@ import { Toaster as SonnerToaster } from 'sonner';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { hasStudyProfile, readStudyProfile, StudyProfileEditor } from '@/components/student/LearnerStudyProfile';
 import ProtectedRoute from '@/components/ProtectedRoute';
+import AdminAssuranceBoundary from '@/components/AdminAssuranceBoundary';
 import FeatureAccessGate from '@/components/FeatureAccessGate';
 import AppLayout from './components/layout/AppLayout';
 import ConnectivityNotice from './components/operations/ConnectivityNotice';
@@ -42,6 +43,7 @@ const Tutors = lazy(() => import('./pages/Tutors'));
 const Premium = lazy(() => import('./pages/Premium'));
 const StaffDashboard = lazy(() => import('./pages/StaffDashboard'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const AdminSecurity = lazy(() => import('./pages/AdminSecurity'));
 const AIExecutiveBoardroom = lazy(() => import('./pages/AIExecutiveBoardroom'));
 const FeatureVisibility = lazy(() => import('./pages/FeatureVisibility'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
@@ -280,6 +282,7 @@ const AuthenticatedApp = () => {
             }
           />
 
+          <Route path="/admin/security" element={<RequireAuthAndOnboarding><ProtectedRoute allowedRoles={['admin']}><AdminSecurity /></ProtectedRoute></RequireAuthAndOnboarding>} />
           <Route path="/admin/feature-visibility" element={<RequireAuthAndOnboarding><ProtectedRoute allowedRoles={['admin']}><FeatureVisibility /></ProtectedRoute></RequireAuthAndOnboarding>} />
           <Route path="/admin/ai-boardroom" element={<RequireAuthAndOnboarding><ProtectedRoute allowedRoles={['admin']}><AIExecutiveBoardroom /></ProtectedRoute></RequireAuthAndOnboarding>} />
           <Route path="/presentations" element={<RequireAuthAndOnboarding><ProtectedRoute allowedRoles={['admin','tutor','sace_tutor','student_tutor']}><PresentationStudio /></ProtectedRoute></RequireAuthAndOnboarding>} />
@@ -446,7 +449,7 @@ export default function App() {
           <MarketingAttribution />
           <PublicMetadata />
           <ConnectivityNotice />
-          <AuthenticatedApp />
+          <AdminAssuranceBoundary><AuthenticatedApp /></AdminAssuranceBoundary>
           <Toaster />
           <SonnerToaster position="top-right" richColors closeButton />
         </Router>
