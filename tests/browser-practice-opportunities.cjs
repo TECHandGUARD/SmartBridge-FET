@@ -99,6 +99,10 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.goto(`${base}/bursaries`);
       await page.getByRole('heading', { name: 'Find funding for your future.' }).waitFor();
+      await page.getByRole('heading',{name:'Applied for 2027 funding or study?',exact:true}).waitFor();
+      assert.equal(await page.getByRole('link',{name:'Open myNSFAS',exact:true}).getAttribute('href'),'https://my.nsfas.org.za/');
+      assert.equal(await page.getByRole('link',{name:'CAS status',exact:true}).getAttribute('href'),'https://www.cas.ac.za/');
+      if(todayInSouthAfrica<='2027-01-10')await page.getByText(/15 days from their individual result/).waitFor();
       await page.getByRole('status').filter({ hasText: '8 funding opportunities' }).waitFor();
       await page.getByLabel('Application status').selectOption('Open');
       await page.getByRole('status').filter({ hasText: `${expectedOpenBursaries} funding opportunities` }).waitFor();
@@ -111,6 +115,7 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       await page.screenshot({ path: `/tmp/practice-bursaries-${width}.png`, fullPage: true });
 
       await page.goto(`${base}/opportunities`);
+      await page.getByRole('heading',{name:'Applied for 2027 funding or study?',exact:true}).waitFor();
       await page.getByRole('tab',{name:'My Applications',exact:true}).click();
       await page.getByRole('heading',{name:'SmartBridge APS & admissions planning'}).waitFor();
       const countBeforeMarks=writes.length;
