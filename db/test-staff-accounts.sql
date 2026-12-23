@@ -28,6 +28,7 @@ do $$begin
  begin update public.staff_accounts set permissions=array['announcements'] where user_id=auth.uid();raise exception 'Direct grant accepted';exception when insufficient_privilege then null;end;
  begin perform public.admin_assessment_review_queue();raise exception 'Other queue exposed';exception when raise_exception then if sqlerrm='Other queue exposed' then raise;end if;end;
  begin perform public.study_moderation_queue();raise exception 'Other moderation exposed';exception when raise_exception then if sqlerrm='Other moderation exposed' then raise;end if;end;
+ begin perform public.study_control_centre(null,0);raise exception 'Other control centre exposed';exception when raise_exception then if sqlerrm='Other control centre exposed' then raise;end if;end;
  begin insert into public.platform_announcements(title,message,audience) values('Unauthorized staff notice','Denied',array['all']);raise exception 'Announcement permission bypass';exception when insufficient_privilege then null;end;
  begin insert into public.university_directory(name,url) values('Unauthorized university','https://example.invalid');raise exception 'University permission bypass';exception when insufficient_privilege then null;end;
 end $$;
@@ -42,6 +43,11 @@ select public.set_staff_account('staff-worker@example.invalid',array['announceme
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000007702","role":"authenticated"}',true);
 select public.admin_assessment_review_queue();
 select public.study_moderation_queue();
+do $$declare q jsonb;begin
+ q:=public.study_control_centre(null,0);
+ if (q->>'can_restrict')::boolean or jsonb_array_length(q->'restrictions')<>0 then raise exception 'Staff received full admin-only restriction privileges';end if;
+ begin perform public.set_study_member_restriction('member',auth.uid(),false,'Unauthorized');raise exception 'Staff accessed restriction action';exception when raise_exception then if sqlerrm='Staff accessed restriction action' then raise;end if;end;
+end;$$;
 insert into public.platform_announcements(title,message,audience) values('Authorized staff notice','Granted',array['all']);
 insert into public.university_directory(name,url) values('Authorized staff university','https://example.invalid');
 do $$begin
@@ -52,6 +58,8 @@ select public.set_staff_account('staff-worker@example.invalid',array['announceme
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000007702","role":"authenticated"}',true);
 do $$declare n integer;begin
  if smartbridge_private.has_staff_permission('announcements') then raise exception 'Suspension ineffective';end if;
+ begin perform public.study_control_centre(null,0);raise exception 'Suspended staff accessed control centre';exception when raise_exception then if sqlerrm='Suspended staff accessed control centre' then raise;end if;end;
+ begin perform public.review_study_content('post','00000000-0000-4000-8000-000000000999','hidden');raise exception 'Suspended staff performed study moderation';exception when raise_exception then if sqlerrm='Suspended staff performed study moderation' or sqlerrm<>'Administrator required' then raise;end if;end;
  update public.platform_announcements set message='Bypassed suspension' where title='Authorized staff notice';get diagnostics n=row_count;
  if n<>0 then raise exception 'Suspended staff edited announcement';end if;
 end $$;

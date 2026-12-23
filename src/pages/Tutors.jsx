@@ -11,23 +11,20 @@ import BookingModal from '@/components/tutor/BookingModal';
 import LiveTutorChat from '@/components/tutor/LiveTutorChat';
 import TutorProfileModal from '@/components/tutor/TutorProfileModal';
 
-async function fetchTutorWithRatings(tutor) {
-  try {
-    const { data: reviews, error } = await supabase
-      .from('tutor_reviews')
-      .select('rating')
-      .eq('tutor_email', tutor.user_email);
-
-    if (error) throw error;
-
-    const avgRating = reviews && reviews.length > 0
-      ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
-      : null;
-    return { ...tutor, rating: avgRating, total_reviews: reviews?.length || 0 };
-  } catch (error) {
-    console.error('Failed to fetch reviews for', tutor.user_email, error);
-    return { ...tutor, rating: null, total_reviews: 0 };
+async function fetchTutorsWithRatings(tutors) {
+  const batches = [];
+  for (let i = 0; i < tutors.length; i += 100) batches.push(tutors.slice(i,i+100));
+  const result = [];
+  for (const batch of batches) {
+    const { data, error } = await supabase.rpc('public_tutor_review_summary', { p_profile_ids: batch.map(t => t.id) });
+    const summaries = new Map((error ? [] : data || []).map(row => [row.profile_id,row]));
+    for (const tutor of batch) {
+      const summary = summaries.get(tutor.id);
+      result.push({...tutor, rating: summary?.review_count > 0 ? Number(summary.average) : null,
+        total_reviews: Number(summary?.review_count || 0), ratings_unavailable: Boolean(error) || !summary});
+    }
   }
+  return result;
 }
 
 export default function Tutors() {
@@ -69,9 +66,7 @@ export default function Tutors() {
       if (tutorsError) throw tutorsError;
 
       // Fetch ratings for each tutor
-      const tutorsWithRatings = await Promise.all(
-        (tutorsList || []).map(tutor => fetchTutorWithRatings(tutor))
-      );
+      const tutorsWithRatings = await fetchTutorsWithRatings(tutorsList || []);
 
       const sortedTutors = tutorsWithRatings.sort((a, b) => (b.rating || 0) - (a.rating || 0));
       setTutors(sortedTutors);
@@ -225,7 +220,7 @@ export default function Tutors() {
                       </span>
                     ) : (
                       <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <Star className="w-3.5 h-3.5" />No reviews yet
+                        <Star className="w-3.5 h-3.5" />{tutor.ratings_unavailable ? 'Ratings unavailable' : 'No reviews yet'}
                       </span>
                     )}
                     <span>{rateLabel(tutorRate(tutor))}</span>{tutor.offers_free_intro && <span className="text-primary">Free 30-min intro</span>}

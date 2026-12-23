@@ -287,14 +287,14 @@ export default function ResourcesLibrary() {
                     <X className="w-3 h-3" /> Clear
                   </Button>}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                 <Button size="sm" variant={viewMode === 'list' ? 'default' : 'ghost'} onClick={() => setViewMode('list')} className="h-7 w-7 p-0" aria-label="List view">
                   <List className="w-3.5 h-3.5" />
                 </Button>
                 <Button size="sm" variant={viewMode === 'grid' ? 'default' : 'ghost'} onClick={() => setViewMode('grid')} className="h-7 w-7 p-0" aria-label="Grid view">
                   <Grid3x3 className="w-3.5 h-3.5" />
                 </Button>
-                {CONFIG.ENABLE_ZIP_DOWNLOAD && filtered.length > 0 && <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={handleDownloadAll} disabled={!canArchive || downloading || filtered.length === 0 || filtered.length > CONFIG.ZIP_MAX_DOCS}>
+                {CONFIG.ENABLE_ZIP_DOWNLOAD && filtered.length > 0 && <Button variant="outline" size="sm" className="h-auto min-h-8 min-w-0 max-w-full gap-1.5 whitespace-normal text-left text-xs" onClick={handleDownloadAll} disabled={!canArchive || downloading || filtered.length === 0 || filtered.length > CONFIG.ZIP_MAX_DOCS}>
                     {downloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Archive className="w-3.5 h-3.5" />}
                     {canArchive ? 'Download collection ('+filtered.length+')' : 'Open filtered files individually'}
                   </Button>}
