@@ -74,9 +74,10 @@ module.exports = async function verifyLocalClassroom({url,anonKey,admin,account}
       assert.equal(await page.evaluate(()=>window.fixtureTracks.length),0,'Ring cannot capture media');
       await page.getByRole('link',{name:'Join classroom',exact:true}).click();
       await page.getByText('Ready to join your private classroom',{exact:true}).waitFor();
+      await page.getByText('Your lesson is starting',{exact:true}).waitFor({state:'hidden',timeout:3000});
       assert.equal(await page.evaluate(()=>window.fixtureTracks.length),0,'Lobby cannot capture media');
     }
-    await Promise.all(participants.map(page=>page.getByRole('button',{name:'Join classroom',exact:true}).click()));
+    await Promise.all(participants.map(page=>page.getByRole('region',{name:'Your classroom'}).getByRole('button',{name:'Join classroom',exact:true}).click()));
     for(const page of participants){
       await page.getByRole('status').filter({hasText:'Live — secure peer-to-peer connection'}).waitFor({timeout:45000});
       await page.waitForFunction(async()=>{const pc=window.fixturePeers.at(-1);if(!pc)return false;const stats=await pc.getStats();return [...stats.values()].some(s=>s.type==='inbound-rtp'&&s.kind==='video'&&s.bytesReceived>0)&&[...stats.values()].some(s=>s.type==='inbound-rtp'&&s.kind==='audio'&&s.bytesReceived>0);},{},{timeout:45000});

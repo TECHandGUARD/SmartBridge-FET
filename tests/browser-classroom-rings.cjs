@@ -22,25 +22,26 @@ const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirme
   const audioPage=await audioContext.newPage();
   await audioPage.goto(app+'/login');
   const sounds=await audioPage.evaluate(async()=>{
-    const {CLASSROOM_TONES,playClassroomTone}=await import('/src/lib/classroom-rings.js');
+    const {CLASSROOM_TONES,CLASSROOM_VOLUME_LEVELS,playClassroomTone}=await import('/src/lib/classroom-rings.js');
     const Ctx=window.OfflineAudioContext||window.webkitOfflineAudioContext;
     if(!Ctx)throw Error('Offline Web Audio unavailable');
     const output=[];
-    for(const tone of CLASSROOM_TONES){
+    for(const tone of CLASSROOM_TONES)for(const level of CLASSROOM_VOLUME_LEVELS){
       const ctx=new Ctx(1,96000,48000);
       const adapter={state:'running',get currentTime(){return ctx.currentTime;},destination:ctx.destination,
         createOscillator:()=>ctx.createOscillator(),createGain:()=>ctx.createGain()};
-      if(!playClassroomTone(adapter,tone.id))throw Error('Tone not generated');
+      if(!playClassroomTone(adapter,tone.id,level.id))throw Error('Tone not generated');
       const buffer=await ctx.startRendering(),samples=buffer.getChannelData(0);
       let peak=0,energy=0,lastAudible=0,signature=0;
       for(let i=0;i<samples.length;i++){const v=samples[i];peak=Math.max(peak,Math.abs(v));energy+=v*v;if(Math.abs(v)>0.001)lastAudible=i;signature+=Math.abs(v)*(i+1);}
-      output.push({id:tone.id,peak,rms:Math.sqrt(energy/samples.length),audibleUntil:lastAudible/48000,signature});
+      output.push({id:tone.id,level:level.id,gain:level.gain,peak,rms:Math.sqrt(energy/samples.length),audibleUntil:lastAudible/48000,signature});
     }
     return output;
   });
-  assert.equal(sounds.length,3);
-  for(const s of sounds){assert.ok(s.peak>0.01&&s.peak<0.15&&s.rms>0.005&&s.audibleUntil>0.5&&s.audibleUntil<1.5,JSON.stringify(s));}
-  assert.equal(new Set(sounds.map(s=>Math.round(s.signature))).size,3,'three distinct actual waveforms');
+  assert.equal(sounds.length,9);
+  for(const s of sounds){assert.ok(s.peak>s.gain*.8&&s.peak<s.gain+.02&&s.peak<.6&&s.rms>0.005&&s.audibleUntil>0.5&&s.audibleUntil<1.5,JSON.stringify(s));}
+  assert.equal(new Set(sounds.filter(s=>s.level==='high').map(s=>Math.round(s.signature))).size,3,'three distinct actual waveforms');
+  for(const id of new Set(sounds.map(s=>s.id))){const levels=sounds.filter(s=>s.id===id);assert.ok(levels[0].rms<levels[1].rms&&levels[1].rms<levels[2].rms,'increasing volume');}
   console.log('PASS: real Web Audio renders all three short, non-silent, distinct tones',sounds);
   await audioContext.close();
   for(const person of people) for(const missedReminder of [false,true]){
@@ -48,14 +49,14 @@ const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirme
    let gateCalls=0, expectedFilter=0, allowRing=person.role==='student';
    const errors=[];
    await context.addInitScript(()=>{
-    window.fixtureTones=[];window.fixtureCapture=0;window.fixturePageHidden=false;
+    window.fixtureTones=[];window.fixtureGain=[];window.fixtureCapture=0;window.fixturePageHidden=false;
     Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>window.fixturePageHidden?'hidden':'visible'});
     if(navigator.mediaDevices)navigator.mediaDevices.getUserMedia=()=>{window.fixtureCapture++;throw Error('Ringing must not open devices');};
     window.AudioContext=class {
      constructor(){this.state='suspended';this.currentTime=0;this.destination={};window.fixtureLastAudio=this;}
      async resume(){this.state='running';}
      async close(){this.state='closed';}
-     createGain(){return {connect(){},disconnect(){},gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}}};}
+     createGain(){return {connect(){},disconnect(){},gain:{setValueAtTime(){},exponentialRampToValueAtTime(value){window.fixtureGain.push(value);}}};}
      createOscillator(){return {frequency:{},connect(){},disconnect(){},start(){window.fixtureTones.push(this.frequency.value);},stop(){}};}
     };
    });
@@ -102,8 +103,12 @@ const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirme
    await ring.click();
    assert.equal(await page.getByLabel('Ring tone').locator('option').count(),3);
    await page.getByLabel('Ring tone').selectOption('study-chime');
+   assert.equal(await page.getByLabel('Ringtone volume').locator('option').count(),3);
+   assert.equal(await page.getByLabel('Ringtone volume').inputValue(),'high');
+   await page.getByLabel('Ringtone volume').selectOption('extra-clear');
    await page.getByRole('button',{name:'Enable classroom ring',exact:true}).click();
    await page.waitForFunction(()=>window.fixtureTones.length===3);
+   assert.equal(await page.evaluate(()=>Math.max(...window.fixtureGain)),.55,'chosen volume used by opt-in preview');
    await page.waitForRequest(req=>req.url().includes('/rest/v1/tutor_bookings')&&req.url().includes('status=eq.confirmed'),{timeout:1500}).catch(()=>{});
    assert.ok(expectedFilter>0);
    assert.equal(gateCalls,0,'do not ring or check the room early');
@@ -127,7 +132,7 @@ const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirme
    if(missedReminder){
     await page.getByText('Sound may be blocked in this tab. You can still join.',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.fixtureTones.length),3,'no audio when browser sound is suspended');
-   }else await page.waitForFunction(()=>window.fixtureTones.length===6);
+   }else {await page.waitForFunction(()=>window.fixtureTones.length===6);assert.equal(await page.evaluate(()=>window.fixtureGain.filter(v=>v===.55).length),6,'scheduled ring uses selected volume');}
    assert.ok(!page.url().includes('/live-classroom/'));
    assert.equal(await page.evaluate(()=>window.fixtureCapture),0);
    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
@@ -150,6 +155,7 @@ const booking={id,student_id:people[0].id,tutor_id:people[1].id,status:'confirme
    await page.reload();await page.getByRole('button',{name:'Classroom ring · on'}).waitFor();
    await page.getByText('Visual reminders on. Tap to re-enable sound in this tab.',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Classroom ring · on'}).click();
+   assert.equal(await page.getByLabel('Ringtone volume').inputValue(),'extra-clear','volume survives reload');
    await page.getByText('Sound armed for this visible tab.',{exact:true}).waitFor();
    assert.equal(await page.evaluate(()=>window.fixtureTones.length),0,'silent re-arm must not ring');
    await page.clock.runFor(1000);
