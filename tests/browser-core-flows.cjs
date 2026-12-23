@@ -272,6 +272,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('link',{name:'Open saved resource',exact:true}).click();
  await page.waitForURL('**/search?resource='+bookmarkResource);
  await page.getByText('Saved worksheet fixture',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Saved worksheet fixture',{exact:true}).count(),1,'One resource must render exactly once');
  await page.goto('http://127.0.0.1:5173/student-dashboard?section=bookmarks');
  await page.getByRole('button',{name:'Remove bookmark Saved worksheet fixture',exact:true}).click();
  await page.getByText('No saved resources yet.',{exact:true}).waitFor();
