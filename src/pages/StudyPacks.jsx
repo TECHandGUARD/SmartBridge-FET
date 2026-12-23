@@ -548,7 +548,7 @@ export default function StudyPacks() {
                     href={p.pdfUrl}
                     download
                     aria-label={
-                      "Download " + p.subject + " Grade " + p.grade + " PDF"
+                      Math.ceil(fileById.get(p.id).bytes / 1024) + " KB — Download " + p.subject + " Grade " + p.grade + " PDF"
                     }
                   >
                     <Download size={16} />{" "}
