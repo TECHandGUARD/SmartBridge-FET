@@ -428,11 +428,9 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  const imageIntent={room_id:'math',type:'Note',title:'Synthetic image note',body:'Private fixture',request_id:randomUUID(),images:[fixtureJpeg,fixtureJpeg,fixtureJpeg]};
  const sendImage=async(body)=>fetch(url+'/functions/v1/moderate-post',{method:'POST',headers:{Authorization:'Bearer '+student.token,apikey:status.ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
  const initialMode=ok(await student.client.rpc('study_image_mode'));
- assert.equal(initialMode.uploads_enabled,false,'Initial pilot starts with image uploads paused');
- assert.equal(initialMode.peer_reads_enabled,false,'Initial pilot starts with image delivery paused');
- assert.equal((await sendImage({...imageIntent,request_id:randomUUID()})).status,403,'Actual Edge denies image uploads before admin activation');
- ok(await operator.client.rpc('set_study_image_controls',{allow_uploads:true,allow_peer_reads:true,reason:'Disposable initial enablement'}));
- console.log('PASS: initial text-only pilot denies images until authenticated administrator activation');
+ assert.equal(initialMode.uploads_enabled,true,'Image uploads enabled at initial launch');
+ assert.equal(initialMode.peer_reads_enabled,true,'Image viewing enabled at initial launch');
+ console.log('PASS: initial image sharing enabled; separate administrator lock remains available');
  let uploadedStudyImage=await sendImage(imageIntent);assert.equal(uploadedStudyImage.status,200,await uploadedStudyImage.clone().text());const imagePost=await uploadedStudyImage.json();
  uploadedStudyImage=await sendImage(imageIntent);assert.equal(uploadedStudyImage.status,200);assert.equal((await uploadedStudyImage.json()).id,imagePost.id);
  const imagePaths=ok(await other.client.rpc('study_image_paths',{post_ids:[imagePost.id],reply_ids:[]}));assert.equal(imagePaths.length,3);
