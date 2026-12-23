@@ -148,7 +148,7 @@ export default function ResourceSearch() {
   const search = useCallback(async () => {
     setLoading(true);
     setSearched(true);
-    setError(null);
+    setError(null);setResources([]);
     try {
       let supabaseQuery = supabase.from('resources').select('*').eq('is_approved', true);
       if(savedResource) supabaseQuery=supabaseQuery.eq('id',savedResource);
@@ -320,49 +320,8 @@ export default function ResourceSearch() {
         </div>
 
         {}
-        {searched && <div>
-            <p className="text-sm text-muted-foreground mb-3">{resources.length} result{resources.length !== 1 ? 's' : ''} found</p>
-            <div className="space-y-2">
-              {resources.map(r => {
-            const Icon = typeIcons[r.type] || FileText;
-            const sub = SUBJECTS.find(s => s.name === r.subject);
-            return <div key={r.id} className="bg-card border border-border rounded-xl p-4 flex items-center gap-3 hover:shadow-sm transition-shadow">
-                    <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-                      <Icon className="w-4 h-4 text-primary" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="font-semibold text-sm">{r.title}</p>
-                        {r.is_premium && <PremiumBadge variant="badge" />}
-                      </div>
-                      <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                        <span className="text-xs">{sub?.icon} {r.subject}</span>
-                        <span className="text-xs text-muted-foreground">{r.grade} • {r.type}</span>
-                        {r.description && <span className="text-xs text-muted-foreground truncate max-w-48">{r.description}</span>}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
-                      <Button size="icon" variant="ghost" className={`h-8 w-8 ${bookmarked.has(r.id) ? 'text-primary' : 'text-muted-foreground'}`} onClick={() => toggleBookmark(r)}>
-                        <Bookmark className={`w-4 h-4 ${bookmarked.has(r.id) ? 'fill-current' : ''}`} />
-                      </Button>
-                      {r.file_url ? r.is_premium && !isPremium ? <PremiumBadge variant="lock" /> : <FileLink reference={r.file_url}>
-                            <span>
-                              <Download className="w-3 h-3" /> Get
-                            </span>
-                          </FileLink> : null}
-                    </div>
-                  </div>;
-          })}
-              {resources.length === 0 && <div className="text-center py-12 bg-card rounded-2xl border border-border">
-                  <Search className="w-10 h-10 text-muted-foreground mx-auto mb-2 opacity-40" />
-                  <p className="font-semibold mb-1">No resources found</p>
-                  <p className="text-sm text-muted-foreground">Try different keywords or adjust the filters.</p>
-                </div>}
-            </div>
-          </div>}
-
-        {}
-        {searched && <div className={viewMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : 'space-y-2'}>
+        {searched&&!loading&&!error&&<p className="text-sm text-muted-foreground mb-3" role="status">{resources.length} result{resources.length!==1?'s':''} found</p>}
+        {searched && !error && <div className={viewMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : 'space-y-2'}>
             {resources.map(r => {
           const Icon = typeIcons[r.type] || FileText;
           const isBookmarked = bookmarked.has(r.id);
@@ -383,7 +342,7 @@ export default function ResourceSearch() {
         {!searched && <div className="text-center py-16 text-muted-foreground">
             <Search className="w-14 h-14 mx-auto mb-4 opacity-30" />
             <p className="font-medium">{CONFIG.MESSAGES.AWAITING_SEARCH}</p>
-            <p className="text-sm mt-1">Search across thousands of CAPS-aligned resources</p>
+            <p className="text-sm mt-1">Search available learning resources by subject, grade and type</p>
           </div>}
 
         {}
