@@ -59,6 +59,7 @@ jobs:
       - run: node tests/browser-study-assistant-safety.cjs
       - run: node tests/browser-hub-role-navigation.cjs
       - run: node tests/browser-forum-community-navigation.cjs
+      - run: node tests/browser-forum-secure-prototype.cjs
       - run: node tests/browser-mobile-nav-labels.cjs
       - run: node tests/browser-personal-study-planner.cjs
       - run: node tests/browser-admin-security-status.cjs
@@ -101,6 +102,23 @@ jobs:
           version: 2.120.0
       - run: npm ci --include=dev
       - run: node tests/local-supabase-services.cjs
+  forum-v2-disposable:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.120.0
+      - run: npm ci --include=dev
+      - run: SMARTBRIDGE_FORUM_PROTO=1 npm run check:db
+      - run: npx playwright install --with-deps chromium
+      - run: FORUM_NATIVE_BROWSER=1 node tests/local-forum-v2-services.cjs
   encrypted-relay:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

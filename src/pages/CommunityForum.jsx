@@ -1,250 +1,44 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { supabase } from "@/lib/supabaseClient";
-import { useAuth } from "@/lib/AuthContext";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { toast } from "sonner";
-import { Plus, Search, RefreshCw, AlertTriangle, Loader2, X } from "lucide-react";
-import ForumPostCard from "@/components/forum/ForumPostCard";
-import CreatePostModal from "@/components/forum/CreatePostModal";
-import ForumPostDetail from "@/components/forum/ForumPostDetail";
-const CONFIG = {
-  CATEGORIES: (import.meta.env.VITE_FORUM_CATEGORIES || "All,University Questions,NBT Prep,Course Choices,Bursaries,General").split(',').map(c => c.trim()),
-  POSTS_PER_PAGE: Number(import.meta.env.VITE_FORUM_POSTS_PER_PAGE) || 50,
-  DEBOUNCE_DELAY: Number(import.meta.env.VITE_FORUM_DEBOUNCE_DELAY) || 300,
-  ENABLE_REALTIME: import.meta.env.VITE_FORUM_ENABLE_REALTIME !== 'false',
-  ENABLE_CREATE_POST: import.meta.env.VITE_FORUM_ENABLE_CREATE_POST !== 'false',
-  MESSAGES: {
-    LOAD_FAILED: import.meta.env.VITE_FORUM_LOAD_FAILED_MSG || 'Failed to load forum posts. Please try again.',
-    POST_CREATED: import.meta.env.VITE_FORUM_POST_CREATED_MSG || 'Discussion posted successfully!',
-    NEW_POST: import.meta.env.VITE_FORUM_NEW_POST_MSG || 'New discussion posted!',
-    NO_RESULTS: import.meta.env.VITE_FORUM_NO_RESULTS_MSG || 'No discussions found matching your criteria.',
-    CONNECTION_ERROR: import.meta.env.VITE_FORUM_CONNECTION_ERROR_MSG || 'Unable to sync with discussion servers. Please check your connection and try again.',
-    SIGN_IN_REQUIRED: import.meta.env.VITE_FORUM_SIGN_IN_REQUIRED_MSG || 'Please sign in to start a discussion.',
-    REFRESHING: import.meta.env.VITE_FORUM_REFRESHING_MSG || 'Refreshing...',
-    LOADING: import.meta.env.VITE_FORUM_LOADING_MSG || 'Loading discussions...'
-  }
-};
-const CATEGORY_COLORS = {
-  "University Questions": "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
-  "NBT Prep": "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
-  "Course Choices": "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
-  "Bursaries": "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
-  "General": "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300"
-};
-function useDebounce(value, delay = CONFIG.DEBOUNCE_DELAY) {
-  const [debouncedValue, setDebouncedValue] = useState(value);
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedValue(value);
-    }, delay);
-    return () => {
-      clearTimeout(handler);
-    };
-  }, [value, delay]);
-  return debouncedValue;
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {useAuth} from '@/lib/AuthContext';
+import {supabase} from '@/lib/supabase';
+import {forumDisplayName} from '@/lib/forum-display-name';
+import {Button} from '@/components/ui/button';
+import {Input} from '@/components/ui/input';
+import {Badge} from '@/components/ui/badge';
+import {toast} from 'sonner';
+const categories=['University Questions','NBT Prep','Course Choices','Bursaries','General'];
+const reasons=[['bullying','Bullying'],['harassment','Harassment'],['privacy','Private information'],['discrimination','Discrimination'],['spam','Spam or scam'],['unsafe','Unsafe content'],['other','Other']];
+async function rpc(name,args={}){const {data,error}=await supabase.rpc(name,args);if(error)throw error;return data;}
+const nameOf=row=>forumDisplayName(row.author_name)||'Community member';
+export default function CommunityForum(){const {user,isAdmin}=useAuth();return user?.id?<Forum key={user.id+':'+user.role} user={user} isAdmin={isAdmin}/>:null;}
+function Forum({user,isAdmin}){
+ const [posts,setPosts]=useState([]),[replies,setReplies]=useState([]),[selected,setSelected]=useState(null),[category,setCategory]=useState(''),[search,setSearch]=useState(''),[query,setQuery]=useState('');
+ const [loading,setLoading]=useState(true),[error,setError]=useState(''),[replyError,setReplyError]=useState(''),[replyLoading,setReplyLoading]=useState(false),[create,setCreate]=useState(false),[report,setReport]=useState(null),[busy,setBusy]=useState(false),[reply,setReply]=useState(''),[moderating,setModerating]=useState(false);
+ const generation=useRef(0),replyGeneration=useRef(0),alive=useRef(true),locked=useRef(false),replyIntent=useRef(null),selectedRef=useRef(null),criteriaRef=useRef({category:'',query:''});
+ criteriaRef.current={category,query};
+ const active=posts.find(p=>p.id===selected);
+ const load=useCallback(async()=>{const version=++generation.current,{category:requestedCategory,query:requestedQuery}=criteriaRef.current;setLoading(true);setError('');try{const data=await rpc('forum_list_v2',{p_category:requestedCategory||null,p_search:requestedQuery||null,p_limit:50});if(!Array.isArray(data))throw Error('Invalid response');if(alive.current&&version===generation.current)setPosts(data);}catch{if(alive.current&&version===generation.current){setPosts([]);setError('Discussions could not be loaded. Please retry.');}}finally{if(alive.current&&version===generation.current)setLoading(false);}},[]);
+ const loadReplies=useCallback(async()=>{const version=++replyGeneration.current,target=selectedRef.current;setReplyLoading(true);setReplyError('');if(!target){setReplies([]);setReplyLoading(false);return;}try{const data=await rpc('forum_replies_v2',{p_post:target,p_limit:100});if(!Array.isArray(data))throw Error('Invalid response');if(alive.current&&version===replyGeneration.current)setReplies(data);}catch{if(alive.current&&version===replyGeneration.current){setReplies([]);setReplyError('Replies could not be loaded. Please retry.');}}finally{if(alive.current&&version===replyGeneration.current)setReplyLoading(false);}},[]);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;++generation.current;++replyGeneration.current;};},[]);
+ useEffect(()=>{void load();},[load,category,query]);useEffect(()=>{setReply('');replyIntent.current=null;void loadReplies();},[loadReplies,selected]);
+ const act=async(task,onSuccess,failureMessage='Could not complete your request. Please try again.')=>{if(locked.current)return;locked.current=true;setBusy(true);try{const result=await task();if(alive.current)await onSuccess(result);}catch(err){if(alive.current)toast.error(failureMessage);}finally{locked.current=false;if(alive.current)setBusy(false);}};
+ const sendReply=e=>{e.preventDefault();const text=reply.trim();if(!text||!selected)return;if(replyIntent.current?.text!==text||replyIntent.current?.post!==selected)replyIntent.current={text,post:selected,id:crypto.randomUUID()};const i=replyIntent.current;void act(()=>rpc('forum_reply_v2',{p_post:i.post,p_body:i.text,p_request:i.id}),async result=>{if(!result?.id)throw Error('Reply not confirmed');if(selectedRef.current===i.post){replyIntent.current=null;setReply('');}await Promise.all([load(),loadReplies()]);toast.success('Reply posted.');},'Reply was not confirmed. Your draft is still here. Please retry.');};
+ const like=(kind,row)=>void act(()=>rpc('forum_set_like_v2',{p_kind:kind,p_id:row.id,p_liked:!row.viewer_liked}),async data=>{if(typeof data?.liked!=='boolean')throw Error('Reaction not confirmed');const setter=kind==='post'?setPosts:setReplies;setter(prev=>prev.map(x=>x.id===row.id?{...x,viewer_liked:data.liked,likes:data.likes}:x));});
+ const remove=(kind,row)=>{if(!confirm('Remove this contribution from the discussion?'))return;const reason=isAdmin&&!row.is_mine?prompt('Enter a moderation reason (at least 10 characters).'):'';if(isAdmin&&!row.is_mine&&(!reason||reason.trim().length<10))return;void act(()=>rpc('forum_item_action_v2',{p_kind:kind,p_id:row.id,p_action:'remove',p_reason:reason||''}),async data=>{if(data!==true)throw Error('Removal not confirmed');if(kind==='post'&&selectedRef.current===row.id)selectPost(null);await Promise.all([load(),loadReplies()]);toast.success('Contribution removed.');});};
+ const selectPost=id=>{selectedRef.current=id;++replyGeneration.current;setReplies([]);setSelected(id);};
+ if(moderating)return <Moderator onBack={()=>{setModerating(false);void load();}}/>;
+ return <main className="mx-auto w-full min-w-0 max-w-4xl space-y-4 p-4 sm:p-6">
+ <header className="space-y-2"><h1 className="text-3xl font-bold">Community Forum</h1><p className="text-muted-foreground">Build your network with learners, parents and verified tutors. Ask about university applications, bursaries, NBTs and courses. Everyone can participate voluntarily.</p></header>
+ <section aria-label="Community rules" className="rounded-xl border bg-card p-4 text-sm space-y-2"><h2 className="font-semibold">Respectful, signed-in discussions</h2><p>Your account name is visible to signed-in members. Keep private contact details out of discussions. Be respectful, do not harass or impersonate others, and report unsafe behaviour. Moderators review reported content after publication.</p></section>
+ <div className="flex flex-wrap gap-2"><Button onClick={()=>setCreate(true)}>New discussion</Button><Button variant="outline" onClick={()=>{void load();if(selected)void loadReplies();}}>Refresh</Button>{isAdmin&&<Button variant="outline" onClick={()=>setModerating(true)}>Moderation queue</Button>}</div>
+ {error&&<div role="alert" className="border rounded-lg p-3">{error} <Button variant="outline" onClick={load}>Retry</Button></div>}
+ {!selected?<><form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();setQuery(search.trim());}}><Input aria-label="Search discussions" className="flex-1 min-w-0" value={search} onChange={e=>setSearch(e.target.value)} maxLength={120}/><Button type="submit">Search</Button><select aria-label="Category" className="border rounded-md p-2" value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.map(x=><option key={x}>{x}</option>)}</select></form>
+ {loading?<p role="status">Loading discussions…</p>:posts.length===0&&!error?<p>No discussions match your search.</p>:<section aria-label="Latest discussions" className="space-y-2"><p className="text-xs text-muted-foreground">Showing up to the latest 50 discussions.</p>{posts.map(p=><article key={p.id} className="rounded-xl border bg-card p-4 space-y-2"><Badge variant="outline">{p.category}</Badge><button type="button" className="block text-left text-lg font-semibold underline" onClick={()=>selectPost(p.id)}>{p.title}</button><p className="line-clamp-2 whitespace-pre-wrap break-words">{p.body}</p><p className="text-sm text-muted-foreground">{nameOf(p)} · {p.comment_count} replies</p></article>)}</section>}</>:<><Button variant="outline" onClick={()=>selectPost(null)}>Back to discussions</Button>{!active&&!loading?<p role="alert">This discussion is no longer available.</p>:active&&<article className="rounded-xl border p-4 space-y-3"><Badge variant="outline">{active.category}</Badge><h2 className="text-2xl font-bold break-words">{active.title}</h2><p className="whitespace-pre-wrap break-words">{active.body}</p><p className="text-sm font-medium">{nameOf(active)}</p><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>like('post',active)}>{active.viewer_liked?'Unlike':'Like'} · {active.likes||0}</Button>{!active.is_mine&&<Button variant="outline" onClick={()=>setReport({kind:'post',id:active.id,name:nameOf(active)})}>Report post</Button>}{(active.is_mine||isAdmin)&&<Button variant="outline" disabled={busy} onClick={()=>remove('post',active)}>Remove post</Button>}{isAdmin&&<Button variant="outline" disabled={busy} onClick={()=>void act(()=>rpc('forum_item_action_v2',{p_kind:'post',p_id:active.id,p_action:active.is_pinned?'unpin':'pin',p_reason:''}),load)}>{active.is_pinned?'Unpin':'Pin'}</Button>}</div></article>}
+ {replyError&&<div role="alert">{replyError} <Button variant="outline" onClick={loadReplies}>Retry</Button></div>}{replyLoading&&<p role="status">Loading replies…</p>}
+ {replies.map(c=><article key={c.id} className="rounded-lg border p-4 space-y-2"><p className="text-sm font-semibold">{nameOf(c)} {c.is_best_answer&&<Badge>Best answer</Badge>}</p><p className="break-words whitespace-pre-wrap">{c.body}</p><div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" disabled={busy} onClick={()=>like('reply',c)}>{c.viewer_liked?'Unlike':'Like'} · {c.likes||0}</Button>{!c.is_mine&&<Button variant="outline" size="sm" onClick={()=>setReport({kind:'reply',id:c.id,name:nameOf(c)})}>Report reply</Button>}{(c.is_mine||isAdmin)&&<Button variant="outline" size="sm" onClick={()=>remove('reply',c)}>Remove reply</Button>}{(active?.is_mine||isAdmin)&&!c.is_best_answer&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>void act(()=>rpc('forum_item_action_v2',{p_kind:'reply',p_id:c.id,p_action:'best_answer',p_reason:''}),loadReplies)}>Mark best answer</Button>}</div></article>)}{active&&<form onSubmit={sendReply} className="space-y-2"><label className="block font-medium" htmlFor="community-reply">Your reply</label><textarea id="community-reply" className="w-full border rounded-md p-3 min-h-24" value={reply} maxLength={5000} onChange={e=>setReply(e.target.value)}/><Button type="submit" disabled={busy||!reply.trim()}>Post reply</Button></form>}</>}
+ {create&&<NewDiscussion onClose={()=>setCreate(false)} onCreated={()=>{setCreate(false);void load();}} user={user}/>}{report&&<Report target={report} onClose={()=>setReport(null)}/>}
+ </main>;
 }
-export default function CommunityForum() {
-  const {
-    user
-  } = useAuth();
-  const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [search, setSearch] = useState("");
-  const [activeCategory, setActiveCategory] = useState(CONFIG.CATEGORIES[0] || "All");
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [selectedPostId, setSelectedPostId] = useState(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
-  const debouncedSearch = useDebounce(search);
-  const loadData = useCallback(async (silent = false) => {
-    if (!silent) {
-      setLoading(true);
-    } else {
-      setIsRefreshing(true);
-    }
-    setError(null);
-    try {
-      const {
-        data: postsData,
-        error: postsError
-      } = await supabase.from('forum_posts').select('*').eq('is_removed', false).order('created_at', {
-        ascending: false
-      }).limit(CONFIG.POSTS_PER_PAGE);
-      if (postsError) throw postsError;
-      setPosts(postsData || []);
-      setRetryCount(0);
-    } catch (err) {
-      console.error("Forum data fetch failure:", err);
-      const isNetworkError = err.message?.includes('fetch') || err.message?.includes('network') || err.message?.includes('timeout');
-      setError(isNetworkError ? CONFIG.MESSAGES.CONNECTION_ERROR : CONFIG.MESSAGES.LOAD_FAILED);
-      setRetryCount(prev => prev + 1);
-      if (!silent) {
-        toast.error(CONFIG.MESSAGES.LOAD_FAILED);
-      }
-    } finally {
-      setLoading(false);
-      setIsRefreshing(false);
-    }
-  }, []);
-  useEffect(() => {
-    loadData();
-    if (!CONFIG.ENABLE_REALTIME) {
-      return;
-    }
-    const channel = supabase.channel('forum_posts_channel').on('postgres_changes', {
-      event: 'INSERT',
-      schema: 'public',
-      table: 'forum_posts',
-      filter: 'is_removed=eq.false'
-    }, payload => {
-      setPosts(prev => [payload.new, ...prev]);
-      toast.info(CONFIG.MESSAGES.NEW_POST);
-    }).on('postgres_changes', {
-      event: 'UPDATE',
-      schema: 'public',
-      table: 'forum_posts'
-    }, payload => {
-      setPosts(prev => prev.map(p => p.id === payload.new.id ? payload.new : p));
-    }).on('postgres_changes', {
-      event: 'DELETE',
-      schema: 'public',
-      table: 'forum_posts'
-    }, payload => {
-      setPosts(prev => prev.filter(p => p.id !== payload.old.id));
-    }).subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [loadData]);
-  const selectedPost = useMemo(() => {
-    return posts.find(p => p.id === selectedPostId) || null;
-  }, [posts, selectedPostId]);
-  const filteredPosts = useMemo(() => {
-    const query = debouncedSearch.trim().toLowerCase();
-    return posts.filter(p => {
-      const matchesCategory = activeCategory === "All" || p.category === activeCategory;
-      const matchesSearch = !query || p.title?.toLowerCase().includes(query) || p.body?.toLowerCase().includes(query);
-      return matchesCategory && matchesSearch;
-    });
-  }, [posts, activeCategory, debouncedSearch]);
-  const handlePostCreated = useCallback(newPost => {
-    setPosts(prev => [newPost, ...prev]);
-    setShowCreateModal(false);
-    toast.success(CONFIG.MESSAGES.POST_CREATED);
-  }, []);
-  const handlePostUpdated = useCallback(updated => {
-    setPosts(prev => prev.map(p => p.id === updated.id ? updated : p));
-  }, []);
-  const handleBack = useCallback(() => {
-    setSelectedPostId(null);
-    loadData(true);
-  }, [loadData]);
-  const handleRetry = useCallback(() => {
-    const delay = Math.min(Math.pow(2, retryCount) * 1000, 10000);
-    setTimeout(() => {
-      loadData(false);
-    }, delay);
-  }, [retryCount, loadData]);
-  const clearSearch = useCallback(() => {
-    setSearch("");
-  }, []);
-  if (selectedPost) {
-    return <ForumPostDetail post={selectedPost} user={user} onBack={handleBack} onPostUpdated={handlePostUpdated} />;
-  }
-  if (error && !loading) {
-    return <div className="min-h-screen bg-background flex items-center justify-center p-4">
-        <div className="text-center max-w-md border rounded-xl p-8 bg-destructive/5 border-destructive/20">
-          <AlertTriangle className="h-12 w-12 text-destructive mx-auto mb-4" />
-          <h3 className="font-semibold text-lg mb-2">Connection Error</h3>
-          <p className="text-sm text-muted-foreground mb-6">{error}</p>
-          <div className="flex flex-col sm:flex-row gap-2 justify-center">
-            <Button onClick={handleRetry} variant="outline" className="gap-2">
-              <RefreshCw className="h-4 w-4" /> Retry
-            </Button>
-            <Button onClick={() => loadData(false)} variant="default" className="gap-2">
-              <RefreshCw className="h-4 w-4" /> Force Refresh
-            </Button>
-          </div>
-          {retryCount > 2 && <p className="text-xs text-muted-foreground mt-4">
-              Still having issues? Please check your internet connection.
-            </p>}
-        </div>
-      </div>;
-  }
-  return <div className="min-h-screen bg-background text-foreground">
-      {}
-      <div className="bg-gradient-to-r from-primary to-emerald-800 text-white py-10 px-4 shadow-sm">
-        <div className="max-w-4xl mx-auto">
-          <h1 className="text-3xl font-bold font-playfair tracking-tight mb-2">Community Forum</h1>
-          <p className="text-white/80 mb-6 max-w-xl text-sm sm:text-base">
-            Connect with learners, parents and tutors across South Africa. Ask questions about university applications, bursaries, NBTs and courses; share useful experiences or volunteer guidance.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/60" />
-              <Input placeholder="Search forum text content..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 pr-9 bg-white/10 border-white/20 text-white placeholder:text-white/60 focus-visible:ring-white/30 w-full" aria-label="Search forum posts" />
-              {search && <button onClick={clearSearch} className="absolute right-3 top-1/2 -translate-y-1/2 text-white/60 hover:text-white" aria-label="Clear search">
-                  <X className="h-4 w-4" />
-                </button>}
-            </div>
-            {CONFIG.ENABLE_CREATE_POST && user && <Button onClick={() => setShowCreateModal(true)} className="bg-secondary text-secondary-foreground hover:bg-secondary/90 gap-2 font-medium shrink-0">
-                <Plus className="w-4 h-4" /> New Discussion
-              </Button>}
-          </div>
-        </div>
-      </div>
-
-      {}
-      <div className="max-w-4xl mx-auto px-4 py-6">
-        <section aria-label="Community rules" className="mb-6 rounded-xl border bg-card px-4 py-4 space-y-2">
-          <h2 className="font-semibold">Build your network respectfully</h2>
-          <p className="text-sm text-muted-foreground">Only signed-in members can read discussions. Your account name is visible to other members. Participation is voluntary for learners, parents and tutors.</p>
-          <ul className="list-disc pl-5 text-sm space-y-1 text-muted-foreground"><li>Be respectful. No bullying, harassment, discriminatory language or impersonation.</li><li>Keep phone numbers, email addresses, passwords, school addresses and other personal details out of posts.</li><li>Share trusted sources, especially for applications and funding. Never request payment or private contact information.</li><li>Report harmful content to the moderation team rather than escalating arguments.</li></ul>
-        </section>
-        {}
-        <div className="flex flex-wrap gap-2 mb-6" role="tablist" aria-label="Forum Categories">
-          {CONFIG.CATEGORIES.map(cat => <button key={cat} onClick={() => setActiveCategory(cat)} aria-selected={activeCategory === cat} className={`px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all duration-200 shadow-sm ${activeCategory === cat ? "bg-primary text-white scale-105" : "bg-muted text-muted-foreground hover:bg-muted/80"}`}>
-              {cat}
-            </button>)}
-        </div>
-
-        {}
-        <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4 font-medium flex-wrap">
-          <span>{filteredPosts.length} discussion{filteredPosts.length !== 1 ? 's' : ''} found</span>
-          {activeCategory !== "All" && <Badge variant="secondary" className={`${CATEGORY_COLORS[activeCategory] || "bg-gray-100 text-gray-700"} border-none shadow-none`}>
-              {activeCategory}
-            </Badge>}
-          {isRefreshing && <span className="flex items-center gap-1 text-xs">
-              <Loader2 className="h-3 w-3 animate-spin" /> {CONFIG.MESSAGES.REFRESHING}
-            </span>}
-          {loading && !isRefreshing && <span className="flex items-center gap-1 text-xs">
-              <Loader2 className="h-3 w-3 animate-spin" /> {CONFIG.MESSAGES.LOADING}
-            </span>}
-        </div>
-
-        {}
-        {loading && !isRefreshing ? <div className="flex flex-col justify-center items-center py-20 gap-3 text-muted-foreground">
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-            <p className="text-xs">{CONFIG.MESSAGES.LOADING}</p>
-          </div> : filteredPosts.length === 0 ? <div className="text-center py-16 border border-dashed rounded-xl max-w-xl mx-auto bg-muted/20">
-            <p className="text-base font-semibold text-foreground mb-1">No discussions found</p>
-            <p className="text-xs text-muted-foreground mb-5 px-6">
-              {search || activeCategory !== "All" ? CONFIG.MESSAGES.NO_RESULTS : "There are no discussions yet. Be the first to start a conversation!"}
-            </p>
-            {CONFIG.ENABLE_CREATE_POST && user ? <Button size="sm" onClick={() => setShowCreateModal(true)} className="gap-2">
-                <Plus className="w-4 h-4" /> Start Thread
-              </Button> : <p className="text-xs text-primary/80 font-medium">
-                {CONFIG.MESSAGES.SIGN_IN_REQUIRED}
-              </p>}
-          </div> : <div className="space-y-3">
-            {filteredPosts.map(post => <ForumPostCard key={post.id} post={post} onClick={() => setSelectedPostId(post.id)} />)}
-          </div>}
-      </div>
-
-      {}
-      {showCreateModal && <CreatePostModal user={user} onClose={() => setShowCreateModal(false)} onCreated={handlePostCreated} />}
-    </div>;
-}
+function NewDiscussion({onClose,onCreated,user}){const [title,setTitle]=useState(''),[body,setBody]=useState(''),[category,setCategory]=useState('General'),[error,setError]=useState(''),[busy,setBusy]=useState(false);const intent=useRef(null);const send=async e=>{e.preventDefault();if(busy)return;const payload={p_title:title.trim(),p_body:body.trim(),p_category:category,p_university:null};const key=JSON.stringify(payload);if(intent.current?.key!==key)intent.current={key,id:crypto.randomUUID()};setBusy(true);setError('');try{const r=await rpc('forum_create_v2',{...payload,p_request:intent.current.id});if(!r?.id)throw Error('Post not confirmed');toast.success('Discussion posted.');onCreated();}catch(err){setError(err.message||'Could not post.');}finally{setBusy(false);}};return <section className="rounded-xl border bg-card p-4 space-y-3" role="dialog" aria-label="Start a discussion"><h2 className="font-semibold text-lg">Start a discussion</h2><p className="text-sm">Posting as {forumDisplayName(user.full_name)||'your account name'}.</p>{error&&<p role="alert">{error}</p>}<form onSubmit={send} className="space-y-3"><label className="block">Title<Input value={title} onChange={e=>setTitle(e.target.value)} maxLength={120} required/></label><label className="block">Details<textarea className="border rounded-md w-full p-3" value={body} onChange={e=>setBody(e.target.value)} maxLength={5000} required/></label><label className="block">Category<select className="ml-2 border rounded p-2" value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(c=><option key={c}>{c}</option>)}</select></label><Button disabled={busy||!title.trim()||!body.trim()}>Post discussion</Button> <Button type="button" variant="outline" onClick={onClose}>Cancel</Button></form></section>;}
+function Report({target,onClose}){const [reason,setReason]=useState('bullying'),[details,setDetails]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');const send=async e=>{e.preventDefault();if(busy)return;setBusy(true);setError('');try{const r=await rpc('report_forum_item_v2',{p_kind:target.kind,p_id:target.id,p_reason:reason,p_details:details.trim()});if(!r?.received)throw Error('Report not confirmed');toast.success('Report received privately.');onClose();}catch(err){setError(err.message||'Could not send report.');}finally{setBusy(false);}};return <section role="dialog" aria-label="Report contribution" className="rounded-xl border bg-card p-4"><h2 className="font-semibold">Report {target.kind} by {target.name}</h2><p className="text-sm text-muted-foreground">The moderation team can identify the exact account and contribution. Other members will not see your report.</p>{error&&<p role="alert">{error}</p>}<form onSubmit={send} className="space-y-3"><label className="block">Reason<select className="border rounded p-2 ml-2" value={reason} onChange={e=>setReason(e.target.value)}>{reasons.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label><label className="block">Additional details<textarea className="w-full border rounded p-3" value={details} onChange={e=>setDetails(e.target.value)} maxLength={500}/></label><Button disabled={busy}>Send private report</Button> <Button type="button" variant="outline" onClick={onClose}>Cancel</Button></form></section>;}
+function Moderator({onBack}){const [items,setItems]=useState([]),[suspended,setSuspended]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true);const [reason,setReason]=useState('');const [selected,setSelected]=useState(null);const [busy,setBusy]=useState(false);const load=async()=>{setLoading(true);setError('');try{const [d,s]=await Promise.all([rpc('forum_moderation_queue_v2'),rpc('forum_suspended_members_v2')]);if(!Array.isArray(d)||!Array.isArray(s))throw Error('Invalid queue');setItems(d);setSuspended(s);}catch{setItems([]);setSuspended([]);setError('The protected moderation queue could not load.');}finally{setLoading(false);}};useEffect(()=>{void load();},[]);const decide=async(item,decision)=>{if(busy||reason.trim().length<10)return;setBusy(true);try{const ok=await rpc('decide_forum_report_v2',{p_report:item.report_id,p_decision:decision,p_reason:reason.trim()});if(ok!==true)throw Error('Decision not confirmed');setSelected(decision==='removed'?{...item,pending:false}:null);setReason('');await load();}catch(err){setError(err.message||'Decision failed.');}finally{setBusy(false);}};const membership=async(action)=>{if(!selected||reason.trim().length<10||busy)return;setBusy(true);try{const ok=await rpc('forum_membership_action_v2',{p_report:selected.report_id,p_action:action,p_reason:reason.trim()});toast.success(ok?'Forum access updated.':'No additional change.');setReason('');await load();}catch(err){setError(err.message||'Access update failed.');}finally{setBusy(false);}};return <main className="mx-auto max-w-4xl p-4 space-y-4"><Button variant="outline" onClick={onBack}>Back to forum</Button><h1 className="text-2xl font-bold">Forum moderation</h1><p>Review exact contributions and account references. Names may be shared by unrelated members; never use names alone to decide.</p><Button onClick={load} variant="outline">Refresh queue</Button>{error&&<p role="alert">{error}</p>}{loading?<p role="status">Loading reports…</p>:error?null:items.length===0?<p>No pending reports.</p>:items.map(item=><article className="border rounded p-4 space-y-2" key={item.report_id}><p className="font-semibold">{item.target_author_name} · {item.kind}</p><p className="text-xs break-all">Account reference: {item.target_author_id}</p><p className="text-sm">Reason: {item.reason}</p><p className="whitespace-pre-wrap break-words">{item.content}</p><Button variant="outline" onClick={()=>{setSelected({...item,pending:true});setReason('');}}>Review this report</Button></article>)}<section aria-label="Suspended forum accounts" className="space-y-2"><h2 className="font-semibold">Suspended forum accounts</h2>{error?null:suspended.length===0?<p>No suspended forum accounts.</p>:suspended.map(item=><article key={item.target_author_id} className="rounded border p-3 space-y-2"><p className="font-semibold">{item.target_author_name}</p><p className="text-xs break-all">Account reference: {item.target_author_id}</p><p>{item.reason}</p><Button variant="outline" onClick={()=>{setSelected({...item,pending:false});setReason('');}}>Review suspended access</Button></article>)}</section>{selected&&<section className="border rounded p-4 space-y-2"><h2 className="font-semibold">Decision for {selected.target_author_name}</h2><p className="text-xs break-all">Account reference: {selected.target_author_id}</p><label className="block">Document your reason<textarea className="w-full border rounded p-3" value={reason} maxLength={500} onChange={e=>setReason(e.target.value)}/></label>{selected.pending?<><Button disabled={busy||reason.trim().length<10} onClick={()=>decide(selected,'removed')}>Remove reported item</Button> <Button variant="outline" disabled={busy||reason.trim().length<10} onClick={()=>decide(selected,'dismissed')}>Dismiss</Button></>:<><Button disabled={busy||reason.trim().length<10} onClick={()=>membership('suspend')}>Suspend forum access</Button> <Button variant="outline" disabled={busy||reason.trim().length<10} onClick={()=>membership('restore')}>Restore forum access</Button></>}</section>}</main>;}
