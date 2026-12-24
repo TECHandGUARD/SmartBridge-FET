@@ -25,7 +25,7 @@ test('official DBE reference library covers all 15 supported subjects and grades
   const url=new URL(reference.url);
   assert.equal(url.protocol,'https:');assert.equal(url.hostname,'www.education.gov.za');
   assert.equal(url.username,'');assert.equal(url.password,'');
-  assert.ok(url.pathname.endsWith('.pdf')||url.pathname==='/LinkClick.aspx');
+  assert.ok(url.pathname.toLowerCase().endsWith('.pdf')||url.pathname==='/LinkClick.aspx');
  }
  assert.match(refs.find(r=>r.id==='phsc-atp-11').label,/2027/);
 });

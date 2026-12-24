@@ -179,7 +179,8 @@ function ScopedSubjectDetail({user,code}){
   }, [resources, grade, type, search]);
   const hasFilters = search.trim() || grade !== 'All' || type !== 'All';
   const totalDownloads = filtered.reduce((sum, r) => sum + (r.download_count || 0), 0);
-  const {isPremium} = usePremiumAccess(user);
+  const access = usePremiumAccess(user);
+  const isPremium=access.isPremium&&!access.isOnTrial;
   const colorClasses = subject?.color?.split(' ') || ['bg-primary', 'text-primary-foreground'];
   if (loading) {
     return <div className="min-h-screen flex flex-col items-center justify-center gap-3">
@@ -293,7 +294,7 @@ function ScopedSubjectDetail({user,code}){
                     <Button size="icon" variant="ghost" className={`h-8 w-8 ${bookmarked.has(resource.id) ? 'text-primary' : 'text-muted-foreground hover:text-primary'}`} disabled={bookmarkStatus!=='ready'||bookmarkBusy.has(resource.id)} aria-label={bookmarked.has(resource.id)?'Remove bookmark':'Add bookmark'} onClick={() => toggleBookmark(resource)}>
                       <Bookmark className={`w-4 h-4 ${bookmarked.has(resource.id) ? 'fill-current' : ''}`} />
                     </Button>
-                    {resource.file_url ? resource.is_premium ? <Link to="/premium">
+                    {resource.file_url ? resource.is_premium&&(access.loading||access.error) ? <Button size="sm" variant="outline" disabled={access.loading} onClick={access.refresh}>{access.loading?'Checking access…':'Retry access check'}</Button> : resource.is_premium && !isPremium ? <Link to="/premium">
                           <Button size="sm" variant="outline" className="gap-1.5 text-amber-600 border-amber-200">
                             <Lock className="w-3.5 h-3.5" /> Unlock
                           </Button>
