@@ -1,4 +1,5 @@
 import {reportSetup} from '@/lib/setup-event';
+import {saveTutorReminderPreference} from '@/lib/tutor-reminder-consent';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
@@ -62,11 +63,8 @@ export default function Onboarding({ user, onComplete }) {
     try {
       if (!user?.id) throw new Error('Please sign in before completing setup.');
       if (learner) await saveStudyProfile(study);
-      if (tutor) {
-        const {error: preferenceError} = await withTimeout(supabase.from('users')
-          .update({communication_preferences:tutorProfileReminders ? 'email' : 'none'})
-          .eq('id',user.id));
-        if (preferenceError) throw new Error('Could not save your email reminder choice. Please retry.');
+      if(tutor){
+        await withTimeout(saveTutorReminderPreference(supabase,user.id,tutorProfileReminders));
       }
       const { error: requestError } = await withTimeout(supabase.rpc('complete_onboarding', {
         requested_role: role, sace_number: saceNumber.trim(), university_name: universityName,
