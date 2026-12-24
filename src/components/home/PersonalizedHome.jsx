@@ -1,6 +1,7 @@
 import FileLink from '@/components/operations/FileLink';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import {SUBJECTS} from '@/lib/subjects';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Badge } from '@/components/ui/badge';
@@ -277,42 +278,36 @@ const ROLE_CONFIG = {
     showPremium: false
   }
 };
-export default function PersonalizedHome({
-  user
-}) {
-  const [recentResources, setRecentResources] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const {
-    isPremium,
-    isOnTrial,
-    trialDaysLeft
-  } = usePremiumAccess(user);
-  const isTutor = user?.role === 'sace_tutor' || user?.role === 'student_tutor';
-  const userSubjects = isTutor ? user?.subjects || [] : user?.subjects || [];
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const {
-        data,
-        error
-      } = await supabase.from('resources').select('*').eq('is_approved', true).order('created_at', {
-        ascending: false
-      }).limit(6);
-      if (error) throw error;
-      let filtered = data || [];
-      if (userSubjects.length > 0) {
-        filtered = filtered.filter(r => userSubjects.includes(r.subject));
-      }
-      setRecentResources(filtered.slice(0, 4));
-    } catch (err) {
-      console.error('Error loading resources:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [userSubjects]);
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+const HOME_RESOURCE_FIELDS='id,title,subject,grade,type,is_premium,file_url,is_approved,is_archived';
+export default function PersonalizedHome({user}){return user?.id?<ScopedHome key={user.id+':'+user.role} user={user}/>:null;}
+function ScopedHome({user}){
+  const [recentResources,setRecentResources]=useState([]),[loading,setLoading]=useState(true),[resourceError,setResourceError]=useState(false),[retry,setRetry]=useState(0);
+  const {isPremium,isOnTrial,trialDaysLeft}=usePremiumAccess(user);
+  // An empty inline [] is a new reference on every render. The previous effect depended on it,
+  // so setting loading/resources triggered another request indefinitely for accounts without subjects.
+  const selected=Array.isArray(user.subjects)?user.subjects:[];
+  const subjectKey=JSON.stringify([...new Set(selected.filter(x=>typeof x==='string'&&x.trim()).map(x=>{const value=x.trim();return SUBJECTS.find(s=>s.code===value||s.name===value)?.name||value;}))].sort());
+  const userSubjects=useMemo(()=>JSON.parse(subjectKey),[subjectKey]);
+  useEffect(()=>{
+    const controller=new AbortController();let active=true;
+    setLoading(true);setRecentResources([]);setResourceError(false);
+    if(user.onboarding_complete!==true){setLoading(false);return()=>{active=false;controller.abort();};}
+    (async()=>{
+      try{
+        let query=supabase.from('resources').select(HOME_RESOURCE_FIELDS).eq('is_approved',true).or('is_archived.is.null,is_archived.eq.false');
+        if(userSubjects.length)query=query.in('subject',userSubjects);
+        const timer=setTimeout(()=>controller.abort(),12000);
+        try{
+          const {data,error}=await query.order('created_at',{ascending:false}).order('id').limit(6).abortSignal(controller.signal).retry(false);
+          if(!active)return;
+          if(error||!Array.isArray(data)||data.length>6||data.some(r=>!r||typeof r.id!=='string'||typeof r.title!=='string'||typeof r.subject!=='string'||r.is_approved!==true||r.is_archived===true||(userSubjects.length&&!userSubjects.includes(r.subject)))||new Set(data.map(r=>r.id)).size!==data.length)throw Error('Invalid resource sample');
+          setRecentResources(data.slice(0,4).map(({id,title,subject,grade,type,is_premium,file_url})=>({id,title,subject,grade,type,is_premium,file_url})));
+        }finally{clearTimeout(timer);}
+      }catch{if(active){setRecentResources([]);setResourceError(true);}}
+      finally{if(active)setLoading(false);}
+    })();
+    return()=>{active=false;controller.abort();};
+  },[user.id,user.onboarding_complete,subjectKey,retry,userSubjects]);
   const { isEnabled, loading: flagsLoading } = useFeatureFlags();
   const role = user?.role || 'user';
   const config = ROLE_CONFIG[role] || ROLE_CONFIG['student'];
@@ -371,6 +366,7 @@ export default function PersonalizedHome({
         </section>
 
         {}
+        {!loading&&resourceError&&<div role="alert" className="bg-card border rounded-xl p-4 space-y-2"><p className="text-sm">Recent resources could not be verified.</p><Button variant="outline" size="sm" onClick={()=>setRetry(v=>v+1)}>Retry recent resources</Button></div>}
         {!loading && recentResources.length > 0 && <section>
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-playfair text-xl font-bold text-foreground">
@@ -394,7 +390,7 @@ export default function PersonalizedHome({
                   </div>
                   {res.is_premium && !isPremium ? <div className="mt-3">
                       <PremiumBadge variant="lock" />
-                    </div> : res.resource_url ? <FileLink reference={res.resource_url} className="mt-3 text-xs text-primary hover:underline flex items-center gap-1">
+                    </div> : res.file_url ? <FileLink reference={res.file_url} className="mt-3 text-xs text-primary hover:underline flex items-center gap-1">
                       Download <ArrowRight className="w-3 h-3" />
                     </FileLink> : null}
                   {res.is_premium && <div className="absolute top-3 right-3">

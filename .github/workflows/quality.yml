@@ -42,6 +42,7 @@ jobs:
       - run: npm run test:e2e:live
       - run: npm run test:e2e:config
       - run: npm run test:e2e:audit
+      - run: node tests/browser-home-request-stability.cjs
       - run: npm run test:e2e:tutors
       - run: npm run test:e2e:lab
       - run: npm run test:e2e:sponsorship
