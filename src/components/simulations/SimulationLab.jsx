@@ -2,13 +2,20 @@ import { useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Download, ExternalLink, FlaskConical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import SmartBridgeCircuitModel from './SmartBridgeCircuitModel';
+import SmartBridgeWaveModel from './SmartBridgeWaveModel';
+import SmartBridgeAcidModel from './SmartBridgeAcidModel';
+import {waveWorksheet,acidWorksheet} from '@/lib/science-models';
+import {circuitWorksheet} from '@/lib/circuit-model';
 import ReleaseGate from '@/components/operations/ReleaseGate';
 import { STEM_ACTIVITIES, CAPS_PHYSICAL_SCIENCES_URL, PHET_LICENSE_URL, LAB_LIMITATION, filterStemActivities, buildLabWorksheet, isPilotSimulationUrl } from '@/lib/stem-lab';
 
 function Activity({ activity, classroom }) {
   const [notes, setNotes] = useState('');
+  const [modelTrials,setModelTrials]=useState([]);
+  const modelWorksheet=activity.id==='grade-11-ohms-law'?circuitWorksheet(modelTrials):activity.id==='grade-10-transverse-waves'?waveWorksheet(modelTrials):activity.id==='grade-12-acid-strength'?acidWorksheet(modelTrials):'';
   const downloadWorksheet = () => {
-    const blob = new Blob([buildLabWorksheet(activity, notes, classroom)], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([buildLabWorksheet(activity, notes, classroom, modelWorksheet)], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -22,6 +29,9 @@ function Activity({ activity, classroom }) {
       <p className="text-sm mt-2">{activity.goal}</p>
       <p className="text-xs text-muted-foreground mt-2">CAPS topic: {activity.topic} · printed p. {activity.capsPage}</p></div>
     {classroom && <aside className="rounded-lg bg-muted p-4 text-sm"><strong>One screen, a whole class</strong><p className="mt-1">Ask learners to predict first. Rotate operator, recorder and reporter roles. Pause to compare explanations; no learner accounts or tutor registration are needed for the class.</p><p className="mt-2">{activity.context}</p></aside>}
+    {activity.id==='grade-10-transverse-waves'&&<SmartBridgeWaveModel trials={modelTrials} onTrialsChange={setModelTrials}/>}
+    {activity.id==='grade-11-ohms-law'&&<SmartBridgeCircuitModel trials={modelTrials} onTrialsChange={setModelTrials}/>}
+    {activity.id==='grade-12-acid-strength'&&<SmartBridgeAcidModel trials={modelTrials} onTrialsChange={setModelTrials}/>}
     <div className="rounded-lg border p-4 space-y-3 text-sm">
       <p><strong>Simulation: {activity.simulation}</strong> · PhET Interactive Simulations, University of Colorado Boulder</p>
       <p>No simulation, video or external image loads automatically. Opening PhET uses data and opens another tab. A larger screen may be easier to use; device support varies.</p>
@@ -49,7 +59,7 @@ function SimulationLabImplementation() {
   const active = activities.find(activity => activity.id === selected) || activities[0];
   return <div className="w-full max-w-6xl mx-auto p-2 sm:p-5 space-y-5">
     <header className="space-y-3"><h2 className="flex items-center gap-2 text-2xl font-bold"><FlaskConical className="shrink-0 text-primary" /> Virtual STEM Lab</h2>
-      <p className="text-sm">A small Physical Sciences pilot for Grades 10–12, mapped to selected CAPS topics. Explore with a class or study on your own. This is not the full curriculum.</p>
+      <p className="text-sm">A small Physical Sciences pilot for Grades 10–12, mapped to selected CAPS topics. Each pilot topic includes an original, local SmartBridge interactive model and an optional external simulation. Explore with a class or study on your own. This is not the full curriculum.</p>
       <p className="text-sm rounded-lg bg-muted p-3">Teachers can use classroom mode through an existing learner or parent account without tutor registration. Approved tutors can use it too. No premium plan or access to learner records is needed.</p>
       <label className="flex gap-3 items-center text-sm font-semibold"><input type="checkbox" checked={classroom} onChange={event => setClassroom(event.target.checked)} /> Classroom mode (teacher-led)</label>
     </header>
@@ -58,7 +68,7 @@ function SimulationLabImplementation() {
     <p role="status" className="text-sm text-muted-foreground">{activities.length} activit{activities.length === 1 ? 'y' : 'ies'} available</p>
     <div className="flex flex-wrap gap-2">{activities.map(activity => <Button key={activity.id} type="button" variant={active?.id === activity.id ? 'default' : 'outline'} aria-pressed={active?.id === activity.id} onClick={() => setSelected(activity.id)} className="h-auto whitespace-normal text-left py-3">Grade {activity.grade}: {activity.title}</Button>)}</div>
     {active ? <Activity key={active.id} activity={active} classroom={classroom} /> : <div className="border rounded-lg p-6"><p>No activities match these filters.</p><Button className="mt-3" variant="outline" onClick={() => { setGrade('all'); setQuery(''); }}>Clear filters</Button></div>}
-    <footer className="text-xs text-muted-foreground space-y-3 border-t pt-4"><p>{LAB_LIMITATION}</p><p>Original SmartBridge worksheets. Simulation names and content belong to their providers. Linking does not imply DBE or PhET endorsement.</p>
+    <footer className="text-xs text-muted-foreground space-y-3 border-t pt-4"><p>{LAB_LIMITATION}</p><p>Original SmartBridge models and worksheets. External simulation names and content belong to their providers. Linking does not imply DBE or PhET endorsement.</p>
       <div className="flex flex-wrap gap-4"><a className="underline" href={CAPS_PHYSICAL_SCIENCES_URL} target="_blank" rel="noopener noreferrer">DBE Physical Sciences CAPS (PDF)</a><a className="underline" href={PHET_LICENSE_URL} target="_blank" rel="noopener noreferrer">PhET licensing and attribution</a><a className="underline" href="https://phet.colorado.edu/en/help-center/running-sims" target="_blank" rel="noopener noreferrer">PhET device help</a></div></footer>
   </div>;
 }

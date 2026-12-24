@@ -55,14 +55,14 @@ export function isPilotSimulationUrl(url) {
   } catch { return false; }
 }
 
-export function buildLabWorksheet(activity, notes = '', classroom = false) {
+export function buildLabWorksheet(activity, notes = '', classroom = false, generatedModelTrials = '') {
   return [
     'SmartBridge FET • Virtual STEM Lab', `Grade ${activity.grade} • ${activity.subject}`, activity.title,
     `CAPS topic: ${activity.topic} (printed CAPS p. ${activity.capsPage})`, `Aim: ${activity.goal}`,
     classroom ? 'Classroom mode: predict together, rotate operator/recorder/reporter roles and discuss evidence. One screen is enough.' : 'Independent activity: predict, investigate, record and explain.',
     'INVESTIGATE', ...activity.steps.map((step, index) => `${index + 1}. ${step}`), 'RECORD', activity.record,
     'QUESTIONS', ...activity.questions.map((question, index) => `${index + 1}. ${question}\nAnswer: __________________________`),
-    'WITHOUT THE SIMULATION', activity.paper, 'MY NOTES', notes || '__________________________',
+    'WITHOUT THE SIMULATION', activity.paper, ...(generatedModelTrials?['ORIGINAL SMARTBRIDGE MODEL TRIALS',generatedModelTrials]:[]), 'MY NOTES', notes || '__________________________',
     'Sources', `DBE CAPS: ${CAPS_PHYSICAL_SCIENCES_URL}`, `PhET Interactive Simulations, University of Colorado Boulder: ${activity.url}`,
     `PhET licensing: ${PHET_LICENSE_URL}`, 'Activity questions written by SmartBridge FET; no DBE or PhET endorsement implied.', LAB_LIMITATION,
   ].join('\n\n');
