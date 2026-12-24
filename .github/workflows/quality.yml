@@ -121,6 +121,23 @@ jobs:
       - run: SMARTBRIDGE_FORUM_PROTO=1 npm run check:db
       - run: npx playwright install --with-deps chromium
       - run: FORUM_NATIVE_BROWSER=1 node tests/local-forum-v2-services.cjs
+  forum-additive-disposable:
+    # A fresh runner per phase avoids local Docker port/container reuse even if a prior
+    # CLI cleanup is delayed. This is not a production environment or deployment.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.120.0
+      - run: npm ci --include=dev
+      - run: npx playwright install --with-deps chromium
       - run: FORUM_ADDITIVE_COMPATIBILITY=1 node tests/local-forum-v2-services.cjs
   encrypted-relay:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

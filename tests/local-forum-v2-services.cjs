@@ -3,7 +3,7 @@
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {execFile,spawn}=require('node:child_process'),{promisify}=require('node:util'),{randomUUID}=require('node:crypto'),assert=require('node:assert/strict');
 const {createClient}=require('@supabase/supabase-js');const execute=promisify(execFile);
-const root=fs.mkdtempSync(path.join(os.tmpdir(),'smartbridge-forum-native-'));const cli=process.env.SUPABASE_TEST_CLI||'supabase';const fixtureId='smartbridge-forum-fixture-'+randomUUID().replace(/-/g,'').slice(0,16);
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'smartbridge-forum-native-'));const cli=process.env.SUPABASE_TEST_CLI||'supabase';const fixtureId='sb-community-'+randomUUID().replace(/-/g,'').slice(0,16);
 const clean=text=>String(text).replace(/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/g,'[redacted]').split('\n').filter(line=>!/key|secret|token|password/i.test(line)).slice(-25).join('\n');
 const cmd=async args=>{const label=args.slice(0,2).join(' ');console.log('LOCAL CLI:',label);try{return await execute(cli,[...args,'--workdir',root],{maxBuffer:20*1024*1024,timeout:600000});}catch(e){throw Error('Local Supabase '+label+' failed ('+String(e.code||e.signal||'unknown')+'): '+clean(e.stderr||e.stdout||e.message));}};
 const ok=r=>{if(r.error)throw Error('Local REST request failed: '+r.error.message);return r.data;};
@@ -18,7 +18,7 @@ let attemptedStart=false,worker;
  assert.equal(cronSql.split(hostedCallback).length,2,'Review changed scheduler fixture before starting services');
  fs.writeFileSync(cronFile,cronSql.replace(hostedCallback,'http://127.0.0.1:9/disabled-in-local-tests'));
  const config=path.join(root,'supabase/config.toml');
- // New project ID for EVERY native phase: default Supabase stop retains Docker volumes.
+ // Short unique project ID for EVERY native phase: avoid CLI name truncation and retained volumes.
  // A copied migration filename is no proof of a freshly applied database.
  const originalConfig=fs.readFileSync(config,'utf8');assert.equal((originalConfig.match(/^project_id\s*=\s*"[^"]+"\s*$/gm)||[]).length,1);
  assert.ok(!fs.existsSync(path.join(root,'supabase','.temp','project-ref')),'Refuse linked project fixture');
@@ -92,7 +92,7 @@ let attemptedStart=false,worker;
     const bearer=(await parent.client.auth.getSession()).data.session.access_token;
     const oldRead=()=>oldTab.evaluate(async ({token,anonKey,legacyId})=>{const response=await fetch('/rest/v1/forum_posts?select=id,author_id,author_name,author_email&id=eq.'+legacyId,{headers:{Authorization:'Bearer '+token,apikey:anonKey}});const data=await response.json();return {status:response.status,containsIdentity:Array.isArray(data)&&data.some(x=>x.author_id&&x.author_email)};},{token:bearer,anonKey:status.ANON_KEY,legacyId:legacy.id});
     assert.deepEqual(await oldRead(),{status:200,containsIdentity:true},'Local legacy control confirmed');
-    assert.ok(/^smartbridge-forum-fixture-[a-f0-9]{16}$/.test(fixtureId));assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(url).hostname));
+    assert.ok(/^sb-community-[a-f0-9]{16}$/.test(fixtureId));assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(url).hostname));
     const container='supabase_db_'+fixtureId;const inspect=await execute('docker',['inspect','--format','{{.Name}}',container]);assert.equal(inspect.stdout.trim(),'/'+container);
     await execute('docker',['exec','-i',container,'psql','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-c',forumCutover],{timeout:30000,maxBuffer:1048576});
     const after=await oldRead();assert.ok([401,403].includes(after.status));assert.equal(after.containsIdentity,false);
@@ -182,4 +182,4 @@ let attemptedStart=false,worker;
  assert.equal(ok(await admin.from('forum_comments').select('author_id').eq('id',retiringReply.id).single()).author_id,null);
  console.log('PASS: native legacy unlinked and invalid names hidden without deletion, named posts retained, moderation exact, disposable Auth account deletion does not strand forum suspension FKs.');
  console.log('PASS: native isolated forum Auth/REST shared username participation, private projection, legacy raw reads/writes denied, exact same-name report, moderation, suspension/restoration and idempotent likes. No external providers.');
-}finally{worker?.kill('SIGTERM');console.log('FORUM NATIVE: stop disposable services');if(attemptedStart)try{assert.ok(/^smartbridge-forum-fixture-[a-f0-9]{16}$/.test(fixtureId)&&path.basename(root).startsWith('smartbridge-forum-native-'));await cmd(['stop','--project-id',fixtureId,'--no-backup']);}catch{}fs.rmSync(root,{recursive:true,force:true});}})().catch(e=>{console.error(clean(e.message));process.exitCode=1;});
+}finally{worker?.kill('SIGTERM');console.log('FORUM NATIVE: stop disposable services');if(attemptedStart)try{assert.ok(/^sb-community-[a-f0-9]{16}$/.test(fixtureId)&&path.basename(root).startsWith('smartbridge-forum-native-'));await cmd(['stop','--project-id',fixtureId,'--no-backup']);}catch{}fs.rmSync(root,{recursive:true,force:true});}})().catch(e=>{console.error(clean(e.message));process.exitCode=1;});
