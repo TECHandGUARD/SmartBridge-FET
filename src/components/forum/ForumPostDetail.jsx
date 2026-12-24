@@ -1,3 +1,4 @@
+import {forumDisplayName} from '@/lib/forum-display-name';
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
@@ -359,7 +360,7 @@ export default function ForumPostDetail({ post, user, onBack, onPostUpdated }) {
           <p className="text-muted-foreground leading-relaxed mb-4 whitespace-pre-wrap">{currentPost.body}</p>
           <div className="flex items-center justify-between flex-wrap gap-2 pt-4 border-t">
             <div className="flex items-center gap-3 text-sm text-muted-foreground">
-              <span className="font-medium text-foreground">{currentPost.author_name}</span>
+              <span className="font-medium text-foreground">{forumDisplayName(currentPost.author_name) || 'Community member'}</span>
               <span>{formatDistanceToNow(new Date(currentPost.created_at), { addSuffix: true })}</span>
             </div>
             <div className="flex items-center gap-2">
@@ -405,7 +406,7 @@ export default function ForumPostDetail({ post, user, onBack, onPostUpdated }) {
               <p className="text-sm leading-relaxed mb-3 whitespace-pre-wrap">{comment.body}</p>
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                  <span className="font-medium">{comment.author_name}</span>
+                  <span className="font-medium">{forumDisplayName(comment.author_name) || 'Community member'}</span>
                   <span>{formatDistanceToNow(new Date(comment.created_at), { addSuffix: true })}</span>
                 </div>
                 <div className="flex items-center gap-2">

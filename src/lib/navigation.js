@@ -34,11 +34,11 @@ export function getNavigation(user) {
   if (user?.role === 'school_counselor') return { primary: [dashboard, resources], secondary: [item('Home', '/', 'home')] };
   if (user?.role === 'parent') return {
     primary: [dashboard, tutors, careers, communication],
-    secondary: [item('Link a learner', '/parent-dashboard?section=child', 'users'), item('Progress reports', '/parent-dashboard?section=progress', 'dashboard'), ...common],
+    secondary: [item('Link a learner', '/parent-dashboard?section=child', 'users'), item('Progress reports', '/parent-dashboard?section=progress', 'dashboard'), forum, ...common],
   };
   if (TUTOR_ROLES.includes(user?.role)) return {
     primary: [dashboard, practice, resources, communication],
-    secondary: [subjects, item('My bookings', '/tutor-dashboard/bookings', 'users'), ...common],
+    secondary: [subjects, item('My bookings', '/tutor-dashboard/bookings', 'users'), ...(user?.role==='tutor_pending'?[]:[forum]), ...common],
   };
   return {
     primary: [dashboard, resources, practice, tutors],

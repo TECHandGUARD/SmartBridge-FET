@@ -16,6 +16,6 @@ export function hubPathAllowed(path,user){
  if(path==='/meetings')return meetingRoles.has(role);
  if(path==='/messages')return messageRoles.has(role);
  if(path==='/assessments')return assessmentRoles.has(role);
- if(['/search','/resources-library','/videos','/quiz','/study-rooms','/bursaries','/opportunities'].includes(path))return mainRoles.has(role);
+ if(['/search','/resources-library','/videos','/quiz','/study-rooms','/forum','/bursaries','/opportunities'].includes(path))return mainRoles.has(role);
  return false;
 }
