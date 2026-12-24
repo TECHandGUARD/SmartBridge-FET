@@ -1,0 +1,38 @@
+const {chromium}=require('playwright');const {spawn}=require('node:child_process');const assert=require('node:assert/strict');
+(async()=>{const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5221','--strictPort'],{env:{...process.env,VITE_SUPABASE_URL:'https://smartbridge-test.supabase.co',VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',VITE_SUPABASE_ANON_KEY:''},stdio:'ignore'});let browser;try{
+ for(let i=0;i<100;i++){try{await fetch('http://127.0.0.1:5221');break;}catch{await new Promise(r=>setTimeout(r,100));}}
+ browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']}:{})});
+ for(const width of [320,390,1440]){
+ const context=await browser.newContext({viewport:{width,height:900}}),person={id:'00000000-0000-4000-8000-000000000101',email:'tutor-test@example.invalid',full_name:'Tutor Fixture',role:'sace_tutor',is_active:true,is_super_admin:false,onboarding_complete:true},user={id:person.id,email:person.email,user_metadata:{},aud:'authenticated',role:'authenticated'},session={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:user.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user};let readFail=true, nextInsert='commit-lost', staleUpdate=true;const errors=[],writes=[];const tutorProfile={id:'profile-fixture',user_id:person.id,full_name:'Tutor Fixture',is_verified:true,subjects:['Mathematics'],hourly_rate:150,bio:'',avatar_url:null};let rows=[{id:'slot-fixture',day_of_week:'Monday',start_time:'09:00:00',end_time:'10:00:00',is_available:true,notes:'Fixture note',timezone:'Africa/Johannesburg',recurrence_type:'weekly',updated_at:'2026-12-23T12:00:00Z'}];
+ await context.route('**/*',r=>['127.0.0.1','smartbridge-test.supabase.co'].includes(new URL(r.request().url()).hostname)?r.continue():r.abort());
+ await context.route('https://smartbridge-test.supabase.co/**',async route=>{const req=route.request(),url=new URL(req.url());let data=[],status=200;
+ if(url.pathname==='/auth/v1/user')data=user;if(url.pathname==='/auth/v1/token')data=session;
+ if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];
+ if(url.pathname.endsWith('/rpc/get_staff_access'))data=null;
+ if(url.pathname==='/rest/v1/tutor_profiles')data=url.searchParams.get('select')==='is_verified'?{is_verified:true}:tutorProfile;
+ if(url.pathname==='/rest/v1/tutor_availability'){
+  assert.ok(!url.searchParams.get('select')?.includes('*'));
+  if(req.method()==='GET'){
+   assert.equal(url.searchParams.get('tutor_id'),'eq.'+person.id);
+   if(readFail){status=503;data={message:'Fixture availability outage'};}
+   else if(url.searchParams.has('id')){const ids=url.searchParams.get('id');data=rows.filter(r=>ids.includes(r.id));}
+   else{assert.equal(url.searchParams.get('limit'),'501');data=rows;}
+  }else if(req.method()==='POST'){
+   const payload=req.postDataJSON();assert.ok(Array.isArray(payload));for(const row of payload){assert.equal(row.tutor_id,person.id);assert.equal(row.timezone,'Africa/Johannesburg');assert.match(row.id,/^[0-9a-f-]{36}$/);assert.ok(!rows.some(r=>r.id===row.id));}
+   writes.push(payload);if(nextInsert==='commit-lost'){rows.push(...payload.map(r=>({...r,updated_at:'2026-12-24T00:00:00Z'})));nextInsert='before-commit';status=503;data={message:'Fixture lost acknowledgement'};}
+   else if(nextInsert==='before-commit'){nextInsert='success';status=503;data={message:'Fixture before commit'};}
+   else{rows.push(...payload.map(r=>({...r,updated_at:'2026-12-24T00:00:00Z'})));data=rows.filter(r=>payload.some(p=>p.id===r.id));}
+  }else if(req.method()==='PATCH'){
+   assert.equal(url.searchParams.get('tutor_id'),'eq.'+person.id);assert.equal(url.searchParams.get('id'),'eq.slot-fixture');assert.equal(url.searchParams.get('updated_at'),'eq.2026-12-23T12:00:00Z');if(staleUpdate){staleUpdate=false;data=[];}else{rows=rows.map(r=>r.id==='slot-fixture'?{...r,...req.postDataJSON()}:r);data=req.headers().accept?.includes('vnd.pgrst.object')?rows.find(r=>r.id==='slot-fixture'):rows.filter(r=>r.id==='slot-fixture');}
+  }
+ }
+ await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});});
+ const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:5221/login');await page.getByPlaceholder('Email address').fill(person.email);await page.getByPlaceholder('Password',{exact:true}).fill('TestPassword123');await page.getByRole('button',{name:'Sign In',exact:true}).click();await page.waitForURL('**/tutor-dashboard');
+ await page.goto('http://127.0.0.1:5221/tutor-dashboard/availability');await page.getByRole('alert').filter({hasText:'Availability could not be verified'}).waitFor();assert.equal(await page.getByText('No availability preferences set yet.').count(),0);assert.equal(await page.getByRole('button',{name:'Add slot'}).isDisabled(),true);
+ readFail=false;await page.getByRole('button',{name:'Refresh',exact:true}).click();await page.getByText('09:00 – 10:00 SAST',{exact:true}).waitFor();await page.getByRole('button',{name:'Add slot'}).click();await page.getByLabel('Start time (SAST)').fill('09:30');await page.getByLabel('End time (SAST)').fill('10:30');await page.getByRole('button',{name:'Save slot'}).click();await page.getByText('This overlaps another available slot. Choose a different time.',{exact:true}).waitFor();assert.equal(writes.length,0);
+ await page.getByLabel('Start time (SAST)').fill('10:00');await page.getByLabel('End time (SAST)').fill('10:30');await page.getByRole('button',{name:'Save slot'}).click();await page.getByRole('alert').filter({hasText:'We could not confirm the change'}).waitFor();await page.getByRole('button',{name:'Refresh',exact:true}).click();await page.getByText('10:00 – 10:30 SAST',{exact:true}).waitFor();assert.equal(writes.length,1);
+ await page.getByRole('button',{name:'Bulk add 30-min slots'}).click();await page.getByLabel('Start time (SAST)').fill('10:00');await page.getByLabel('End time (SAST)').fill('11:30');await page.getByText('2 non-overlapping slots to add; 1 overlap(s) skipped.',{exact:false}).waitFor();await page.getByRole('button',{name:'Save slots'}).click();await page.getByRole('alert').filter({hasText:'We could not confirm the change'}).waitFor();await page.getByRole('button',{name:'Refresh',exact:true}).click();await page.getByRole('button',{name:'Retry same slots'}).click();await page.getByText('11:00 – 11:30 SAST',{exact:true}).waitFor();assert.deepEqual(writes[1],writes[2]);assert.equal(rows.length,4);
+ await page.getByRole('region',{name:'Monday'}).getByRole('button',{name:'Pause',exact:true}).first().click();await page.getByRole('alert').filter({hasText:'We could not confirm the change'}).waitFor();await page.getByRole('button',{name:'Refresh',exact:true}).click();await page.getByRole('region',{name:'Monday'}).getByRole('button',{name:'Pause',exact:true}).first().click();await page.getByRole('region',{name:'Monday'}).getByRole('button',{name:'Enable',exact:true}).waitFor();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);await context.close();console.log('PASS',width,'availability read outage, adjacent/overlap normalization, bounded bulk skip, lost commit and exact retry, zero-row stale mutation, UUID ownership');
+ }
+ }finally{await browser?.close();server.kill('SIGTERM');}})().catch(e=>{console.error(e);process.exitCode=1;});
