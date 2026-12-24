@@ -1,6 +1,7 @@
 import {ADMIN_SNAPSHOT_FIELDS} from '@/lib/admin-resource-review';
 import StaffResourceReview from '@/components/admin/StaffResourceReview';
-import FinanceApprovalInbox, {useAdminMoneyQueue} from '@/components/finance/FinanceApprovalInbox';
+import {useAdminMoneyQueue} from '@/components/finance/FinanceApprovalInbox';
+import PagedYocoApprovalInbox from '@/components/finance/PagedYocoApprovalInbox';
 import MarketingPanel from '@/components/admin/MarketingPanel';
 import StaffAccountsPanel from '@/components/admin/StaffAccountsPanel';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -513,7 +514,7 @@ function AdminWorkspace({user,isAdmin}) {
             <Link to="/presentations" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Presentation Studio</Link>
           </nav>
         </WorkspaceHeader>
-        <FinanceApprovalInbox queue={financeQueue} userId={user?.id}/>
+        <PagedYocoApprovalInbox userId={user?.id} isAdmin={isAdmin} aggregateCount={financeQueue.loaded?financeQueue.pendingCount:null} onDecision={financeQueue.reload}/>
 
         {dataFailures.length>0&&<section role="alert" className="mb-4 space-y-2 rounded-xl border p-3 text-sm"><p>Some dashboard data could not be verified: {dataFailures.join(', ')}. Other tools remain available.</p><Button size="sm" variant="outline" onClick={()=>loadDashboardData(true)} disabled={refreshing}>Retry dashboard data</Button></section>}
         {/* Summary stats */}
