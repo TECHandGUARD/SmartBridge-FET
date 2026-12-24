@@ -5,6 +5,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import WorkspaceHeader from '@/components/dashboard/WorkspaceHeader';
 import BookingActivitySummary from '@/components/tutor/BookingActivitySummary';
 import {paymentOrderSummary, loadPaymentOrders} from '@/lib/payment-reporting';
+import {bookingSampleCSV} from '@/lib/admin-booking-export';
+import {withTimeout} from '@/lib/auth-utils';
 import SponsorshipPanel from '@/components/admin/SponsorshipPanel';
 import LegalDocumentsPanel from '@/components/admin/LegalDocumentsPanel';
 import SubscriptionPricingPanel from '@/components/admin/SubscriptionPricingPanel';
@@ -166,7 +168,7 @@ function PaginatedUsersTable({ users, totalCount, loading, onLoadMore, hasMore }
       <CardHeader className="pb-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <CardTitle className="font-playfair">
-            Registered Users ({totalCount.toLocaleString()})
+            Registered Users ({totalCount===null?'total unavailable':totalCount.toLocaleString()})
           </CardTitle>
           <div className="flex items-center gap-2">
             <Input
@@ -176,7 +178,7 @@ function PaginatedUsersTable({ users, totalCount, loading, onLoadMore, hasMore }
               className="max-w-xs h-8 text-xs"
             />
             <Badge variant="outline" className="text-xs">
-              Showing {users.length} of {totalCount.toLocaleString()}
+              Showing {users.length}{totalCount===null?' loaded':' of '+totalCount.toLocaleString()}
             </Badge>
           </div>
         </div>
@@ -274,6 +276,10 @@ import SystemConfigPanel from '@/components/admin/SystemConfigPanel';
 // ============================================================
 
 export default function AdminDashboard() {
+  const {user,isAdmin}=useAuth();
+  return <AdminWorkspace key={(user?.id||'signed-out')+':'+(isAdmin?'admin':'other')} user={user} isAdmin={isAdmin}/>;
+}
+function AdminWorkspace({user,isAdmin}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTool = searchParams.get('section');
   const activeAdminTab = ADMIN_TOOL_GROUPS.some(group => group.tools.some(tool => tool.value === requestedTool))
@@ -284,12 +290,13 @@ export default function AdminDashboard() {
     next.set('section', value);
     return next;
   });
-  const { user, isAdmin } = useAuth();
   const financeQueue = useAdminMoneyQueue(user?.id,isAdmin);
 
   // ---------- State ----------
   const [users, setUsers] = useState([]);
-  const [totalUserCount, setTotalUserCount] = useState(0);
+  const [totalUserCount, setTotalUserCount] = useState(null);
+  const [dataFailures,setDataFailures]=useState([]);
+  const datasetVersion=useRef(0);
   const [hasMoreUsers, setHasMoreUsers] = useState(true);
   const [usersPage, setUsersPage] = useState(0);
 
@@ -316,106 +323,51 @@ export default function AdminDashboard() {
   const debounceTimerRef = useRef(null);
   const isMountedRef = useRef(true);
 
-  // ---------- Load User Count (for pagination) ----------
-  const loadUserCount = useCallback(async () => {
-    try {
-      const { count, error } = await supabase
-        .from('users')
-        .select('*', { count: 'exact', head: true });
-
-      if (error) throw error;
-      if (isMountedRef.current) {
-        setTotalUserCount(count || 0);
-      }
-    } catch (err) {
-      console.error('Error loading user count:', err);
-    }
-  }, []);
-
-  // ---------- Load Dashboard Data (Paginated) ----------
-  const loadDashboardData = useCallback(async (isManualRefresh = false) => {
-    if (!user?.email) return;
-
-    if (isFetchingRef.current) return;
-    isFetchingRef.current = true;
-
-    if (isManualRefresh) {
-      setRefreshing(true);
-    }
-
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    abortControllerRef.current = new AbortController();
-
-    const PAGE_SIZE = CONFIG.PAGINATION.DEFAULT_PAGE_SIZE;
-
-    try {
-      // 1. Load User Count (once)
-      if (totalUserCount === 0) {
-        await loadUserCount();
-      }
-
-      // 2. Load First Batch of Users
-      const { data: usersData, error: usersError } = await supabase
-        .from('users')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .range(0, PAGE_SIZE - 1);
-
-      if (usersError) throw usersError;
-
-      setUsers(usersData || []);
-      setHasMoreUsers((usersData?.length || 0) >= PAGE_SIZE);
-      setUsersPage(1);
-
-      // 3. Load Other Data (limited counts)
-      const [
-        { data: tutorsData, error: tutorsError },
-        { data: resourcesData, error: resourcesError },
-        { data: subsData, error: subsError },
-        { data: bookingsData, error: bookingsError },
-        { data: logsData, error: logsError },
-        { data: bannerData, error: bannerError },
-        paymentResult
-      ] = await Promise.all([
-        supabase.from('tutor_profiles').select('*').order('created_at', { ascending: false }).limit(200),
-        supabase.from('resources').select('*').order('created_at', { ascending: false }).limit(200),
-        supabase.from('subscriptions').select('*').eq('status', 'active').limit(200),
-        supabase.from('tutor_bookings').select('*').order('created_at', { ascending: false }).limit(200),
-        supabase.from('activity_log').select('*').order('created_at', { ascending: false }).limit(100),
-        supabase.from('banner_clicks').select('*').order('click_timestamp', { ascending: false }).limit(1000),
-        loadPaymentOrders(supabase).then(data => ({data, error: null})).catch(error => ({data: [], error}))
+  // Aggregate values distinguish unavailable data from empty or bounded samples.
+  const loadDashboardData=useCallback(async(isManualRefresh=false)=>{
+    if(!user?.id||!isAdmin||isFetchingRef.current)return;
+    isFetchingRef.current=true;
+    const version=++datasetVersion.current;
+    setLoadingMore(false);
+    if(isManualRefresh)setRefreshing(true);
+    abortControllerRef.current?.abort();
+    const controller=new AbortController();
+    abortControllerRef.current=controller;
+    const signal=controller.signal;
+    const bounded=query=>withTimeout(query.abortSignal(signal)).catch(error=>({error,data:null}));
+    const names=['user count','users','tutors','resources','subscriptions','bookings','activity','banner clicks','payment receipts'];
+    try{
+      const result=await Promise.all([
+        bounded(supabase.from('users').select('id',{count:'exact',head:true})),
+        bounded(supabase.from('users').select('*').order('created_at',{ascending:false}).order('id').range(0,CONFIG.PAGINATION.DEFAULT_PAGE_SIZE-1)),
+        bounded(supabase.from('tutor_profiles').select('*').order('created_at',{ascending:false}).limit(200)),
+        bounded(supabase.from('resources').select('*').order('created_at',{ascending:false}).limit(200)),
+        bounded(supabase.from('subscriptions').select('*').eq('status','active').limit(200)),
+        bounded(supabase.from('tutor_bookings').select('*').order('created_at',{ascending:false}).limit(200)),
+        bounded(supabase.from('activity_log').select('*').order('created_at',{ascending:false}).limit(100)),
+        bounded(supabase.from('banner_clicks').select('id').order('click_timestamp',{ascending:false}).limit(1000)),
+        withTimeout(loadPaymentOrders(supabase,signal)).then(data=>({data,error:null})).catch(error=>({data:null,error}))
       ]);
-
-      if (isMountedRef.current) {
-        setTutors(tutorsData || []);
-        setResources(resourcesData || []);
-        setSubscriptions(subsData || []);
-        setBookings(bookingsData || []);
-        setPaymentOrders(paymentResult.data);
-        setPaymentError(!!paymentResult.error);
-        setLogs(logsData || []);
-        setBannerClicks(bannerData || []);
-      }
-
-    } catch (err) {
-      if (err.name !== 'AbortError' && isMountedRef.current) {
-        console.error('Error loading admin data:', err);
-        toast.error(CONFIG.MESSAGES.ERROR_LOADING + ': ' + err.message);
-      }
-    } finally {
-      if (isMountedRef.current) {
-        isFetchingRef.current = false;
-        setLoading(false);
-        setRefreshing(false);
-      }
+      if(!isMountedRef.current||version!==datasetVersion.current)return;
+      const failed=result.map((item,i)=>item.error||(i===0?typeof item.count!=='number':!Array.isArray(item.data))?names[i]:null).filter(Boolean);
+      const rows=index=>failed.includes(names[index])?[]:result[index].data;
+      setDataFailures(failed);
+      setTotalUserCount(failed.includes('user count')?null:result[0].count);
+      setUsers(rows(1));setHasMoreUsers(rows(1).length>=CONFIG.PAGINATION.DEFAULT_PAGE_SIZE);setUsersPage(1);
+      setTutors(rows(2));setResources(rows(3));setSubscriptions(rows(4));setBookings(rows(5));setLogs(rows(6));setBannerClicks(rows(7));
+      setPaymentOrders(rows(8));setPaymentError(failed.includes('payment receipts'));
+    }catch{
+      if(isMountedRef.current&&version===datasetVersion.current){setDataFailures(names);setTotalUserCount(null);setUsers([]);setHasMoreUsers(false);setTutors([]);setResources([]);setSubscriptions([]);setBookings([]);setLogs([]);setBannerClicks([]);setPaymentOrders([]);setPaymentError(true);}
+    }finally{
+      controller.abort();
+      if(isMountedRef.current&&version===datasetVersion.current){isFetchingRef.current=false;setLoading(false);setRefreshing(false);}
     }
-  }, [user?.email, totalUserCount, loadUserCount]);
+  },[user?.id,isAdmin]);
 
   // ---------- Load More Users (Pagination) ----------
   const loadMoreUsers = useCallback(async () => {
-    if (loadingMore || !hasMoreUsers) return;
+    if (loadingMore || !hasMoreUsers || isFetchingRef.current || !isAdmin) return;
+    const version=datasetVersion.current;
 
     setLoadingMore(true);
     const PAGE_SIZE = CONFIG.PAGINATION.DEFAULT_PAGE_SIZE;
@@ -423,16 +375,12 @@ export default function AdminDashboard() {
     const end = start + PAGE_SIZE - 1;
 
     try {
-      const { data, error } = await supabase
-        .from('users')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .range(start, end);
+      const {data,error}=await withTimeout(supabase.from('users').select('*').order('created_at',{ascending:false}).order('id').range(start,end));
 
       if (error) throw error;
 
-      if (isMountedRef.current) {
-        setUsers(prev => [...prev, ...(data || [])]);
+      if (isMountedRef.current&&version===datasetVersion.current) {
+        setUsers(prev => [...prev, ...(data || []).filter(row=>!prev.some(old=>old.id===row.id))]);
         setHasMoreUsers((data?.length || 0) >= PAGE_SIZE);
         setUsersPage(prev => prev + 1);
       }
@@ -440,17 +388,17 @@ export default function AdminDashboard() {
       console.error('Error loading more users:', err);
       toast.error('Failed to load more users');
     } finally {
-      if (isMountedRef.current) {
+      if (isMountedRef.current&&version===datasetVersion.current) {
         setLoadingMore(false);
       }
     }
-  }, [users.length, hasMoreUsers, loadingMore]);
+  }, [users.length, hasMoreUsers, loadingMore,isAdmin]);
 
   // ---------- Real-time Subscriptions (Debounced) ----------
   useEffect(() => {
     isMountedRef.current = true;
 
-    if (!user?.email) {
+    if (!user?.id || !isAdmin) {
       setLoading(false);
       return;
     }
@@ -507,6 +455,8 @@ export default function AdminDashboard() {
 
     return () => {
       isMountedRef.current = false;
+      ++datasetVersion.current;
+      isFetchingRef.current=false;
 
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
@@ -528,7 +478,7 @@ export default function AdminDashboard() {
         } catch (e) {}
       });
     };
-  }, [user?.email, loadDashboardData]);
+  }, [user?.id,isAdmin,loadDashboardData]);
 
   // ---------- Resource Approval/Rejection ----------
   const handleApproveResource = async (resource) => {
@@ -689,26 +639,9 @@ export default function AdminDashboard() {
       return;
     }
 
-    const confirmed = bookings.filter(b => b.status === 'confirmed' || b.status === 'completed');
-
-    if (confirmed.length === 0) {
-      toast.info('No confirmed bookings to export');
-      return;
-    }
-
-    const headers = ['Student', 'Tutor', 'Subject', 'Date', 'Time', 'Hours', 'Amount', 'Status'];
-    const rows = confirmed.map(b => [
-      b.student_email,
-      b.tutor_name || b.tutor_email,
-      b.subject,
-      b.date,
-      b.time,
-      b.duration_hours || 1,
-      b.total_amount || b.amount || 0,
-      b.status
-    ]);
-
-    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    if(dataFailures.includes('bookings')){toast.error('Bookings are unavailable. Refresh before exporting.');return;}
+    const {count,csv}=bookingSampleCSV(bookings);
+    if(!count){toast.info('No confirmed or completed bookings in the loaded sample');return;}
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -717,7 +650,7 @@ export default function AdminDashboard() {
     a.click();
     URL.revokeObjectURL(url);
 
-    toast.success(`Exported ${confirmed.length} bookings`);
+    toast.success(`Exported ${count} bookings from the latest 200-record sample`);
   };
 
   // ---------- Metrics Calculations ----------
@@ -778,14 +711,15 @@ export default function AdminDashboard() {
         </WorkspaceHeader>
         <FinanceApprovalInbox queue={financeQueue} userId={user?.id}/>
 
+        {dataFailures.length>0&&<section role="alert" className="mb-4 space-y-2 rounded-xl border p-3 text-sm"><p>Some dashboard data could not be verified: {dataFailures.join(', ')}. Other tools remain available.</p><Button size="sm" variant="outline" onClick={()=>loadDashboardData(true)} disabled={refreshing}>Retry dashboard data</Button></section>}
         {/* Summary stats */}
         <dl data-tour="dashboard-stats" className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5">
           {[
-            { label: 'Total Users', value: totalUserCount.toLocaleString(), icon: Users, color: 'bg-blue-100 text-blue-700' },
-            { label: 'Premium Subs', value: subscriptions.filter(s => s.status === 'active').length, icon: TrendingUp, color: 'bg-amber-100 text-amber-700' },
-            { label: 'Total Resources', value: resources.length, icon: BookOpen, color: 'bg-primary/10 text-primary' },
+            { label: 'Total Users', value: totalUserCount===null?'Unavailable':totalUserCount.toLocaleString(), icon: Users, color: 'bg-blue-100 text-blue-700' },
+            { label: 'Active subscriptions (≤200 loaded)', value: dataFailures.includes('subscriptions')?'Unavailable':subscriptions.length, icon: TrendingUp, color: 'bg-amber-100 text-amber-700' },
+            { label: 'Recent resources (≤200)', value: dataFailures.includes('resources')?'Unavailable':resources.length, icon: BookOpen, color: 'bg-primary/10 text-primary' },
             { label: `Live payment receipts (${CONFIG.CURRENCY})`, value: paymentError ? 'Unavailable' : `${CONFIG.CURRENCY}${totalRevenue.toFixed(2)}`, icon: DollarSign, color: 'bg-green-100 text-green-700' },
-            { label: 'Banner Clicks', value: bannerClicks.length, icon: TrendingUp, color: 'bg-purple-100 text-purple-700' }
+            { label: 'Recent banner clicks (≤1,000)', value: dataFailures.includes('banner clicks')?'Unavailable':bannerClicks.length, icon: TrendingUp, color: 'bg-purple-100 text-purple-700' }
           ].map(({ label, value, icon: Icon, color }) => (
             <div key={label} className="min-w-0 rounded-xl border border-border bg-card p-3 sm:p-4">
               <div className={`mb-2 flex h-7 w-7 items-center justify-center rounded-lg ${color}`}>
@@ -840,13 +774,13 @@ export default function AdminDashboard() {
 
           <TabsContent value="users">
             <SafeSubComponent>
-              <PaginatedUsersTable
+              {dataFailures.includes('users')?<p role="alert">User list could not load. Retry dashboard data.</p>:<PaginatedUsersTable
                 users={users}
                 totalCount={totalUserCount}
                 loading={loadingMore}
                 onLoadMore={loadMoreUsers}
                 hasMore={hasMoreUsers}
-              />
+              />}
             </SafeSubComponent>
           </TabsContent>
 
@@ -854,10 +788,10 @@ export default function AdminDashboard() {
             <SafeSubComponent>
               <Card>
                 <CardHeader className="pb-3">
-                  <CardTitle className="font-playfair">Tutor Leaderboard</CardTitle>
+                  <CardTitle className="font-playfair">Tutor activity (loaded samples)</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  {tutorLeaderboard.length === 0 ? (
+                  {dataFailures.some(name=>['tutors','resources','bookings'].includes(name)) ? <p role="alert">Tutor activity sample unavailable. Retry dashboard data.</p> : tutorLeaderboard.length === 0 ? (
                     <p className="text-center text-muted-foreground py-8 text-sm">{CONFIG.MESSAGES.NO_DATA}</p>
                   ) : (
                     <div className="space-y-3">
@@ -884,7 +818,7 @@ export default function AdminDashboard() {
                           </div>
                           {t.is_verified && (
                             <Badge className="bg-green-100 text-green-700 text-xs gap-1">
-                              <CheckCircle className="w-3 h-3" /> SACE ✓
+                              <CheckCircle className="w-3 h-3" /> Admin verified
                             </Badge>
                           )}
                         </div>
@@ -899,24 +833,24 @@ export default function AdminDashboard() {
           <TabsContent value="earnings">
             <SafeSubComponent>
               <div className="space-y-4">
-                <BookingActivitySummary bookings={bookings} recent />
-                <TutorEarningsTable tutors={tutors} bookings={bookings} />
+                {dataFailures.includes('bookings')?<p role="alert">Booking activity unavailable. Retry dashboard data.</p>:<BookingActivitySummary bookings={bookings} recent />}
+                {dataFailures.some(name=>['bookings','tutors'].includes(name))?<p role="alert">Tutor value summary unavailable. Retry dashboard data.</p>:<><p className="text-sm text-muted-foreground">Tutor values reflect the latest 200 tutor and booking rows, not an accounting ledger.</p><TutorEarningsTable tutors={tutors} bookings={bookings} /></>}
 
                 <Card>
                   <CardHeader className="pb-2">
                     <CardTitle className="font-playfair text-base flex items-center justify-between">
                       Bulk Booking Export
-                      <Button size="sm" className="bg-primary gap-1.5 text-xs" onClick={exportBookingsCSV}>
+                      <Button size="sm" className="bg-primary gap-1.5 text-xs" disabled={dataFailures.includes('bookings')} onClick={exportBookingsCSV}>
                         <FileText className="w-3.5 h-3.5" /> Export CSV
                       </Button>
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm text-muted-foreground">
-                      Exports all confirmed & completed bookings with student, tutor, subject, date, amount data.
+                      Exports confirmed and completed bookings from the latest 200 loaded records, not the full ledger. The export contains learner contact information; keep it private.
                     </p>
                     <p className="text-sm font-medium mt-1">
-                      {bookings.filter(b => b.status === 'confirmed' || b.status === 'completed').length} bookings ready to export.
+                      {dataFailures.includes('bookings')?'Booking sample unavailable':bookings.filter(b => b.status === 'confirmed' || b.status === 'completed').length+' bookings ready to export.'}
                     </p>
                   </CardContent>
                 </Card>
@@ -930,7 +864,7 @@ export default function AdminDashboard() {
             <p className="font-semibold">Test payments: {CONFIG.CURRENCY}{paymentSummary.testPaymentValue.toFixed(2)} · {paymentSummary.testPayments} verified</p>
             <p className="text-sm">Test refunds confirmed: {CONFIG.CURRENCY}{paymentSummary.testRefundedValue.toFixed(2)} · {paymentSummary.testRefundsAwaitingConfirmation} awaiting provider confirmation</p>
           </>}
-          <p className="text-xs text-muted-foreground">Live receipts are verified payments less confirmed full refunds, including payments for canceled bookings awaiting refunds. They are not platform profit. Test amounts are simulated and excluded. Yoco refunds require live payments; test payments cannot be refunded.</p>
+          <p className="text-xs text-muted-foreground">This is a snapshot of recorded live receipts less confirmed full refunds, including payments for canceled bookings awaiting refunds. It is not bank reconciliation or platform profit. Test amounts are simulated and excluded. Yoco refunds require live payments; test payments cannot be refunded.</p>
         </div>
             <SafeSubComponent>
               <TutorPayoutDashboard financeQueue={financeQueue}/>
@@ -953,7 +887,7 @@ export default function AdminDashboard() {
             <SafeSubComponent>
               <Card>
                 <CardHeader className="pb-3">
-                  <CardTitle className="font-playfair">Study Materials ({resources.length})</CardTitle>
+                  <CardTitle className="font-playfair">Study Materials ({dataFailures.includes('resources')?'unavailable':resources.length+' recent'})</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-2">
@@ -1002,7 +936,7 @@ export default function AdminDashboard() {
                         </div>
                       </div>
                     ))}
-                    {resources.length === 0 && (
+                    {dataFailures.includes('resources') ? <p role="alert">Study materials could not be loaded. Retry dashboard data.</p> : resources.length === 0 && (
                       <p className="text-center text-muted-foreground py-8 text-sm">{CONFIG.MESSAGES.NO_DATA}</p>
                     )}
                   </div>
@@ -1022,16 +956,16 @@ export default function AdminDashboard() {
           <TabsContent value="university-directory"><SafeSubComponent><UniversityDirectoryAdmin /></SafeSubComponent></TabsContent>
           <TabsContent value="financial">
             <SafeSubComponent>
-              <BookingActivitySummary bookings={bookings} recent />
+              {dataFailures.includes('bookings')?<p role="alert">Booking activity unavailable. Retry dashboard data.</p>:<BookingActivitySummary bookings={bookings} recent />}
               <div className="grid sm:grid-cols-2 gap-6 mt-4">
                 <Card>
                   <CardHeader className="pb-2">
                     <CardTitle className="font-playfair text-lg">Live subscription receipts</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <p className="font-playfair text-4xl font-bold text-primary">{CONFIG.CURRENCY}{paymentError ? 'Unavailable' : premiumRevenue.toFixed(2)}</p>
+                    <p className="font-playfair text-4xl font-bold text-primary">{paymentError?'Unavailable':CONFIG.CURRENCY+premiumRevenue.toFixed(2)}</p>
                     <p className="text-sm text-muted-foreground mt-1">
-                      {subscriptions.filter(s => s.status === 'active').length} active subscriptions
+                      {dataFailures.includes('subscriptions')?'Subscription sample unavailable':subscriptions.length+' active subscriptions in loaded sample (up to 200)'}
                     </p>
                     <div className="mt-4 space-y-2">
                       {subscriptions.filter(s => s.status === 'active').slice(0, 8).map(s => (
@@ -1048,9 +982,9 @@ export default function AdminDashboard() {
                     <CardTitle className="font-playfair text-lg">Live booking receipts</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <p className="font-playfair text-4xl font-bold text-primary">{CONFIG.CURRENCY}{paymentError ? 'Unavailable' : bookingRevenue.toFixed(2)}</p>
+                    <p className="font-playfair text-4xl font-bold text-primary">{paymentError?'Unavailable':CONFIG.CURRENCY+bookingRevenue.toFixed(2)}</p>
                     <p className="text-sm text-muted-foreground mt-1">
-                      {bookings.filter(b => b.status === 'confirmed').length} currently confirmed · {bookings.filter(b => b.status === 'completed').length} completed (latest 200)
+                      {dataFailures.includes('bookings')?'Booking sample unavailable':bookings.filter(b=>b.status==='confirmed').length+' confirmed · '+bookings.filter(b=>b.status==='completed').length+' completed (latest 200)'}
                     </p>
                     <div className="mt-4 space-y-2">
                       {bookings.slice(0, 8).map(b => (
@@ -1079,7 +1013,7 @@ export default function AdminDashboard() {
                   <CardTitle className="font-playfair">Recent Activity</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  {logs.length === 0 ? (
+                  {dataFailures.includes('activity') ? <p role="alert">Activity records could not be loaded. Retry dashboard data.</p> : logs.length === 0 ? (
                     <p className="text-center text-muted-foreground py-8 text-sm">{CONFIG.MESSAGES.NO_DATA}</p>
                   ) : (
                     <div className="space-y-2">
@@ -1133,7 +1067,7 @@ export default function AdminDashboard() {
 
           <TabsContent value="user-viewer">
             <SafeSubComponent>
-              <AdminUserViewer users={users} subscriptions={subscriptions} />
+              {dataFailures.some(name=>['users','subscriptions'].includes(name))?<p role="alert">User or subscription sample unavailable. Retry dashboard data.</p>:<AdminUserViewer users={users} subscriptions={subscriptions} />}
             </SafeSubComponent>
           </TabsContent>
 
