@@ -223,27 +223,27 @@ export default function UserRegistrationsPanel() {
           </div>
         </div>}
 
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="font-playfair">User Registrations</CardTitle>
-            <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={load} disabled={loading}>
+      <Card className="min-w-0 p-[8px] sm:p-6">
+        <CardHeader className="min-w-0 px-[8px] pt-[12px] pb-3 sm:px-6 sm:pt-6">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <CardTitle className="font-playfair break-words">User Registrations</CardTitle>
+            <Button size="sm" variant="outline" className="gap-1.5 text-xs min-h-[44px] h-auto px-[10px] max-w-full whitespace-normal [overflow-wrap:anywhere]" onClick={load} disabled={loading}>
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
             </Button>
           </div>
           {}
           <div className="relative mt-2">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input className="pl-9 text-sm" placeholder="Search by name or email..." value={search} onChange={e => setSearch(e.target.value)} />
+            <Search className="absolute left-[12px] top-1/2 -translate-y-1/2 w-[16px] h-[16px] text-muted-foreground" />
+            <Input className="pl-[40px] min-h-[44px] h-auto text-sm" aria-label="Search by name or email" placeholder="Search by name or email..." value={search} onChange={e => setSearch(e.target.value)} />
           </div>
           {}
           <div className="flex flex-wrap gap-1.5 mt-3">
-            {FILTERS.map(f => <button key={f.key} onClick={() => setFilter(f.key)} className={`px-3 py-1 rounded-full text-xs font-medium border transition-all ${filter === f.key ? 'bg-primary text-primary-foreground border-primary' : 'bg-muted text-muted-foreground border-border hover:bg-muted/80'}`}>
+            {FILTERS.map(f => <button key={f.key} onClick={() => setFilter(f.key)} aria-pressed={filter === f.key} className={`max-w-full min-h-[44px] px-[12px] py-1 whitespace-normal [overflow-wrap:anywhere] rounded-full text-xs font-medium border transition-all ${filter === f.key ? 'bg-primary text-primary-foreground dark:text-[#0e1420] border-primary' : 'bg-muted text-foreground border-border hover:bg-muted/80'}`}>
                 {f.label}
               </button>)}
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="min-w-0 px-[8px] sm:px-6">
           <div className="space-y-3">
             {filtered.length === 0 && <p className="text-center text-muted-foreground py-10 text-sm">No users match this filter.</p>}
             {filtered.map(u => {
@@ -253,23 +253,23 @@ export default function UserRegistrationsPanel() {
             const isVerifiedTutor = profile?.is_verified === true;
             const isPendingTutor = u.role === 'tutor_pending';
             const isStuck = u.role === 'user';
-            return <div key={u.id} className={`rounded-xl border p-4 ${isStuck ? 'border-red-200 bg-red-50/30' : isPendingTutor ? 'border-amber-200 bg-amber-50/30' : 'border-border bg-card'}`}>
-                  <div className="flex flex-col sm:flex-row sm:items-start gap-3">
+            return <div key={u.id} className={`min-w-0 rounded-xl border p-[12px] sm:p-4 ${isStuck ? 'border-red-200 bg-red-50/30' : isPendingTutor ? 'border-amber-200 bg-amber-50/30' : 'border-border bg-card'}`}>
+                  <div className="flex min-w-0 flex-col sm:flex-row sm:items-start gap-3">
                     {}
                     <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-sm flex-shrink-0">
                       {(u.full_name || u.email || '?')[0].toUpperCase()}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center flex-wrap gap-2">
-                        <p className="font-semibold text-sm">{u.full_name || '(No name)'}</p>
+                        <p className="font-semibold text-sm [overflow-wrap:anywhere]">{u.full_name || '(No name)'}</p>
                         <Badge variant="outline" className={`text-xs ${meta.color}`}>
                           <Icon className="w-3 h-3 mr-1" />
                           {meta.label}
                         </Badge>
                         {isVerifiedTutor && <Badge className="bg-green-100 text-green-700 text-xs">✓ Verified</Badge>}
                       </div>
-                      <p className="text-xs text-muted-foreground mt-0.5">{u.email}</p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs text-muted-foreground mt-0.5 [overflow-wrap:anywhere]">{u.email}</p>
+                      <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                         Joined: {u.created_at ? new Date(u.created_at).toLocaleDateString('en-ZA') : '—'}
                         {' '} · Onboarding: {u.onboarding_complete ? '✅ Complete' : '❌ Incomplete'}
                       </p>
@@ -283,26 +283,26 @@ export default function UserRegistrationsPanel() {
                     </div>
 
                     {}
-                    <div className="flex flex-wrap gap-2 flex-shrink-0">
+                    <div className="flex min-w-0 max-w-full flex-wrap gap-2 sm:flex-shrink-0">
                       {}
                       {isStuck && <>
-                          <Button size="sm" variant="outline" className="h-7 px-2 text-xs text-blue-700 border-blue-200 hover:bg-blue-50" disabled={!!processingId} onClick={() => approveAsRole(u, 'student')}>
+                          <Button size="sm" variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[8px] text-xs text-blue-700 border-blue-200 hover:bg-blue-50" disabled={!!processingId} onClick={() => approveAsRole(u, 'student')}>
                             Set Student
                           </Button>
-                          <Button size="sm" variant="outline" className="h-7 px-2 text-xs text-green-700 border-green-200 hover:bg-green-50" disabled={!!processingId} onClick={() => approveAsRole(u, 'parent')}>
+                          <Button size="sm" variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[8px] text-xs text-green-700 border-green-200 hover:bg-green-50" disabled={!!processingId} onClick={() => approveAsRole(u, 'parent')}>
                             Set Parent
                           </Button>
-                          <Button size="sm" variant="outline" className="h-7 px-2 text-xs text-amber-700 border-amber-200 hover:bg-amber-50" disabled={!!processingId} onClick={() => approveAsRole(u, 'tutor_pending')}>
+                          <Button size="sm" variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[8px] text-xs text-amber-700 border-amber-200 hover:bg-amber-50" disabled={!!processingId} onClick={() => approveAsRole(u, 'tutor_pending')}>
                             Set Tutor
                           </Button>
                         </>}
                       {}
-                      {isPendingTutor && !isVerifiedTutor && <Button size="sm" className="h-7 px-3 text-xs bg-primary gap-1" disabled={processingId === u.id + 'verify'} onClick={() => verifyTutor(u)}>
+                      {isPendingTutor && !isVerifiedTutor && <Button size="sm" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] text-xs bg-primary gap-1" disabled={processingId === u.id + 'verify'} onClick={() => verifyTutor(u)}>
                           <CheckCircle className="w-3 h-3" />
                           {processingId === u.id + 'verify' ? 'Verifying…' : 'Verify & Activate'}
                         </Button>}
                       {}
-                      {u.role !== 'admin' && rejectingUserId !== u.id && <Button size="sm" variant="outline" className="h-7 px-2 text-xs text-red-700 border-red-200 hover:bg-red-50" disabled={!!processingId} onClick={() => setRejectingUserId(u.id)}>
+                      {u.role !== 'admin' && rejectingUserId !== u.id && <Button size="sm" variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[8px] text-xs text-red-700 border-red-200 hover:bg-red-50" disabled={!!processingId} onClick={() => setRejectingUserId(u.id)}>
                           <XCircle className="w-3 h-3 mr-1" /> Reject
                         </Button>}
                     </div>
@@ -315,12 +315,12 @@ export default function UserRegistrationsPanel() {
                   ...prev,
                   [u.id]: e.target.value
                 }))} />
-                      <div className="flex gap-2">
-                        <Button size="sm" className="h-7 px-3 text-xs bg-red-600 hover:bg-red-700 gap-1" disabled={processingId === u.id + 'reject'} onClick={() => rejectUser(u)}>
+                      <div className="flex min-w-0 flex-wrap gap-2">
+                        <Button size="sm" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] text-xs bg-red-600 hover:bg-red-700 gap-1" disabled={processingId === u.id + 'reject'} onClick={() => rejectUser(u)}>
                           <XCircle className="w-3 h-3" />
                           {processingId === u.id + 'reject' ? 'Rejecting…' : 'Confirm Rejection & Send Email'}
                         </Button>
-                        <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={() => {
+                        <Button size="sm" variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] text-xs" onClick={() => {
                     setRejectingUserId(null);
                     setRejectionReasons(prev => {
                       const n = {

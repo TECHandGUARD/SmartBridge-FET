@@ -88,11 +88,9 @@ export default function ParentDashboard() {
                 <Star className="w-4 h-4" /> Free Trial — {trialDaysLeft}d left
               </Badge>
             ) : (
-              <Link to="/premium">
-                <Button size="sm" className="gap-1.5 bg-secondary text-secondary-foreground hover:bg-secondary/90">
-                  <Crown className="w-4 h-4" /> Upgrade — {subscriptionLabel}
-                </Button>
-              </Link>
+              <Button asChild size="sm" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px] gap-1.5 bg-secondary text-secondary-foreground hover:bg-secondary/90">
+                <Link to="/premium"><Crown className="w-[16px] h-[16px]" aria-hidden="true" /><span className="min-w-0 [overflow-wrap:anywhere]">Upgrade — {subscriptionLabel}</span></Link>
+              </Button>
             )}
           </>}
         >
@@ -211,11 +209,7 @@ export default function ParentDashboard() {
               <p className="text-sm text-muted-foreground mb-4">
                 Give your child access to all premium study materials, past papers, AI tools and tutor notes — {subscriptionLabel} for parents.
               </p>
-              <Link to="/premium">
-                <Button className="bg-primary hover:bg-primary/90 w-full mb-2">
-                  Upgrade to Parent Premium — {subscriptionLabel}
-                </Button>
-              </Link>
+              <Button asChild className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px] bg-primary hover:bg-primary/90 w-full mb-2"><Link to="/premium">Upgrade to Parent Premium — {subscriptionLabel}</Link></Button>
               <p className="text-xs text-muted-foreground">See the available payment options on the Premium page.</p>
             </div>
           </div>

@@ -25,22 +25,22 @@ function ScopedParentChildLink({ user }) {
     try { await request(email.trim()); setEmail(''); toast.success('If the learner account is eligible, the request will appear on their dashboard.'); }
     catch (failure) { toast.error(failure.message); }
   };
-  return <Card className="mb-4">
-    <CardHeader><CardTitle className="text-base">{parent ? 'Learner report access' : 'Parent report requests'}</CardTitle></CardHeader>
-    <CardContent className="space-y-3">
+  return <Card className="mb-4 min-w-0 p-[8px] sm:p-6">
+    <CardHeader className="min-w-0 px-[8px] pt-[12px] sm:px-6"><CardTitle className="text-base min-w-0 [overflow-wrap:anywhere]">{parent ? 'Learner report access' : 'Parent report requests'}</CardTitle></CardHeader>
+    <CardContent className="space-y-3 min-w-0 px-[8px] sm:px-6">
       <p className="text-sm text-muted-foreground">The learner must approve access to study progress, quiz results and booking reports. Either person can remove access. Removing access stops future report access; an already downloaded copy cannot be recalled.</p>
       {parent && <form onSubmit={invite} className="space-y-2">
         <Label htmlFor="link-learner-email">Learner's email</Label>
         <Input id="link-learner-email" type="email" required value={email} onChange={event => setEmail(event.target.value)} />
-        <Button type="submit" disabled={busy || loading || !!error || !email.trim()}>Request report access</Button>
+        <Button className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]" type="submit" disabled={busy || loading || !!error || !email.trim()}>Request report access</Button>
       </form>}
       {loading && <p>Loading requests…</p>}
-      {error && <div role="alert">Requests could not load. <Button variant="outline" disabled={busy||loading} onClick={() => refresh()}>Retry</Button></div>}
+      {error && <div role="alert">Requests could not load. <Button className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]" variant="outline" disabled={busy||loading} onClick={() => refresh()}>Retry</Button></div>}
       {!loading && !error && links.length === 0 && <p className="text-sm">No report requests.</p>}
       {links.map(link => <div key={link.id} className="border rounded-lg p-3 space-y-2">
         <p>{parent ? link.student_email : link.parent_email} <Badge variant="outline">{link.status}</Badge></p>
-        {!parent && link.status === 'pending' && <Button disabled={busy || loading || !!error} onClick={() => act(link.id, 'approved')}>Approve report access</Button>}
-        {link.status !== 'revoked' && <Button variant="outline" disabled={busy || loading || !!error} onClick={() => act(link.id, 'revoked')}>{link.status === 'pending' ? 'Decline request' : 'Remove report access'}</Button>}
+        {!parent && link.status === 'pending' && <Button className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]" disabled={busy || loading || !!error} onClick={() => act(link.id, 'approved')}>Approve report access</Button>}
+        {link.status !== 'revoked' && <Button className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]" variant="outline" disabled={busy || loading || !!error} onClick={() => act(link.id, 'revoked')}>{link.status === 'pending' ? 'Decline request' : 'Remove report access'}</Button>}
       </div>)}
     </CardContent>
   </Card>;
