@@ -36,6 +36,8 @@ const CONFIG = {
  * @param {Object} props
  * @param {boolean} props.isPremium - Whether the user has premium access
  * @param {boolean} props.isLoading - Whether premium status is loading
+ * @param {any} [props.error] - Unverified entitlement error
+ * @param {()=>void} [props.onRetry] - Retry the entitlement read
  * @param {string} props.featureName - Name of the feature being gated
  * @param {React.ReactNode} props.children - Content to show if premium
  * @param {boolean} props.isOnTrial - Whether the user is on a trial
@@ -56,10 +58,12 @@ const CONFIG = {
  *   <AIStudyPlanner user={user} />
  * </DashboardPremiumGate>
  */
-export default /** @param {React.ComponentPropsWithoutRef<'div'> & {isPremium?: boolean; isLoading?: boolean; featureName?: any; isOnTrial?: boolean; trialDaysLeft?: number; customTitle?: any; customDescription?: any; customButtonText?: any; size?: string}} props */
+export default /** @param {React.ComponentPropsWithoutRef<'div'> & {isPremium?: boolean; isLoading?: boolean; error?: any; onRetry?: ()=>void; featureName?: any; isOnTrial?: boolean; trialDaysLeft?: number; customTitle?: any; customDescription?: any; customButtonText?: any; size?: string}} props */
 function DashboardPremiumGate({
   isPremium,
   isLoading,
+  error,
+  onRetry,
   featureName,
   children,
   isOnTrial = false,
@@ -82,6 +86,8 @@ function DashboardPremiumGate({
       </div>
     );
   }
+
+  if(error)return <div role="alert" className="rounded-lg border p-4 space-y-2"><p className="text-sm">Premium access could not be verified. No upgrade is required just to retry this check.</p>{onRetry&&<Button variant="outline" size="sm" onClick={onRetry}>Retry premium access</Button>}</div>;
 
   // If premium, render children
   if (isPremium) {
@@ -207,6 +213,8 @@ DashboardPremiumGate.propTypes = {
   isPremium: PropTypes.bool.isRequired,
   /** Whether premium status is loading */
   isLoading: PropTypes.bool,
+  error: PropTypes.any,
+  onRetry: PropTypes.func,
   /** Name of the feature being gated */
   featureName: PropTypes.string.isRequired,
   /** Content to show if premium */

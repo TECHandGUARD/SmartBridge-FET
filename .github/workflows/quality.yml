@@ -49,6 +49,7 @@ jobs:
       - run: node tests/browser-catalogue-integrity.cjs
       - run: node tests/browser-curriculum-reference-entitlement.cjs
       - run: node tests/browser-learning-resource-integrity.cjs
+      - run: node tests/browser-premium-query-stability.cjs
       - run: node tests/browser-curriculum-checkpoints.cjs
       - run: node tests/browser-booking-query-stability.cjs
       - run: node tests/browser-lesson-draft-safety.cjs
@@ -60,6 +61,8 @@ jobs:
       - run: node tests/browser-admin-announcement-integrity.cjs
       - run: node tests/browser-admin-snapshot.cjs
       - run: node tests/browser-admin-config-governance.cjs
+      - run: node tests/browser-counselor-evidence.cjs
+      - run: node tests/browser-counselor-stability.cjs
       - run: node tests/browser-admin-resource-review.cjs
       - run: node tests/browser-executive-integrity.cjs
       - run: node tests/browser-operations-integrity.cjs

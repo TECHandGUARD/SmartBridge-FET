@@ -51,7 +51,7 @@ function TutorWorkspace({user,checkUser}) {
   const prices = useSubscriptionPrices();
   const price = prices.data?.find(row=>row.product==='tutor_pro')?.amount_cents;
   const subscriptionLabel = Number.isInteger(price) ? `R${(price/100).toFixed(2)}/month` : 'View current price';
-  const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading } = usePremiumAccess(user);
+  const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading,error:premError,refresh:retryPremium } = usePremiumAccess(user);
   const [profile, setProfile] = useState(null);
   const [resources, setResources] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -231,7 +231,7 @@ function TutorWorkspace({user,checkUser}) {
           description="Your teaching workspace for bookings, lesson preparation and learner support."
           actions={<>
             {profileStatus==='ready'&&profile?.is_verified && <Badge className="bg-blue-100 text-blue-700 border-blue-200 gap-1.5"><CheckCircle className="w-3.5 h-3.5" /> Admin Verified</Badge>}
-            {isPremium && !isOnTrial ? (
+            {premLoading?<Badge variant="outline">Checking premium access…</Badge>:premError?<Button variant="outline" size="sm" onClick={retryPremium}>Retry premium access</Button>:isPremium && !isOnTrial ? (
               <Badge className="bg-secondary/20 text-amber-700 border-amber-200 gap-1.5">
                 <Star className="w-3.5 h-3.5 fill-current" /> Pro Member
               </Badge>
@@ -305,7 +305,7 @@ function TutorWorkspace({user,checkUser}) {
         {activeSection === 'students' && (
           <div className="mb-6 space-y-4">
             <TutorStudentProgressChart user={user} />
-            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="Student CRM">
+            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="Student CRM">
               <StudentCRM user={user} />
             </DashboardPremiumGate>
           </div>
@@ -315,7 +315,7 @@ function TutorWorkspace({user,checkUser}) {
         {activeSection === 'earnings' && (
           <div className="mb-6 space-y-4">
             <TutorBusinessSummary user={user} />
-            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="Earnings Dashboard">
+            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="Earnings Dashboard">
               <TutorEarningsDashboard user={user} />
             </DashboardPremiumGate>
           </div>
@@ -358,7 +358,7 @@ function TutorWorkspace({user,checkUser}) {
         )}
         {activeSection === 'lesson-planner' && (
             <section id="tutor-lesson-planner" aria-label="Lesson Planner" tabIndex={-1} className="scroll-mt-24">
-              <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="Lesson Planner">
+              <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="Lesson Planner">
                 <LessonPlanner user={user} />
               </DashboardPremiumGate>
             </section>
@@ -370,7 +370,7 @@ function TutorWorkspace({user,checkUser}) {
         )}
         {activeSection === 'quiz-builder' && (
             <section id="tutor-quiz-builder" aria-label="Quiz Builder" tabIndex={-1} className="scroll-mt-24">
-              <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="Quiz Builder">
+              <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="Quiz Builder">
                 <QuizBuilder user={user} />
               </DashboardPremiumGate>
             </section>
@@ -406,7 +406,7 @@ function TutorWorkspace({user,checkUser}) {
             </div>}
 
             {/* Tutor Pro upsell */}
-            {profile && !profile.is_premium && (
+            {profile&&!premLoading&&!premError&&(!isPremium||isOnTrial)&&(
               <div className="bg-gradient-to-r from-primary/10 to-green-dark/10 border border-primary/20 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4">
                 <div className="flex-1">
                   <p className="font-playfair font-bold text-lg text-foreground">Go Tutor Pro — {subscriptionLabel}</p>

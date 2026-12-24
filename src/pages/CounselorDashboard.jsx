@@ -2,7 +2,6 @@ import WorkspaceHeader from '@/components/dashboard/WorkspaceHeader';
 import ReleaseGate from '@/components/operations/ReleaseGate';
 import { CounselorAssignment } from '@/components/counselor/CounselorAccess';
 import { dispatchNotifications } from '@/lib/action-notifications';
-import {withTimeout} from '@/lib/auth-utils';
 import {daysToSastDeadline,counselorEvidence,evidenceForLearner} from '@/lib/counselor-evidence';
 // ============================================================
 // 🔧 SOFT-CODED CONFIGURATION
@@ -81,7 +80,8 @@ function StudentRow({
   const submitted = useMemo(() => apps.filter(a => ['Submitted', 'Pending NBT', 'Accepted', 'Waitlisted', 'Rejected'].includes(a.stage)).length, [apps]);
   const accepted = useMemo(() => apps.filter(a => a.stage === 'Accepted').length, [apps]);
   return <div className="border rounded-xl overflow-hidden bg-card shadow-sm transition-all duration-200">
-      <div className="flex items-center gap-3 px-4 py-3.5 cursor-pointer hover:bg-muted/20 transition-colors" onClick={() => setExpanded(e => !e)} role="button" tabIndex={0} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setExpanded(value => !value); } }} aria-expanded={expanded}>
+      <div className="flex items-center gap-2 px-3 sm:px-4 py-2">
+      <button type="button" className="flex flex-1 min-w-0 items-center gap-3 py-1.5 text-left rounded hover:bg-muted/20 focus-visible:outline-primary" onClick={()=>setExpanded(e=>!e)} aria-label={(student.full_name||'Linked learner')+' application details'} aria-expanded={expanded}>
         <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
           <span className="text-xs font-bold text-primary">
             {(student.full_name || student.email).charAt(0).toUpperCase()}
@@ -115,15 +115,9 @@ function StudentRow({
             <div className="text-[10px]">Document categories recorded</div>
           </div>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
-          {CONFIG.ENABLE_REMINDERS && <Button size="sm" variant="outline" className="h-7 text-xs gap-1 hidden sm:flex font-medium" onClick={e => {
-          e.stopPropagation();
-          onRemind(student);
-        }} disabled={isLoading}>
-              <Mail className="w-3 h-3" /> Remind
-            </Button>}
-          {expanded ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
-        </div>
+        {expanded?<ChevronUp className="w-4 h-4 shrink-0 text-muted-foreground"/>:<ChevronDown className="w-4 h-4 shrink-0 text-muted-foreground"/>}
+      </button>
+        {CONFIG.ENABLE_REMINDERS&&<Button size="sm" variant="outline" className="h-8 text-xs gap-1 hidden sm:flex shrink-0" onClick={()=>onRemind(student)} disabled={isLoading}><Mail className="w-3 h-3"/> Remind</Button>}
       </div>
 
       {expanded && <div className="border-t bg-muted/10 px-4 py-4 space-y-3 animate-in slide-in-from-top-1 duration-150">
@@ -189,56 +183,38 @@ function CounselorDashboardImplementation({user,isAdmin}) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [remindingId,setRemindingId]=useState(null);
   const reminderBusy=useRef(false);
-  const fetchTrackerRef = useRef({
-    generation: 0
-  });
-  const loadDashboardData = useCallback(async (silent = false) => {
-    if (!user?.id) {
-      setLoading(false);
-      return;
-    }
-    const generation = ++fetchTrackerRef.current.generation;
-    if (!silent) {
-      setLoading(true);
-    } else {
-      setIsRefreshing(true);
-    }
+  const fetchTrackerRef=useRef({generation:0,controller:null,queued:false,active:false,hasData:false});
+  const clearRoster=useCallback(()=>{setStudents([]);setApplications([]);setDocuments([]);fetchTrackerRef.current.hasData=false;},[]);
+  const loadDashboardData=useCallback(async(silent=false)=>{
+    const t=fetchTrackerRef.current;
+    if(!user?.id||!t.active||document.visibilityState!=='visible')return;
+    if(t.controller){if(!silent)t.queued=true;return;}
+    const run=++t.generation,c=new AbortController();t.controller=c;
+    const deadline=setTimeout(()=>c.abort(),12000);
+    if(!silent||!t.hasData)setLoading(true);else setIsRefreshing(true);
     setError(null);
-    try {
-      const { data, error } = await withTimeout(supabase.rpc('get_counselor_dashboard'));
-      if (error) throw Error(CONFIG.MESSAGES.LOAD_FAILED);
+    try{
+      const {data,error:dbError}=await supabase.rpc('get_counselor_dashboard').abortSignal(c.signal).retry(false);
+      if(dbError||c.signal.aborted)throw Error(CONFIG.MESSAGES.LOAD_FAILED);
       const verified=counselorEvidence(data);
-      if (generation !== fetchTrackerRef.current.generation) return;
-      setStudents(verified.students);
-      setApplications(verified.applications);
-      setDocuments(verified.documents);
-      if (!silent) {
-        toast.success(CONFIG.MESSAGES.SYNC_SUCCESS);
-      }
-    } catch (err) {
-      if (generation !== fetchTrackerRef.current.generation) return;
-      
-      setStudents([]); setApplications([]); setDocuments([]);
-      setError(err?.message?.startsWith('Roster is larger')?err.message:CONFIG.MESSAGES.LOAD_FAILED);
-      if (!silent) {
-        toast.error(CONFIG.MESSAGES.LOAD_FAILED);
-      }
-    } finally {
-      if (generation === fetchTrackerRef.current.generation) { setLoading(false);
-      setIsRefreshing(false); }
-    }
-  }, [user?.id,user?.role]);
-  useEffect(() => {
-    let active = true;
-    const refresh = (silent = true) => { if (active) loadDashboardData(silent); };
-    refresh(false);
-    const channel = supabase.channel(`counselor-dashboard-${user?.id}`)
-      .on('system', {}, payload => { if (payload.extension === 'postgres_changes' && payload.status === 'ok') refresh(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'counselor_dashboard_signals', filter: `counselor_id=eq.${user?.id}` }, () => refresh())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'counselor_student_links', filter: `counselor_id=eq.${user?.id}` }, () => { setStudents([]); setApplications([]); setDocuments([]); refresh(); }).subscribe();
-    const timer = setInterval(refresh, 30000);
-    return () => { active = false; ++fetchTrackerRef.current.generation; clearInterval(timer); supabase.removeChannel(channel); };
-  }, [loadDashboardData, user?.id]);
+      if(run!==t.generation||!t.active||document.visibilityState!=='visible')return;
+      setStudents(verified.students);setApplications(verified.applications);setDocuments(verified.documents);t.hasData=true;
+    }catch(err){if(run===t.generation&&t.active&&document.visibilityState==='visible'){clearRoster();setError(err?.message?.startsWith('Roster is larger')?err.message:CONFIG.MESSAGES.LOAD_FAILED);}}
+    finally{clearTimeout(deadline);if(t.controller===c)t.controller=null;if(run===t.generation&&t.active){setLoading(false);setIsRefreshing(false);}if(t.queued&&t.active&&document.visibilityState==='visible'){t.queued=false;void loadDashboardData(false);}}
+  },[user?.id,user?.role,clearRoster]);
+  useEffect(()=>{
+    const t=fetchTrackerRef.current;t.active=true;
+    const refresh=()=>{if(document.visibilityState==='visible')void loadDashboardData(true);};
+    const invalidate=()=>{++t.generation;t.queued=document.visibilityState==='visible';t.controller?.abort();clearRoster();setLoading(true);setIsRefreshing(false);setError(null);if(!t.controller&&t.queued){t.queued=false;void loadDashboardData(false);}};
+    const visibility=()=>{if(document.visibilityState==='hidden')invalidate();else if(!t.hasData){t.queued=false;void loadDashboardData(false);}else refresh();};
+    void loadDashboardData(false);
+    const channel=CONFIG.ENABLE_REALTIME?supabase.channel('counselor-dashboard-'+user?.id)
+      .on('system',{},payload=>{if(payload.extension==='postgres_changes'&&payload.status==='ok')refresh();})
+      .on('postgres_changes',{event:'*',schema:'public',table:'counselor_dashboard_signals',filter:'counselor_id=eq.'+user?.id},refresh)
+      .on('postgres_changes',{event:'*',schema:'public',table:'counselor_student_links',filter:'counselor_id=eq.'+user?.id},invalidate).subscribe():null;
+    const timer=setInterval(refresh,30000);document.addEventListener('visibilitychange',visibility);window.addEventListener('focus',refresh);
+    return()=>{t.active=false;++t.generation;t.queued=false;t.controller?.abort();t.controller=null;clearInterval(timer);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('focus',refresh);if(channel)supabase.removeChannel(channel);};
+  },[loadDashboardData,user?.id,clearRoster]);
   const handleSendReminder = async student => {
     if(reminderBusy.current||loading||isRefreshing||error||!students.some(s=>s.id===student.id))return;
     reminderBusy.current=true;setRemindingId(student.id);
@@ -314,7 +290,7 @@ function CounselorDashboardImplementation({user,isAdmin}) {
         }].map(k => <div key={k.label} className={`${k.bg} rounded-xl p-3 flex items-center gap-2.5`}>
               {k.icon}
               <div>
-                <div className="text-xl font-bold leading-none">{loading||isRefreshing||error?'Unavailable':k.value}</div>
+                <div className="text-xl font-bold leading-none">{loading||error?'Unavailable':k.value}</div>
                 <div className="text-xs text-muted-foreground">{k.label}</div>
               </div>
             </div>)}
@@ -344,7 +320,8 @@ function CounselorDashboardImplementation({user,isAdmin}) {
           </Card>}
 
         {}
-        {error?null:loading||isRefreshing ? <div className="flex flex-col justify-center items-center py-20 gap-3 text-muted-foreground">
+        {isRefreshing&&!error&&<p role="status" className="text-xs text-muted-foreground">Refreshing last verified roster; reminder actions are paused until confirmed.</p>}
+        {error?null:loading ? <div className="flex flex-col justify-center items-center py-20 gap-3 text-muted-foreground">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
             <p className="text-sm">{CONFIG.MESSAGES.LOADING}</p>
           </div> : filteredStudents.length === 0 ? <div className="text-center py-16 border rounded-xl bg-muted/10">
