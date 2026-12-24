@@ -6,11 +6,12 @@ import { useAuth } from '@/lib/AuthContext';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
+import AdminAlertBell from '@/components/admin/AdminAlertBell';
 
 export default function MobileHeader({ user }) {
   const [open, setOpen] = useState(false);
   const location = useLocation();
-  const { signOut } = useAuth();
+  const { signOut,isAdmin } = useAuth();
   const dashboard = getDashboardPath(user);
   const { primary, secondary } = getNavigation(user);
   const { isEnabled, loading: flagsLoading } = useFeatureFlags();
@@ -23,6 +24,7 @@ export default function MobileHeader({ user }) {
     <div className="flex h-14 items-center gap-2 px-3">
       {location.pathname !== dashboard ? <Link to={dashboard} aria-label="Back to dashboard" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-muted"><ChevronLeft className="h-5 w-5" /></Link> : <span className="w-11 shrink-0" />}
       <Link to="/" className="flex min-w-0 flex-1 items-center justify-center gap-2"><BookOpen className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span className="truncate font-playfair font-bold">SmartBridge FET</span></Link>
+      {isAdmin&&<AdminAlertBell compact/>}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild><Button variant="ghost" className="h-11 w-11 shrink-0 p-0" aria-label="Open navigation menu"><Menu className="h-5 w-5" /></Button></SheetTrigger>
         <SheetContent side="right" className="flex h-full w-[min(92vw,380px)] flex-col p-0">
