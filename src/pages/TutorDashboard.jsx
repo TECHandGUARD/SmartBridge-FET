@@ -1,3 +1,4 @@
+import { ANNOUNCEMENT_CARD_FIELDS,visibleAnnouncements } from '@/lib/catalogue-privacy';
 import WorkspaceHeader from '@/components/dashboard/WorkspaceHeader';
 import FileLink from '@/components/operations/FileLink';
 import { removePrivate } from '@/lib/private-storage';
@@ -97,10 +98,10 @@ function TutorWorkspace({user,checkUser}) {
     const version=++generations.current.announcements;
     setAnnouncementStatus('loading');
     try{
-      const {data,error}=await withTimeout(supabase.from('platform_announcements').select('*').eq('is_active',true).order('created_at',{ascending:false}).limit(10));
+      const {data,error}=await withTimeout(supabase.from('platform_announcements').select(ANNOUNCEMENT_CARD_FIELDS).eq('is_active',true).order('created_at',{ascending:false}).limit(10));
       if(error||!Array.isArray(data))throw new Error('Unavailable');
       if(version===generations.current.announcements){
-        setAnnouncements(data.filter(a=>Array.isArray(a.audience)&&(a.audience.includes('all')||a.audience.includes('tutor'))));
+        setAnnouncements(visibleAnnouncements(data,'tutor'));
         setAnnouncementStatus('ready');
       }
     }catch{if(version===generations.current.announcements){setAnnouncements([]);setAnnouncementStatus('error');}}

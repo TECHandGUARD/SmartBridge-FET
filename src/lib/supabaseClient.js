@@ -415,8 +415,8 @@ export const fetchApprovedResources = (limit = 6, offset = 0) => {
   return executeQuery(cacheKey, () =>
     supabase
       .from('resources')
-      .select('*')
-      .eq('is_approved', true)
+      .select('id,title,subject,grade,type,is_premium,is_featured,is_approved,is_archived')
+      .eq('is_approved', true).or('is_archived.is.null,is_archived.eq.false')
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1)
   );
@@ -432,8 +432,8 @@ export const fetchResourceById = (id) => {
   return executeQuery(cacheKey, () =>
     supabase
       .from('resources')
-      .select('*')
-      .eq('id', id)
+      .select('id,title,subject,grade,type,is_premium,is_featured,is_approved,is_archived')
+      .eq('id', id).eq('is_approved',true).or('is_archived.is.null,is_archived.eq.false')
       .single()
   );
 };
