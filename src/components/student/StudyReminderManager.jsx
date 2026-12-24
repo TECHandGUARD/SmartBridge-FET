@@ -184,16 +184,16 @@ export default function StudyReminderManager({
     }
   };
   if (loading) {
-    return <Card className="border-border shadow-md max-w-xl mx-auto bg-card">
+    return <Card className="border-border shadow-md w-full min-w-0 p-0 bg-card">
         <CardContent className="flex flex-col items-center justify-center py-12 gap-2">
           <Loader2 className="w-5 h-5 animate-spin text-primary" />
           <span className="text-xs text-muted-foreground">Loading reminders...</span>
         </CardContent>
       </Card>;
   }
-  return <Card className="border-border shadow-md max-w-xl mx-auto bg-card">
-      <CardHeader className="pb-3 border-b bg-muted/30">
-        <div className="flex items-center justify-between">
+  return <Card className="border-border shadow-md w-full min-w-0 p-0 bg-card">
+      <CardHeader className="px-3 sm:px-4 pt-4 pb-3 border-b bg-muted/30">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-sm font-bold text-foreground flex items-center gap-2">
             <Bell className="w-4 h-4 text-primary shrink-0" /> Study Reminders
           </CardTitle>
@@ -201,7 +201,7 @@ export default function StudyReminderManager({
             <Badge variant="outline" className="text-[9px] text-muted-foreground flex items-center gap-1">
               <Shield className="w-3 h-3 text-green-500" /> Private
             </Badge>
-            <Button type="button" size="sm" variant="outline" className="gap-1 text-xs font-bold h-8 px-2.5" onClick={() => {
+            <Button type="button" size="sm" variant="outline" className="gap-1 text-xs font-bold min-h-11 px-2.5" onClick={() => {
             setShowForm(!showForm);
             setError(null);
           }}>
@@ -210,11 +210,11 @@ export default function StudyReminderManager({
           </div>
         </div>
         <p className="text-[10px] text-muted-foreground mt-0.5">
-          Get email reminders for your study sessions
+          Save your study schedule. Email delivery depends on reminder service availability.
         </p>
       </CardHeader>
 
-      <CardContent className="pt-4 space-y-3">
+      <CardContent className="px-3 sm:px-4 pt-4 space-y-3">
         {}
         {error && <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-red-700 text-[11px] font-medium flex items-center gap-2 dark:bg-red-950/20 dark:border-red-800 dark:text-red-300">
             <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
@@ -234,14 +234,14 @@ export default function StudyReminderManager({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 [&>*]:min-w-0">
               <div>
                 <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide block mb-1">Day *</label>
                 <Select value={form.day_of_week} onValueChange={v => setForm(f => ({
               ...f,
               day_of_week: v
             }))}>
-                  <SelectTrigger className="text-xs h-8">
+                  <SelectTrigger className="text-xs min-h-11 w-full min-w-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -255,11 +255,11 @@ export default function StudyReminderManager({
                 <Input type="time" value={form.time} onChange={e => setForm(f => ({
               ...f,
               time: e.target.value
-            }))} className="text-xs h-8" />
+            }))} className="text-xs min-h-11 w-full min-w-0" />
               </div>
             </div>
 
-            <Button size="sm" type="button" className="w-full bg-primary hover:bg-primary/90 text-white font-bold text-xs h-8" onClick={handleAddReminder} disabled={saving}>
+            <Button size="sm" type="button" className="w-full bg-primary hover:bg-primary/90 text-white font-bold text-xs min-h-11" onClick={handleAddReminder} disabled={saving}>
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
               {saving ? 'Saving...' : 'Save Reminder'}
             </Button>
