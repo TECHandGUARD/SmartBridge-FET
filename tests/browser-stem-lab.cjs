@@ -40,7 +40,7 @@ const assert = require('node:assert/strict');
     await page.waitForURL('**/student-dashboard');
     await page.goto(base + '/stem-lab');
     await page.getByRole('heading', { name: 'Virtual STEM Lab', exact: true }).waitFor({ timeout: 15000 }).catch(error => { console.error('STEM route:', page.url()); throw error; });
-    for (const width of [375, 1280]) {
+    for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.getByRole('checkbox', { name: 'Classroom mode (teacher-led)' }).check();
       await page.getByText('One screen, a whole class', { exact: true }).waitFor();
@@ -50,6 +50,45 @@ const assert = require('node:assert/strict');
         const link = page.getByRole('link', { name: 'Open PhET simulation' });
         assert.match(await link.getAttribute('href'), /^https:\/\/phet\.colorado\.edu\/en\/simulations\//);
         assert.equal(await link.getAttribute('target'), '_blank');
+        if(grade==='10'){
+          await page.getByRole('heading',{name:'Interactive transverse wave'}).waitFor();
+          await page.getByRole('button',{name:'Reveal wavelength and period'}).click();assert.match(await page.getByText('Wavelength:',{exact:false}).innerText(),/1.5 m/);
+          await page.getByRole('button',{name:'Record model trial'}).click();
+          await page.getByLabel('Frequency (Hz)',{exact:true}).selectOption('4');await page.getByRole('button',{name:'Reveal wavelength and period'}).click();assert.match(await page.getByText('Wavelength:',{exact:false}).innerText(),/0.75 m/);
+          await page.getByRole('button',{name:'Advance ¼ period'}).click();await page.getByText('t = 0.0625 s',{exact:true}).waitFor();
+          await page.getByRole('button',{name:'Record model trial'}).click();assert.equal(await page.locator('table tbody tr').count(),2);
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Wave model fits '+width);
+        }
+        if(grade==='11'){
+          await page.getByRole('heading',{name:'Interactive circuit investigation'}).waitFor();
+          await page.getByLabel('Source voltage: 6 V').selectOption('2');
+          await page.getByLabel('Predict the total current (mA)').fill('4');
+          await page.getByRole('button',{name:'Reveal calculated current'}).click();
+          await page.getByText('Total current:',{exact:false}).waitFor();
+          assert.match(await page.getByText('Total current:',{exact:false}).innerText(),/4 mA/);
+          await page.getByRole('button',{name:'Record model trial'}).click();
+          await page.getByLabel('Source voltage: 2 V').selectOption('4');
+          await page.getByRole('button',{name:'Reveal calculated current'}).click();
+          await page.getByRole('button',{name:'Record model trial'}).click();
+          assert.equal(await page.locator('table tbody tr').count(),2);
+          await page.getByLabel('Resistor arrangement').selectOption('parallel');
+          await page.getByRole('button',{name:'Reveal calculated current'}).click();
+          assert.match(await page.getByText('Total current:',{exact:false}).innerText(),/16 mA/);
+          await page.getByRole('button',{name:'Record model trial'}).click();
+          const event=page.waitForEvent('download');await page.getByRole('button',{name:'Download text worksheet with my notes'}).click();const download=await event;const stream=await download.createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);const worksheet=Buffer.concat(chunks).toString('utf8');
+          assert.match(worksheet,/ORIGINAL SMARTBRIDGE MODEL TRIALS/);assert.match(worksheet,/GENERATED VALUES, NOT PHYSICAL MEASUREMENTS/);assert.match(worksheet,/0.004/);
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Native model fits '+width);
+        }
+
+        if(grade==='12'){
+          await page.getByRole('heading',{name:'Interactive acid strength model'}).waitFor();
+          await page.getByRole('button',{name:'Reveal ionisation and pH'}).click();assert.match(await page.getByText('Model pH:',{exact:false}).innerText(),/2.00/);
+          await page.getByRole('button',{name:'Record model trial'}).click();await page.getByLabel('Acid strength',{exact:true}).selectOption('weak');
+          await page.getByRole('button',{name:'Reveal ionisation and pH'}).click();assert.match(await page.getByText('Model pH:',{exact:false}).innerText(),/3.51/);
+          await page.getByRole('button',{name:'Record model trial'}).click();assert.equal(await page.locator('table tbody tr').count(),2);
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Acid model fits '+width);
+          await page.screenshot({path:'/tmp/smartbridge-native-acid-'+width+'.png',fullPage:true});
+        }
       }
       const notes = 'Compare strength at equal concentration.';
       await page.getByLabel('My notes (this visit only)').fill(notes);
@@ -59,7 +98,7 @@ const assert = require('node:assert/strict');
       const stream = await download.createReadStream(); const chunks = [];
       for await (const chunk of stream) chunks.push(chunk);
       const text = Buffer.concat(chunks).toString('utf8');
-      assert.ok(text.includes(notes)); assert.ok(text.includes('Classroom mode'));
+      assert.ok(text.includes(notes)); assert.ok(text.includes('Classroom mode'));assert.match(text,/ORIGINAL SMARTBRIDGE MODEL TRIALS/);assert.match(text,/ORIGINAL ACID MODEL/);
       assert.ok(text.includes('do not replace prescribed physical practical work'));
       await page.getByText('Show explanation after trying', { exact: true }).click();
       await page.getByText('No. Concentration describes', { exact: false }).waitFor();
