@@ -38,6 +38,7 @@ jobs:
       - run: npm run test:e2e:marketing
       - run: npm run test:e2e:staff
       - run: npm run test:e2e:payments
+      - run: node tests/browser-membership-integrity.cjs
       - run: npm run test:e2e:drafts
       - run: npm run test:e2e:presentations
       - run: npm run test:e2e:meetings
