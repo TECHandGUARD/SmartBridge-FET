@@ -40,7 +40,6 @@ function LessonPlannerImplementation({
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [generating, setGenerating] = useState(false);
   const [sampleLimited,setSampleLimited]=useState(false);
   const [mutationBusy,setMutationBusy]=useState(false);
   const mutationLock=useRef(false);
@@ -158,51 +157,6 @@ function LessonPlannerImplementation({
       toast.success('Lesson email accepted by the provider. Inbox delivery is not confirmed.');
     }catch{toast.error('Lesson email acceptance could not be confirmed. Check before sending another copy.');}
     finally{shareLock.current=false;setSharing(false);}
-  };
-  const generateAIPlan = async (subject, topic, grade) => {
-    if (!subject || !topic) {
-      toast.error('Please select subject and enter topic first');
-      return;
-    }
-    setGenerating(true);
-    try {
-      const {
-        data,
-        error
-      } = await supabase.functions.invoke('generate-lesson-plan', {
-        body: {
-          subject,
-          topic,
-          grade,
-          curriculum: 'CAPS',
-          school_level: 'FET',
-          user_email: user?.email
-        }
-      });
-      if (error) throw error;
-      if (data) {
-        setEditing({
-          session_title: `${subject} - ${topic}`,
-          subject,
-          grade,
-          objectives: data.objectives || [],
-          resources_used: data.resources || [],
-          homework_assigned: data.homework || '',
-          notes: data.notes || '',
-          status: 'draft',
-          student_id: '',
-          student_email: '',
-          booking_id: ''
-        });
-        setShowForm(true);
-        toast.success('AI-generated plan loaded! Review and adjust as needed.');
-      }
-    } catch (err) {
-      console.error('Error generating AI plan:', err);
-      toast.error('Failed to generate AI plan');
-    } finally {
-      setGenerating(false);
-    }
   };
   const handleDelete=id=>{if(confirm('Delete this lesson plan and its linked private reflection? This action cannot be undone.'))void runMutations([id],'delete');};
   const exportPlans = () => {
@@ -361,17 +315,9 @@ function LessonPlannerImplementation({
               <p className="text-xs font-semibold text-purple-700 dark:text-purple-300">🤖 AI Lesson Plan Generator</p>
               <p className="text-[10px] text-purple-600 dark:text-purple-400">Describe your topic and get AI-generated lesson plan</p>
             </div>
-            <Button size="sm" variant="outline" className="gap-1.5 text-xs border-purple-300 text-purple-700 hover:bg-purple-50 dark:border-purple-700 dark:text-purple-300 dark:hover:bg-purple-950/20" onClick={() => {
-            const topic = prompt('Enter the topic (e.g., "Quadratic Equations"):');
-            if (topic) {
-              const subject = prompt('Enter the subject (e.g., "Mathematics"):');
-              if (subject) {
-                generateAIPlan(subject, topic, 'Grade 11');
-              }
-            }
-          }} disabled={generating}>
+            <Button size="sm" variant="outline" className="gap-1.5 text-xs border-purple-300 text-purple-700 hover:bg-purple-50 dark:border-purple-700 dark:text-purple-300 dark:hover:bg-purple-950/20" onClick={()=>{setEditing(null);setShowForm(true);}} disabled={mutationBusy}>
               <Sparkles className="w-3.5 h-3.5" />
-              {generating ? 'Generating...' : 'Generate with AI'}
+              Open AI-assisted draft tools
             </Button>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import ClassroomSafetySupport from '@/components/safety/ClassroomSafetySupport';
 import CallChat from '@/components/live/CallChat';
 import {useCallChat} from '@/lib/use-call-chat';
 import {CallButton,CallWorkspace,VideoPlaceholder} from '@/components/live/CallStudio';
@@ -388,7 +389,7 @@ export default function LiveClassroom() {
       </div>}
     </CallWorkspace>
     <div className="studio-support-grid">
-      <div><h2>Safety and privacy</h2><p>Only the booked tutor and learner can enter. Do not share personal contact details or move lessons outside SmartBridge without guardian approval. The call is not recorded. If you feel unsafe, leave immediately and report the incident to SmartBridge support.</p></div>
+      <div><h2>Safety and privacy</h2><p>Only the booked tutor and learner can enter. SmartBridge does not record this call. Do not move lessons outside SmartBridge without appropriate safeguarding permission.</p><ClassroomSafetySupport canLeave={joined||connecting} onLeave={leave}/></div>
       <div><h2>Made for your connection</h2><p>Calls try direct encrypted connections and can fall back to an authenticated relay. Data saver and audio-and-slides modes reduce mobile data use. School network administrators may still need to permit calling traffic.</p></div>
     </div>
   </main>;

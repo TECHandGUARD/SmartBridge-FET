@@ -1,3 +1,4 @@
+import {TUTOR_BOOKING_UI_FIELDS,bookingRows} from '@/lib/booking-projections';
 import MoneyRequestActions, {useMoneyRequestStatuses,MoneyRequestAvailability} from '@/components/finance/MoneyRequestActions';
 import { bookingSessionLink, hasBookingEnded } from '@/lib/booking-session';
 import BookingActivitySummary from './BookingActivitySummary';
@@ -6,7 +7,7 @@ import { cancelBooking, arrangeIntroduction } from '@/lib/bookings';
 import { dispatchBookingNotifications } from '@/lib/action-notifications';
 import { Shield } from 'lucide-react';
 import { isReleaseFeatureEnabled } from '@/lib/release-scope';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -76,67 +77,34 @@ export default function BookingRequests({
   const [filter, setFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedBookings, setSelectedBookings] = useState(new Set());
-  const [rescheduleRequests, setRescheduleRequests] = useState({});
-  const loadData = useCallback(async () => {
-    if (!user?.email) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const {
-        data: bookingsData,
-        error: bookingsError
-      } = await supabase.from('tutor_bookings').select('*').eq('tutor_email', user.email).order('created_at', {
-        ascending: false
-      }).limit(50);
-      if (bookingsError) throw bookingsError;
-      const {
-        data: profileData,
-        error: profileError
-      } = await supabase.from('users').select('zoom_link, teams_link').eq('id', user.id).maybeSingle();
-      if (profileError) throw profileError;
-      setBookings(bookingsData || []);
-      setTutorProfile(profileData);
-      const { data: rescheduleData } = isReleaseFeatureEnabled('bookingReschedule')
-        ? await supabase.from('booking_reschedule_requests').select('*').eq('tutor_email', user.email).eq('status', 'pending')
-        : { data: [] };
-      if (rescheduleData) {
-        const requestMap = {};
-        rescheduleData.forEach(r => {
-          requestMap[r.booking_id] = r;
-        });
-        setRescheduleRequests(requestMap);
-      }
-    } catch (err) {
-      console.error('Error loading bookings:', err);
-      setError('Failed to load booking requests');
-      toast.error('Failed to load booking requests');
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.email,user?.id]);
-  useEffect(() => {
-    loadData();
-    if (!user?.email) return;
-    const channel = supabase.channel('tutor_booking_requests').on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'tutor_bookings',
-      filter: `tutor_email=eq.${user.email}`
-    }, payload => {
-      if (payload.eventType === 'INSERT') {
-        setBookings(prev => [payload.new, ...prev]);
-        toast.info(`New booking request from ${payload.new.student_email}`);
-      } else if (payload.eventType === 'UPDATE') {
-        setBookings(prev => prev.map(b => b.id === payload.new.id ? payload.new : b));
-      }
-    }).subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user?.email, loadData]);
+  const [rescheduleRequests,setRescheduleRequests]=useState({});
+  const loadMutex=useRef(false),loadGeneration=useRef(0);
+  const loadData=useCallback(async(quiet=false)=>{
+    if(!user?.id){setLoading(false);return;}
+    if(loadMutex.current)return;loadMutex.current=true;const version=++loadGeneration.current;
+    if(!quiet)setLoading(true);
+    try{
+      const [bookingsResult,profileResult]=await Promise.all([
+        supabase.from('tutor_bookings').select(TUTOR_BOOKING_UI_FIELDS).eq('tutor_id',user.id).order('created_at',{ascending:false}).order('id').limit(50).abortSignal(AbortSignal.timeout(12000)).retry(false),
+        quiet?Promise.resolve(null):supabase.from('users').select('zoom_link,teams_link').eq('id',user.id).abortSignal(AbortSignal.timeout(12000)).maybeSingle().retry(false)
+      ]);
+      if(version!==loadGeneration.current)return;
+      if(bookingsResult.error||profileResult?.error)throw Error('Booking data unavailable');
+      setBookings(bookingRows(bookingsResult.data,user.id,'tutor'));setError(null);
+      if(profileResult)setTutorProfile(profileResult.data);
+      // Legacy reschedule path remains disabled by the existing release gate.
+      setRescheduleRequests({});
+    }catch{if(version===loadGeneration.current){setError('Booking requests not verified. Refresh before making changes.');}}
+    finally{if(version===loadGeneration.current){loadMutex.current=false;setLoading(false);}}
+  },[user?.id]);
+  useEffect(()=>{
+    loadMutex.current=false;setBookings([]);setTutorProfile(null);void loadData();
+    if(!user?.id)return;
+    const check=()=>{if(document.visibilityState==='visible')void loadData(true);};
+    const channel=supabase.channel('tutor_booking_requests:'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'tutor_bookings',filter:'tutor_id=eq.'+user.id},check).subscribe();
+    const timer=setInterval(check,30000);document.addEventListener('visibilitychange',check);window.addEventListener('focus',check);
+    return()=>{++loadGeneration.current;loadMutex.current=false;clearInterval(timer);document.removeEventListener('visibilitychange',check);window.removeEventListener('focus',check);supabase.removeChannel(channel);};
+  },[user?.id,loadData]);
 
   const accept = async booking => {
     if (!bookingFundingReady(booking) || booking.proposed_date) { toast.error('Verified payment or acceptance of the proposed time is required.'); return; }
@@ -242,10 +210,10 @@ export default function BookingRequests({
         event_type: eventType,
         user_email: user.email,
         user_id: user.id || null,
-        description: `${eventType.replace(/_/g, ' ')}: ${booking.subject} with ${booking.student_email}`,
+        description: `${eventType.replace(/_/g, ' ')}: ${booking.subject} booking`,
         metadata: {
           booking_id: booking.id,
-          student_email: booking.student_email,
+
           subject: booking.subject,
           date: booking.date,
           time: booking.time,
@@ -361,7 +329,7 @@ export default function BookingRequests({
       filtered = filtered.filter(b => b.status === filter);
     }
     if (searchTerm) {
-      filtered = filtered.filter(b => b.student_email.toLowerCase().includes(searchTerm.toLowerCase()) || b.subject.toLowerCase().includes(searchTerm.toLowerCase()));
+      filtered = filtered.filter(b => (b.student_name||'').toLowerCase().includes(searchTerm.toLowerCase()) || b.subject.toLowerCase().includes(searchTerm.toLowerCase()));
     }
     return filtered;
   }, [bookings, filter, searchTerm]);
@@ -389,7 +357,7 @@ export default function BookingRequests({
         <CardContent className="py-8 text-center">
           <AlertCircle className="w-8 h-8 text-red-500 mx-auto mb-2" />
           <p className="text-sm text-muted-foreground">{error}</p>
-          <Button variant="outline" size="sm" className="mt-3" onClick={loadData}>Retry</Button>
+          <Button variant="outline" size="sm" className="mt-3" onClick={()=>loadData()}>Retry</Button>
         </CardContent>
       </Card>;
   }
@@ -460,7 +428,7 @@ export default function BookingRequests({
 
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <p className="font-semibold text-sm">{b.student_email}</p>
+                          <p className="font-semibold text-sm">{b.student_name||'Learner'}</p>
                           <Badge className={`text-xs ${STATUS_STYLES[b.status]}`}>{b.status}</Badge>
                           {hasRescheduleRequest && <Badge className="bg-purple-100 text-purple-700 text-xs dark:bg-purple-950/30 dark:text-purple-300">Reschedule requested</Badge>}
                           {isPast && b.status !== 'completed' && b.status !== 'cancelled' && <Badge className="bg-gray-100 text-gray-600 text-xs dark:bg-gray-800 dark:text-gray-400">Past</Badge>}

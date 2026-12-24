@@ -90,12 +90,23 @@ let simulatedNow=initial, booking=null, bookingsFail=true, directoryFail=false, 
   await link.click();await page.waitForURL('**/live-classroom/'+bookingId);
   await page.getByText('Ready to join your private classroom',{exact:true}).waitFor();assert.ok(classroomChecks>0);
   assert.equal(context.pages().length,1,'classroom opens in same tab');
+  const safety=page.getByRole('region',{name:'Safety and support'});
+  await safety.getByRole('link',{name:'112',exact:true}).waitFor();
+  assert.equal(await safety.getByRole('link',{name:'112',exact:true}).getAttribute('href'),'tel:112');
+  assert.equal(await safety.getByRole('link',{name:'10111',exact:true}).getAttribute('href'),'tel:10111');
+  assert.equal(await safety.getByRole('link',{name:'116',exact:true}).getAttribute('href'),'tel:116');
+  assert.equal(await safety.getByRole('link',{name:'Contact SmartBridge support',exact:true}).getAttribute('href'),'mailto:info@techandguard.co.za');
+  assert.equal(await safety.getByRole('button',{name:'Leave the classroom now'}).count(),0);
+  for(const width of [320,390,1440]){await page.setViewportSize({width,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'classroom safety fits '+width);}
+
   await page.getByRole('link',{name:'Back to bookings'}).click();
   directoryFail=true;await page.reload();
   await page.getByRole('link',{name:'Join classroom',exact:true}).waitFor();
   assert.equal(await page.getByText('No active lesson reservations').count(),0);
   await setTime('2027-01-15T11:01:00Z');await page.getByText('The classroom has closed.',{exact:true}).waitFor();
   assert.equal(await page.getByRole('link',{name:'Join classroom',exact:true}).count(),0);
+  await page.getByText('Tutoring safety or safeguarding concern?',{exact:true}).click();await page.getByRole('region',{name:'Safety and support'}).getByRole('link',{name:'116',exact:true}).waitFor();
+  for(const width of [320,390,1440]){await page.setViewportSize({width,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'booking safety fits '+width);}
   assert.deepEqual(errors,[]);assert.equal(payments,0);
   console.log('PASS: phone booking read failure, free booking retry with same request ID, tutor proposal confirmation, timed same-tab classroom link, directory outage independence and closed state. No payments.');
  }catch(e){for(const ctx of browser?.contexts()??[])for(const p of ctx.pages())console.error((await p.locator('body').innerText()).slice(-2400));throw e;}

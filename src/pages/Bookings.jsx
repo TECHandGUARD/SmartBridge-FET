@@ -1,3 +1,5 @@
+import ClassroomSafetySupport from '@/components/safety/ClassroomSafetySupport';
+import {BOOKING_UI_FIELDS,bookingRows} from '@/lib/booking-projections';
 import MoneyRequestActions, {useMoneyRequestStatuses,MoneyRequestAvailability} from '@/components/finance/MoneyRequestActions';
 import { bookingClassroomState, bookingDateInSouthAfrica, internalClassroomLink } from '@/lib/booking-session';
 import { Link } from 'react-router-dom';
@@ -31,11 +33,11 @@ const STATUS_STYLES = {
   completed: 'bg-blue-50 text-blue-700 border-blue-200',
 };
 
-export default function Bookings() {
+export default function Bookings(){const {user}=useAuth();return <BookingWorkspace key={(user?.id||"signed-out")+":"+(user?.role||"")} user={user}/>;}
+function BookingWorkspace({user}) {
   const [cancelId, setCancelId] = useState(null);
   const [cancelMessage, setCancelMessage] = useState('');
   const [cancelling, setCancelling] = useState(false);
-  const { user } = useAuth();
 
   const [bookings, setBookings] = useState([]);
   const financeRequest = useMoneyRequestStatuses(bookings, user?.id);
@@ -45,6 +47,9 @@ export default function Bookings() {
   const [bookingLoadFailed, setBookingLoadFailed] = useState(false);
   const [directoryFailed, setDirectoryFailed] = useState(false);
   const bookingFetchVersion = useRef(0);
+  const bookingFetchLock=useRef(false);
+  const bookingRefreshPending=useRef(false);
+  const mounted=useRef(true);
   const [now, setNow] = useState(Date.now);
   const [showForm, setShowForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -60,61 +65,37 @@ export default function Bookings() {
   });
 
   useEffect(() => {
-    if (!user?.email) return;
+    mounted.current=true;
+    if (!user?.id) return;
     fetchBookingDashboardData();
-    const updateClock = () => setNow(Date.now());
-    const timer = setInterval(() => { updateClock(); fetchBookingDashboardData(true); }, 15000);
-    document.addEventListener('visibilitychange', updateClock);
+    const visibleRefresh=()=>{if(document.visibilityState==='visible'){setNow(Date.now());void fetchBookingDashboardData(true);}};
+    const timer=setInterval(visibleRefresh,15000);
+    document.addEventListener('visibilitychange',visibleRefresh);
+    window.addEventListener('focus',visibleRefresh);
+    // Student scope only; parent bookings follow approved server links and
+    // visible polling rather than consuming a broad subscription of private rows.
+    const channel=user.role==='student'?supabase.channel('live_booking_mutations:'+user.id)
+      .on('postgres_changes',{event:'*',schema:'public',table:'tutor_bookings',filter:'student_id=eq.'+user.id},visibleRefresh).subscribe():null;
+    return()=>{mounted.current=false;++bookingFetchVersion.current;bookingRefreshPending.current=false;clearInterval(timer);document.removeEventListener('visibilitychange',visibleRefresh);window.removeEventListener('focus',visibleRefresh);if(channel)supabase.removeChannel(channel);};
+  },[user?.id,user?.role]);
 
-    // Setup native Supabase realtime websocket channel subscription
-    const bookingStreamChannel = supabase
-      .channel('live_booking_mutations')
-      .on('postgres_changes',
-        { event: '*', schema: 'public', table: 'tutor_bookings' },
-        (payload) => {
-          if (user.role === 'parent' || payload.new && ('student_id' in payload.new ? payload.new.student_id : null) === user.id) {
-            fetchBookingDashboardData();
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      clearInterval(timer);
-      bookingFetchVersion.current++;
-      document.removeEventListener('visibilitychange', updateClock);
-      supabase.removeChannel(bookingStreamChannel);
-    };
-  }, [user?.email]);
-
-  const fetchBookingDashboardData = async (quiet=false) => {
-    const version = ++bookingFetchVersion.current;
-    try {
-      if (!quiet) setLoading(true);
-
-      const [bookingsQuery, tutorsQuery] = await Promise.all([
-        (user.role === 'parent' ? supabase.from('tutor_bookings').select('*') : supabase.from('tutor_bookings').select('*').eq('student_id', user.id)).order('created_at', { ascending: false }),
-        supabase.from('tutor_directory').select('id,user_id,full_name,subjects,hourly_rate,subject_rates,is_verified,offers_free_intro').eq('is_verified', true)
+  const fetchBookingDashboardData=async(quiet=false)=>{
+    if(!user?.id||!mounted.current)return;
+    if(bookingFetchLock.current){if(!quiet)bookingRefreshPending.current=true;return;}
+    bookingFetchLock.current=true;
+    const version=++bookingFetchVersion.current;
+    if(!quiet)setLoading(true);
+    try{
+      const request=user.role==='parent'?supabase.from('tutor_bookings').select(BOOKING_UI_FIELDS):supabase.from('tutor_bookings').select(BOOKING_UI_FIELDS).eq('student_id',user.id);
+      const [bookingsQuery,tutorsQuery]=await Promise.all([
+        request.order('created_at',{ascending:false}).order('id').abortSignal(AbortSignal.timeout(12000)).retry(false),
+        quiet?Promise.resolve(null):supabase.from('tutor_directory').select('id,user_id,full_name,subjects,hourly_rate,subject_rates,is_verified,offers_free_intro').eq('is_verified',true).abortSignal(AbortSignal.timeout(12000)).retry(false)
       ]);
-
-      if (version !== bookingFetchVersion.current) return;
-      if (bookingsQuery.error) {
-        setBookingLoadFailed(true);
-      } else {
-        setBookings(bookingsQuery.data || []);
-        setHaveBookings(true);
-        setBookingLoadFailed(false);
-      }
-      setDirectoryFailed(Boolean(tutorsQuery.error));
-      setTutors(tutorsQuery.error ? [] : tutorsQuery.data || []);
-    } catch {
-      if (version === bookingFetchVersion.current) {
-        setBookingLoadFailed(true);
-        setDirectoryFailed(true);
-      }
-    } finally {
-      if (version === bookingFetchVersion.current) setLoading(false);
-    }
+      if(!mounted.current||version!==bookingFetchVersion.current)return;
+      try{if(bookingsQuery.error)throw bookingsQuery.error;setBookings(bookingRows(bookingsQuery.data,user.id,user.role));setHaveBookings(true);setBookingLoadFailed(false);}catch{setBookingLoadFailed(true);}
+      if(tutorsQuery){setDirectoryFailed(Boolean(tutorsQuery.error)||!Array.isArray(tutorsQuery.data));setTutors(tutorsQuery.error||!Array.isArray(tutorsQuery.data)?[]:tutorsQuery.data);}
+    }catch{if(mounted.current&&version===bookingFetchVersion.current){setBookingLoadFailed(true);if(!quiet)setDirectoryFailed(true);}}
+    finally{bookingFetchLock.current=false;if(mounted.current&&version===bookingFetchVersion.current){setLoading(false);if(bookingRefreshPending.current){bookingRefreshPending.current=false;void fetchBookingDashboardData();}}}
   };
 
   const bookingRequest = useRef(null);
@@ -342,6 +323,7 @@ export default function Bookings() {
           <Button variant="outline" onClick={() => fetchBookingDashboardData()} className="ml-2 min-h-11">Retry bookings</Button>
         </div>}
         <MoneyRequestAvailability request={financeRequest}/>
+        <details className="rounded-lg border p-3 mb-3"><summary className="cursor-pointer font-semibold text-sm">Tutoring safety or safeguarding concern?</summary><ClassroomSafetySupport compact/></details>
         {/* Bookings Display Stack Panel Container */}
         {!haveBookings ? null : bookings.length === 0 ? (
           <Card className="border-slate-200 shadow-sm">
@@ -376,7 +358,7 @@ export default function Bookings() {
                           </Badge>
                         </div>
                         <div className="flex flex-wrap gap-3 text-xs text-slate-500">
-                          <span className="flex items-center gap-1"><BookOpen className="w-3 h-3" />{b.subject}</span>
+                          {user.role==='parent'&&b.student_name&&<span className="font-medium">Learner: {b.student_name}</span>}<span className="flex items-center gap-1"><BookOpen className="w-3 h-3" />{b.subject}</span>
                           <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{b.date}</span>
                           <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{cleanTime} SAST · {b.duration_hours}h</span>
                           {b.sponsorship_allocation_id && <Badge variant="outline">Sponsored · no learner payment</Badge>}
@@ -385,7 +367,7 @@ export default function Bookings() {
                           {b.amount > 0 && <span className="flex items-center gap-1 text-blue-600 font-bold">R{b.amount}</span>}
                         </div>
                         <BookingPaymentStatus booking={b} />
-                        <MoneyRequestActions key={user?.id+':'+b.id} booking={b} status={financeRequest.statuses[b.id]} refresh={financeRequest.refresh} viewerId={user?.id}/>
+                        {!bookingLoadFailed&&<MoneyRequestActions key={user?.id+':'+b.id} booking={b} status={financeRequest.statuses[b.id]} refresh={financeRequest.refresh} viewerId={user?.id}/>}
                         {canUseLearnerLink && classroom.kind === 'early' && <p className="mt-2 text-sm text-slate-700">Classroom opens {classroom.opensLabel}.</p>}
                         {canUseLearnerLink && classroom.kind === 'closed' && <p className="mt-2 text-sm text-slate-700">The classroom has closed.</p>}
                         {canUseLearnerLink && classroom.kind === 'payment' && <p className="mt-2 text-sm text-slate-700">The classroom is available only after payment is verified.</p>}
@@ -395,7 +377,7 @@ export default function Bookings() {
                         {b.message && <p className="text-xs text-slate-400 mt-1 italic">"{b.message}"</p>}
                       </div>
                       <div className="flex gap-2 flex-wrap">
-                        {b.status === 'pending' && b.amount > 0 && ['pending','failed'].includes(b.payment_status) && <Button size="sm" onClick={()=>payForBooking(b).catch(error=>toast.error(error.message))} disabled={!b.hold_expires_at || new Date(b.hold_expires_at)<=new Date()}>Pay R{Number(b.amount).toFixed(2)} securely</Button>}
+                        {b.status === 'pending' && b.amount > 0 && ['pending','failed'].includes(b.payment_status) && <Button size="sm" onClick={()=>payForBooking(b).catch(error=>toast.error(error.message))} disabled={bookingLoadFailed||(!b.hold_expires_at || new Date(b.hold_expires_at)<=new Date())}>Pay R{Number(b.amount).toFixed(2)} securely</Button>}
                         {b.status === 'pending' && b.is_intro && b.proposed_date && <div className="text-sm"><p>Tutor proposes {b.proposed_date} at {b.proposed_time} (South Africa time).</p><Button size="sm" onClick={()=>arrangeIntroduction(b.id,'accept_proposal').then(fetchBookingDashboardData).catch(error=>toast.error(error.message))}>Accept proposed introduction</Button></div>}
                         {canUseLearnerLink && classroom.kind === 'ready' && classroom.link && (
                           <Button asChild size="sm" className="min-h-11 px-4 bg-emerald-700 hover:bg-emerald-800 text-white">
@@ -410,7 +392,7 @@ export default function Bookings() {
                           </Button>
                         )}
                         {(b.status === 'pending' || b.status === 'confirmed') && (
-                          <Button size="sm" variant="outline" className="text-xs text-red-600 border-red-200 hover:bg-red-50 h-8 gap-1" onClick={() => handleCancelBooking(b.id)}>
+                          <Button size="sm" variant="outline" className="text-xs text-red-600 border-red-200 hover:bg-red-50 h-8 gap-1" disabled={bookingLoadFailed} onClick={() => handleCancelBooking(b.id)}>
                             <XCircle className="w-3.5 h-3.5" /> Cancel
                           </Button>
                         )}

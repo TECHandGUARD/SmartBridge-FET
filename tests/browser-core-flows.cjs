@@ -417,6 +417,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  hasPremium=true;
  await page.goto('http://127.0.0.1:5173/student-dashboard?section=ai');
  const chatInput=page.getByPlaceholder('Ask about a CAPS concept, request a summary, or get practice questions…');
+ await page.getByLabel('I understand and will enter only a general educational question.',{exact:true}).check();
  await chatInput.fill('Explain the female reproductive system');
  await chatInput.press('Enter');
  await page.getByRole('heading',{name:'Female reproductive system',exact:true}).waitFor();

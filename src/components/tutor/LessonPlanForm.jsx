@@ -1,3 +1,5 @@
+import {curriculumCheckpoints} from '@/lib/curriculum-checkpoints';
+import {lessonTopicIssue,validateLessonDraft,lessonPlanningTemplate} from '@/lib/lesson-draft-safety';
 import { AlertCircle, Shield } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -29,49 +31,6 @@ const STATUS_OPTIONS = [{
   label: 'Completed',
   color: 'bg-green-100 text-green-700 dark:bg-green-950/30 dark:text-green-300'
 }];
-const QUICK_TEMPLATES = {
-  'Mathematics': {
-    'Algebra - Linear Equations': {
-      objectives: ['Understand linear equations', 'Solve for x in one-step equations', 'Solve for x in two-step equations'],
-      resources: ['Textbook Chapter 4', 'Linear equations worksheet', 'Khan Academy video'],
-      homework: 'Complete exercises 1-15. Practice 5 word problems.'
-    },
-    'Calculus - Differentiation': {
-      objectives: ['Understand the concept of limits', 'Apply the power rule', 'Differentiate basic functions'],
-      resources: ['Derivative rules cheat sheet', 'PhET Calculus simulation', 'Practice problem set'],
-      homework: 'Derivative practice problems (20 questions). Watch derivative video.'
-    },
-    'Trigonometry - Basics': {
-      objectives: ['Understand sine, cosine, tangent', 'Apply SOH CAH TOA', 'Solve right triangle problems'],
-      resources: ['Unit circle diagram', 'Trigonometry formula sheet', 'Interactive GeoGebra'],
-      homework: 'Trig ratios worksheet. Memorize unit circle values.'
-    }
-  },
-  'Physical Sciences': {
-    "Newton's Laws of Motion": {
-      objectives: ['State Newton\'s 3 laws', 'Apply F = ma to real-world problems', 'Calculate net force'],
-      resources: ['PhET Forces simulation', 'Formula sheet', 'Physics textbook Ch.5'],
-      homework: 'Force diagram worksheet. 10 calculation problems.'
-    },
-    'Chemical Bonding': {
-      objectives: ['Differentiate ionic and covalent bonds', 'Draw Lewis structures', 'Understand electronegativity'],
-      resources: ['Molecular model kit', 'Bonding simulation', 'Periodic table'],
-      homework: 'Lewis structure practice. Bond type identification.'
-    }
-  },
-  'Life Sciences': {
-    'Cell Structure': {
-      objectives: ['Identify organelles', 'Explain functions of each organelle', 'Differentiate plant and animal cells'],
-      resources: ['Cell diagram worksheet', 'Microscope slides', 'Interactive cell model'],
-      homework: 'Label cell diagram. Organelle function matching.'
-    },
-    'Genetics': {
-      objectives: ['Understand Punnett squares', 'Differentiate dominant/recessive traits', 'Calculate probability'],
-      resources: ['Genetics simulation', 'Mendel\'s pea plants video', 'Punnett square worksheet'],
-      homework: 'Punnett square practice (10 problems). Genetics vocabulary matching.'
-    }
-  }
-};
 const blankReflection={what_went_well:'',areas_for_improvement:'',next_session_goals:[],confidence_rating:''};
 export default function LessonPlanForm({
   user,
@@ -90,6 +49,7 @@ export default function LessonPlanForm({
   const isEditing = !!savedPlanId;
   const [saving, setSaving] = useState(false);
   const [generatingAI, setGeneratingAI] = useState(false);
+  const aiLock=useRef(false);const [aiTopic,setAiTopic]=useState(''),[providerApproved,setProviderApproved]=useState(false),[aiPreview,setAiPreview]=useState(null),[term,setTerm]=useState(1);
   const [previewMode, setPreviewMode] = useState(false);
   const [objectiveInput, setObjectiveInput] = useState('');
   const [resourceInput, setResourceInput] = useState('');
@@ -103,7 +63,7 @@ export default function LessonPlanForm({
     student_name: plan?.student_name || '',
     session_date: plan?.session_date || new Date(Date.now()+2*3600000).toISOString().slice(0,10),
     subject: plan?.subject || '',
-    grade: plan?.grade || 'Grade 12',
+    grade: plan?.grade || '',
     objectives: plan?.objectives || [],
     resources_used: plan?.resources_used || [],
     homework_assigned: plan?.homework_assigned || '',
@@ -210,67 +170,29 @@ export default function LessonPlanForm({
       toast.success('Linked to booking! You can now edit details if needed.');
     }
   };
-  const applyTemplate = () => {
-    if (!selectedTemplate || !form.subject) return;
-    const [subject, topic] = selectedTemplate.split('|');
-    const template = QUICK_TEMPLATES[subject]?.[topic];
-    if (template) {
-      set('subject', subject);
-      set('session_title', `${subject} - ${topic}`);
-      set('objectives', template.objectives);
-      set('resources_used', template.resources);
-      set('homework_assigned', template.homework);
-      toast.success(`Template "${topic}" loaded! Review and adjust as needed.`);
-      setSelectedTemplate('');
-    }
+  const applyTemplate=()=>{
+    const template=lessonPlanningTemplate(form.subject,form.grade,term,selectedTemplate);
+    if(!template)return;
+    if((form.objectives.length||form.resources_used.length||form.homework_assigned)&&!window.confirm('Replace the objectives, resources and homework with this editable planning scaffold? Your private notes remain unchanged.'))return;
+    setForm(prev=>({...prev,session_title:template.title,objectives:template.objectives,resources_used:template.resources,homework_assigned:template.homework}));
+    setSelectedTemplate('');toast.success('Curriculum-linked planning scaffold loaded. Review before teaching.');
   };
-  const generateWithAI = async () => {
-    if (!form.subject || !form.session_title) {
-      toast.error('Please enter a title and select subject first');
-      return;
-    }
-    setGeneratingAI(true);
-    setError(null);
-    try {
-      const {
-        data,
-        error: invokeError
-      } = await supabase.functions.invoke('generate-lesson-plan', {
-        body: {
-          subject: form.subject,
-          topic: form.session_title,
-          grade: form.grade,
-          curriculum: 'CAPS',
-          user_email: user?.email
-        }
-      });
-      if (invokeError) throw invokeError;
-      if (data) {
-        if (data.objectives?.length) set('objectives', data.objectives);
-        if (data.resources?.length) set('resources_used', data.resources);
-        if (data.homework) set('homework_assigned', data.homework);
-        if (data.notes) set('notes', data.notes);
-        toast.success('AI-generated content added! Review and adjust as needed.');
-        await Promise.resolve(supabase.from('activity_log').insert({
-          event_type: 'lesson_plan_ai_generated',
-          user_email: user.email,
-          user_id: user.id || null,
-          description: `AI generated lesson plan for ${form.subject} - ${form.session_title}`,
-          metadata: {
-            subject: form.subject,
-            topic: form.session_title,
-            grade: form.grade
-          }
-        })).catch(() => {});
-      }
-    } catch (err) {
-      console.error('Error generating AI content:', err);
-      setError(err.message || 'Failed to generate AI content');
-      toast.error('Failed to generate AI content');
-    } finally {
-      setGeneratingAI(false);
-    }
+  const generateWithAI=async()=>{
+    if(aiLock.current||!providerApproved)return;
+    const issue=lessonTopicIssue(aiTopic,form.subject,form.grade);if(issue){setError(issue);return;}
+    const context={subject:form.subject,grade:form.grade,topic:aiTopic.trim()};aiLock.current=true;setGeneratingAI(true);setProviderApproved(false);setError(null);setAiPreview(null);
+    try{const {data:identity,error:authError}=await supabase.auth.getUser();if(authError||identity?.user?.id!==user?.id)throw Error('Tutor account changed.');
+      const {data,error}=await supabase.functions.invoke('generate-lesson-plan',{body:{...context,curriculum:'CAPS'},signal:AbortSignal.timeout(45000)});
+      if(error)throw Error('AI draft not verified. Check your configured allowance and retry only if appropriate.');
+      setAiPreview({context,draft:validateLessonDraft(data)});
+    }catch(e){setError(e.message||'AI draft unavailable.');}finally{aiLock.current=false;setGeneratingAI(false);}
   };
+  const applyAiDraft=()=>{
+    if(!aiPreview||aiPreview.context.subject!==form.subject||aiPreview.context.grade!==form.grade){setError('Subject or grade changed. Generate a new matching draft.');return;}
+    if(!window.confirm('Apply these reviewed draft objectives, resources and homework? Existing private notes will not be changed.'))return;
+    const draft=aiPreview.draft;setForm(prev=>({...prev,objectives:draft.objectives,resources_used:draft.resources,homework_assigned:draft.homework}));setAiPreview(null);toast.success('Reviewed draft applied. Check curriculum and resources before sharing.');
+  };
+
   const duplicatePlan=()=>{
     if(saving||reflectionLoading||reflectionLoadError)return;
     setSavedPlanId(null);newPlanId.current=crypto.randomUUID();expectedUpdated.current=null;reflectionExpected.current=null;dirtyRef.current=true;
@@ -280,8 +202,8 @@ export default function LessonPlanForm({
   };
   const handleSave = async () => {
     if(writeBusy.current||reflectionLoading||reflectionLoadError)return;
-    if (!form.session_title || !form.student_id || !form.student_email || !form.subject) {
-      toast.error('Please fill in title, student, and subject.');
+    if (!form.session_title || !form.student_id || !form.student_email || !form.subject || !['Grade 10','Grade 11','Grade 12'].includes(form.grade)) {
+      toast.error('Please fill in title, learner, subject and exact school grade.');
       return;
     }
     if(!students.some(s=>s.id===form.student_id&&s.email===form.student_email)||!/^\d{4}-\d{2}-\d{2}$/.test(form.session_date||'')){toast.error('Choose a currently linked booked learner and a valid session date.');return;}
@@ -384,8 +306,8 @@ export default function LessonPlanForm({
     subject: !!form.subject,
     objectives: form.objectives.length > 0
   };
-  const isValid = validation.title && validation.student && validation.subject;
-  const availableTemplates = form.subject ? Object.keys(QUICK_TEMPLATES[form.subject] || {}) : [];
+  const isValid=validation.title&&validation.student&&validation.subject&&['Grade 10','Grade 11','Grade 12'].includes(form.grade);
+  const subjectCode=SUBJECTS.find(s=>s.name===form.subject)?.code;const templatePlan=curriculumCheckpoints(subjectCode,form.grade,term);const availableTemplates=templatePlan?.topics||[];
   if (previewMode) {
     return <Card className="border-primary/20 shadow-md">
         <CardHeader className="pb-3">
@@ -473,14 +395,15 @@ export default function LessonPlanForm({
             <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => setPreviewMode(true)}>
               <Eye className="w-3.5 h-3.5" /> Preview
             </Button>
-            <Button size="sm" variant="outline" className="gap-1.5 text-xs border-purple-300 text-purple-700 hover:bg-purple-50 dark:border-purple-700 dark:text-purple-300 dark:hover:bg-purple-950/20" onClick={generateWithAI} disabled={generatingAI || !form.session_title}>
+            <Button size="sm" variant="outline" className="gap-1.5 text-xs border-purple-300 text-purple-700 hover:bg-purple-50 dark:border-purple-700 dark:text-purple-300 dark:hover:bg-purple-950/20" onClick={()=>document.getElementById('lesson-ai-topic')?.focus()} disabled={generatingAI}>
               <Sparkles className="w-3.5 h-3.5" />
-              {generatingAI ? 'Generating...' : 'AI Generate'}
+              {generatingAI ? 'Generating...' : 'AI draft tools'}
             </Button>
           </div>
         </div>
 
         {}
+
         <div className="flex gap-2 mt-2 flex-wrap">
           <Badge variant={validation.title ? "default" : "outline"} className="text-[10px]">
             {validation.title ? "✅" : "⬚"} Title
@@ -503,12 +426,13 @@ export default function LessonPlanForm({
         {}
         {error && <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2 dark:bg-red-950/20 dark:border-red-800">
             <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
-            <p className="text-xs text-red-700 dark:text-red-300">{error}</p>
+            <p role="alert" className="text-xs text-red-700 dark:text-red-300">{error}</p>
           </div>}
 
         {}
         {upcomingBookings.length > 0 && !isEditing && <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 dark:bg-blue-950/20 dark:border-blue-800">
-            <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-2">📅 Link to an Upcoming Booking</p>
+        
+        <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-2">📅 Link to an Upcoming Booking</p>
             <Select value={form.booking_id} onValueChange={selectBooking}>
               <SelectTrigger className="h-8 text-xs">
                 <SelectValue placeholder="Select a booking to auto-fill details..." />
@@ -522,22 +446,7 @@ export default function LessonPlanForm({
           </div>}
 
         {}
-        {availableTemplates.length > 0 && <div className="bg-purple-50 border border-purple-200 rounded-lg p-3 dark:bg-purple-950/20 dark:border-purple-800">
-            <p className="text-xs font-semibold text-purple-700 dark:text-purple-300 mb-2">📋 Quick Templates</p>
-            <div className="flex gap-2">
-              <Select value={selectedTemplate} onValueChange={setSelectedTemplate}>
-                <SelectTrigger className="h-8 text-xs flex-1">
-                  <SelectValue placeholder="Choose a topic template..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {availableTemplates.map(t => <SelectItem key={t} value={`${form.subject}|${t}`}>{t}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={applyTemplate} disabled={!selectedTemplate}>
-                Apply
-              </Button>
-            </div>
-          </div>}
+
 
         {}
         <div className="grid sm:grid-cols-2 gap-4">
@@ -572,10 +481,10 @@ export default function LessonPlanForm({
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>Grade</Label>
+            <Label>Grade *</Label>
             <Select value={form.grade} onValueChange={v => set('grade', v)}>
-              <SelectTrigger>
-                <SelectValue />
+              <SelectTrigger aria-label="Lesson grade">
+                <SelectValue placeholder="Choose exact grade" />
               </SelectTrigger>
               <SelectContent>
                 {['Grade 10', 'Grade 11', 'Grade 12'].map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
@@ -600,6 +509,29 @@ export default function LessonPlanForm({
         </div>
 
         {}
+        {form.subject&&form.grade && <div className="bg-purple-50 border border-purple-200 rounded-lg p-3 dark:bg-purple-950/20 dark:border-purple-800">
+            <p className="text-xs font-semibold text-purple-700 dark:text-purple-300 mb-2">📋 Quick Templates</p>
+            <div className="flex flex-wrap gap-2 items-end">
+              <Select value={selectedTemplate} onValueChange={setSelectedTemplate}>
+                <SelectTrigger aria-label="Curriculum checkpoint template" className="min-h-10 h-auto text-xs w-full min-w-0 sm:flex-1 [&>span]:whitespace-normal [&>span]:text-left">
+                  <SelectValue placeholder="Choose a curriculum study checkpoint…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableTemplates.map(t=><SelectItem key={t.id} value={t.id}>{t.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <label className="text-xs">Term<select aria-label="Lesson template term" className="block border rounded p-1 bg-background" value={term} onChange={e=>{setTerm(Number(e.target.value));setSelectedTemplate('');}}>{[1,2,3,4].map(t=><option key={t} value={t}>Term {t}</option>)}</select></label><Button size="sm" variant="outline" className="h-8 text-xs" onClick={applyTemplate} disabled={!selectedTemplate}>
+                Apply
+              </Button>
+            </div>
+          </div>}
+        <section aria-label="Reviewable AI lesson draft" role="region" className="border rounded-xl p-3 mt-4 space-y-3">
+          <h3 className="font-semibold text-sm">Optional AI-assisted lesson draft</h3><p className="text-xs text-muted-foreground">Select the exact subject and grade above. Enter only a general educational topic; do not use the learner’s name, session title or private teaching notes. The topic and indexed excerpts may be sent to the configured external AI provider and may consume an allowance. Output is a draft and its source references are not proof of CAPS alignment.</p>
+          <label className="block text-sm" htmlFor="lesson-ai-topic">Educational topic only<Input id="lesson-ai-topic" maxLength={500} value={aiTopic} onChange={e=>{setAiTopic(e.target.value);setAiPreview(null);}} disabled={generatingAI}/></label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={providerApproved} disabled={generatingAI} onChange={e=>setProviderApproved(e.target.checked)}/>I have permission to use the configured AI allowance and have entered no private learner information.</label>
+          <Button type="button" onClick={generateWithAI} disabled={generatingAI||!providerApproved||!aiTopic.trim()||!form.subject||!form.grade}>{generatingAI?'Preparing draft…':'Generate reviewable draft'}</Button>
+          {aiPreview&&<div className="space-y-2 bg-muted/40 rounded p-3 break-words"><p className="font-semibold text-sm">{aiPreview.context.grade} {aiPreview.context.subject} · {aiPreview.context.topic}</p><p className="text-sm">Check each suggestion before use. No content is applied automatically.</p><ul className="text-sm list-disc pl-5">{aiPreview.draft.objectives.map((v,i)=><li key={i}>{v}</li>)}</ul><p className="text-sm">Suggested resources: {aiPreview.draft.resources.join('; ')||'None supplied'}</p><p className="text-sm">Suggested follow-up: {aiPreview.draft.homework}</p><p className="text-sm whitespace-pre-wrap">Review notes: {aiPreview.draft.notes}</p><h4 className="font-semibold text-sm">Retrieved source references (verify independently)</h4><ul className="text-xs space-y-1">{aiPreview.draft.sources.map((r,i)=><li key={i}>{r.title} · {r.page?'Page '+r.page:'Page not supplied'} · {r.type}</li>)}</ul><Button onClick={applyAiDraft} disabled={aiPreview.context.subject!==form.subject||aiPreview.context.grade!==form.grade}>Apply reviewed draft</Button></div>}
+        </section>
         <div className="rounded-lg border border-blue-200/70 bg-blue-50/40 p-3 text-xs text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/10 dark:text-blue-100">
           Saved lesson-plan content, including draft title, objectives, resources and homework, may be visible to the linked learner in their account. Your preparation notes and teaching reflection are stored separately and remain tutor-only.
         </div>

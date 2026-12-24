@@ -39,7 +39,7 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/rest/v1/sponsorship_reservations')data=[];
   if(url.pathname==='/rest/v1/rpc/create_sponsored_booking') {
     const body=req.postDataJSON();bookingCalls.push(body);assert.equal('amount' in body,false);
-    data={id:'booking-'+bookingCalls.length,tutor_name:tutorProfile.full_name,subject:body.chosen_subject,date:body.chosen_date,time:body.chosen_time,duration_hours:body.hours,is_intro:!!body.free_intro,amount:body.free_intro?0:20*body.hours,status:'pending',sponsorship_allocation_id:body.allocation,payment_status:'sponsored'};bookingRows.push(data);
+    data={id:'booking-'+bookingCalls.length,student_id:profile.id,tutor_id:tutorProfile.user_id,tutor_profile_id:tutorProfile.id,tutor_name:tutorProfile.full_name,subject:body.chosen_subject,date:body.chosen_date,time:body.chosen_time,duration_hours:body.hours,is_intro:!!body.free_intro,amount:body.free_intro?0:20*body.hours,status:'pending',sponsorship_allocation_id:body.allocation,payment_status:'sponsored'};bookingRows.push(data);
   }
   if(url.pathname.startsWith('/functions/')) {status=404;data={error:'Not available'};}
   await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
