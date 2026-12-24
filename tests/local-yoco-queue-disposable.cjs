@@ -23,7 +23,7 @@ let attempted=false;
  assert.ok(fs.readFileSync(conf,'utf8').startsWith('project_id = "'+fixtureId+'"'));
  fs.appendFileSync(conf,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
  const name='20991231235959_yoco_queue_disposable_test.sql';assert.ok(name>[...fs.readdirSync(dir)].sort().at(-1));
- fs.writeFileSync(path.join(dir,name),['live-assurance-helper-test-only.sql','live-queue-definitions-test-only.sql','page.sql'].map(f=>fs.readFileSync(path.join('db/prototypes/yoco-queue',f),'utf8')).join('\n'),{flag:'wx'});
+ fs.writeFileSync(path.join(dir,name),['live-assurance-helper-test-only.sql','live-queue-definitions-test-only.sql','release-candidate.sql'].map(f=>fs.readFileSync(path.join('db/prototypes/yoco-queue',f),'utf8')).join('\n'),{flag:'wx'});
  attempted=true;await cmd(['start','--exclude','studio,imgproxy,postgres-meta,logflare,vector,supavisor']);
  const config=JSON.parse((await cmd(['status','-o','json'])).stdout),origin=new URL(config.API_URL);
  assert.ok(['localhost','127.0.0.1','[::1]'].includes(origin.hostname),'Refuse non-loopback API');
@@ -48,6 +48,14 @@ let attempted=false;
  const args={p_view:'pending',p_limit:25,p_after_at:null,p_after_id:null};
  for(const actor of [learner,tutor,staff,reviewer])assert.equal((await actor.client.rpc('yoco_admin_money_page_v1',args)).error?.code,'42501');
  assert.equal((await anon.rpc('yoco_admin_money_page_v1',args)).error?.code,'42501');
+ assert.ok((await admin.rpc('yoco_admin_money_page_v1',args)).error);
+ const allowedAcl=`select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+  where n.nspname in ('public','smartbridge_private') and p.proname='yoco_admin_money_page_v1'
+   and has_function_privilege('authenticated',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute')
+   and not has_function_privilege('service_role',p.oid,'execute')`;
+ assert.equal((await execute('docker',['exec','-i',container,'psql','-U','postgres','-d','postgres','-tA','-v','ON_ERROR_STOP=1','-c',allowedAcl])).stdout.trim(),'2');
+ const newIndexAbsent=(await execute('docker',['exec','-i',container,'psql','-U','postgres','-d','postgres','-tA','-v','ON_ERROR_STOP=1','-c',"select to_regclass('smartbridge_private.yoco_money_request_page_candidate') is null"])).stdout.trim();assert.equal(newIndexAbsent,'t');
+
  assert.equal(ok(await reviewer.client.rpc('yoco_admin_money_pending_count')),62);
  const factor=ok(await reviewer.client.auth.mfa.enroll({factorType:'totp',friendlyName:'Disposable finance queue'}));
  const remaining=30000-Date.now()%30000;if(remaining<3000)await new Promise(r=>setTimeout(r,remaining+250));
@@ -72,5 +80,5 @@ let attempted=false;
  const receipt=(await execute('docker',['exec','-i',container,'psql','-U','postgres','-d','postgres','-tA','-c','select count(*) from smartbridge_private.yoco_payout_execution_receipts'])).stdout.trim();assert.equal(receipt,'0');
  const revoked=ok(await reviewer.client.auth.getSession()).session.access_token;ok(await reviewer.client.auth.signOut({scope:'local'}));
  const stale=createClient(url,key,{...options,global:{headers:{Authorization:'Bearer '+revoked}}});assert.ok((await stale.rpc('yoco_admin_money_page_v1',args)).error,'Revoked AAL2 queue denied');
- console.log('PASS: actual local Auth/MFA, all 62 pending despite 125 newer approvals, all 124 approved-unsettled, precise source exception, bounded paging, approved synthetic record no money, revoked session denied.');
+ console.log('PASS: exact guarded Yoco release without index, ACL, actual local Auth/MFA, all 62 pending despite 125 newer approvals, all 124 approved-unsettled, precise source exception, bounded paging, approved synthetic record no money, revoked session denied.');
 }finally{if(attempted)try{assert.ok(/^sb-yq-[a-f0-9]{10}$/.test(fixtureId)&&path.basename(root).startsWith('smartbridge-yoco-queue-native-'));await cmd(['stop','--project-id',fixtureId,'--no-backup']);}catch{}fs.rmSync(root,{recursive:true,force:true});}})().catch(e=>{console.error(clean(e.message));process.exitCode=1;});
