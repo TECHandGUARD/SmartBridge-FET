@@ -81,7 +81,7 @@
     "html2canvas": "^1.4.1",
     "input-otp": "^1.4.2",
     "jspdf": "^4.0.0",
-    "katex": "0.16.47",
+    "katex": "0.18.2",
     "lodash": "^4.17.21",
     "lucide-react": "^0.475.0",
     "moment": "^2.30.1",
@@ -97,7 +97,7 @@
     "react-leaflet": "^4.2.1",
     "react-markdown": "^9.0.1",
     "react-resizable-panels": "^2.1.7",
-    "react-router-dom": "^6.26.0",
+    "react-router-dom": "7.18.8",
     "recharts": "^2.15.4",
     "rehype-katex": "7.0.1",
     "remark-gfm": "4.0.1",
@@ -137,5 +137,12 @@
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.2",
     "vite": "^6.1.0"
+  },
+  "overrides": {
+    "dompurify": "3.5.0",
+    "katex": "$katex",
+    "hast-util-from-html": {
+      "parse5": "8.1.1"
+    }
   }
 }
