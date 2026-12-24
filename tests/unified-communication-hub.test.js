@@ -5,8 +5,8 @@ const hub=readFileSync(new URL('../src/pages/FeatureHub.jsx',import.meta.url),'u
 const navigation=readFileSync(new URL('../src/lib/navigation.js',import.meta.url),'utf8');
 test('communication has four role-aware sections',()=>{
  for(const name of ['Messages','Calls','Meetings','Study Rooms']) assert.ok(hub.includes(`['${name}'`),`${name} is available`);
- assert.match(hub,/path!=='\/meetings'/);
- assert.match(hub,/path!=='\/study-rooms'/);
+ assert.match(hub,/hubPathAllowed/);
+ assert.match(hub,/#instant-calls/);assert.match(hub,/#scheduled-meetings/);
  assert.match(hub,/useSearchParams/);
 });
 test('legacy study room and meeting destinations are preserved',()=>{

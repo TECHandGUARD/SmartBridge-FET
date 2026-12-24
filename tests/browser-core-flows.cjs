@@ -103,9 +103,9 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/rest/v1/tutor_profiles') data=['sace_tutor','tutor'].includes(profile.role) ? {is_verified:true} : null;
   if(url.pathname==='/rest/v1/subscriptions' && hasPremium) data=[{id:'subscription-test',status:'active',end_date:'2099-12-31'}];
   if(url.pathname==='/rest/v1/exam_schedule') {
-    if(req.method()==='POST') {const body=req.postDataJSON();assert.equal(body.student_id,profile.id);assert.equal(body.student_email,profile.email);examWrites.push(body);data={...body,id:'exam-test',is_published:false};examRows=[data];}
-    else if(req.method()==='DELETE') {assert.equal(url.searchParams.get('id'),'eq.exam-test');examRows=[];data=[];}
-    else {assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);data=examRows;}
+    if(req.method()==='POST') {const body=req.postDataJSON();assert.equal(body.student_id,profile.id);assert.equal(body.student_email,profile.email);assert.match(body.id,/^[0-9a-f-]{36}$/);examWrites.push(body);data={...body,is_published:false,is_completed:false,updated_at:'2026-12-24T00:00:00Z'};examRows=[data];}
+    else if(req.method()==='DELETE') {assert.equal(url.searchParams.get('id'),'eq.'+examRows[0].id);assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);assert.equal(url.searchParams.get('is_published'),'eq.false');examRows=[];data=[];}
+    else {assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);const exact=url.searchParams.get('id');data=exact?examRows.find(r=>'eq.'+r.id===exact)||null:examRows;}
   }
   if(url.pathname==='/rest/v1/study_reminders') {
     if(req.method()==='POST') { const body=req.postDataJSON();const row=Array.isArray(body)?body[0]:body;assert.ok(row.time);assert.equal('reminder_time' in row,false);assert.equal(row.student_id,profile.id);contractWrites.push(row);reminderRows=[{...row,id:'reminder-1'}];data=reminderRows[0]; }

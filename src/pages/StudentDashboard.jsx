@@ -187,7 +187,7 @@ function StudentWorkspace({user}) {
         {/* AI Tools */}
         {activeSection === 'ai' && (
           <div className="mb-6 space-y-4">
-            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="AI Study Planner">
+            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="Personal Study Planner">
               <AIStudyPlanner user={user} />
             </DashboardPremiumGate>
             <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="AI Study Assistant">
