@@ -638,7 +638,8 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
    if(route==='/admin') {
     await adminTools.waitFor();
     assert.equal(await adminTools.getByRole('group').count(),5);
-    assert.equal(await adminTools.getByRole('tab').count(),32);
+    assert.equal(await adminTools.getByRole('tab').count(),33);
+    assert.equal(await adminTools.getByRole('tab',{name:'Privacy requests',exact:true}).count(),1);
    }
    const tabs=await (route==='/admin'?adminTools.getByRole('tab'):page.getByRole('tab')).all();
    for(const tab of tabs) {await tab.click();await page.waitForFunction(()=>document.body.innerText.trim().length>20 && !document.body.innerText.includes('Loading SmartBridge FET...'));
