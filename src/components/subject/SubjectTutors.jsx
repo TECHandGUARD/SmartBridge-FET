@@ -3,57 +3,43 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Users, Star, CheckCircle } from 'lucide-react';
+import { withTimeout } from '@/lib/auth-utils';
+import { useAuth } from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
-import { Users, Star, Mail, CheckCircle } from 'lucide-react';
-import { toast } from 'sonner';
 
 export default function SubjectTutors({ subjectName }) {
+  const {user}=useAuth()||{};
+  return <SubjectTutorList key={(user?.id||'signed-out')+':'+subjectName} subjectName={subjectName}/>;
+}
+function SubjectTutorList({subjectName}) {
   const [tutors, setTutors] = useState([]);
-  const [loading, setLoading] = useState(true);
-
+  const [status,setStatus]=useState('loading');
+  const [retry,setRetry]=useState(0);
   useEffect(() => {
+    let active=true;
     if (!subjectName) return;
-
-    const fetchTutors = async () => {
-      setLoading(true);
+    setStatus('loading');
+    setTutors([]);
+    async function fetchTutors() {
       try {
-        const { data, error } = await supabase
-          .from('tutor_directory')
-          .select('*')
-          .eq('is_verified', true)
-          .order('rating', { ascending: false });
-
-        if (error) throw error;
-
-        const filtered = (data || []).filter(t => {
-          if (t.subjects && Array.isArray(t.subjects)) {
-            return t.subjects.includes(subjectName);
-          }
-          if (t.subjects && typeof t.subjects === 'string') {
-            return t.subjects.toLowerCase().includes(subjectName.toLowerCase());
-          }
-          return false;
-        });
-
-        setTutors(filtered);
-      } catch (error) {
-        console.error('Error fetching subject tutors:', error);
-        toast.error('Failed to load tutors');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchTutors();
-  }, [subjectName]);
-
-  if (loading) return null;
-  if (tutors.length === 0) return null;
+        const {data,error}=await withTimeout(supabase.from('tutor_directory')
+          .select('id,full_name,subjects,rating,is_verified,hourly_rate,subject_rates')
+          .eq('is_verified',true).contains('subjects',[subjectName])
+          .order('rating',{ascending:false}).limit(4));
+        if(error||!Array.isArray(data))throw new Error('Unavailable');
+        if(active){setTutors(data.filter(t=>Array.isArray(t.subjects)&&t.subjects.includes(subjectName)));setStatus('ready');}
+      }catch{if(active)setStatus('error');}
+    }
+    void fetchTutors();
+    return ()=>{active=false;};
+  }, [subjectName,retry]);
+  if(!subjectName)return null;
 
   return (
     <Card className="border-border mt-6">
       <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-lg font-playfair flex items-center gap-2">
             <Users className="w-5 h-5 text-primary" /> Tutors for this Subject
           </CardTitle>
@@ -61,7 +47,7 @@ export default function SubjectTutors({ subjectName }) {
         </div>
       </CardHeader>
       <CardContent>
-        <div className="grid sm:grid-cols-2 gap-3">
+        {status==='loading'?<p role="status" className="text-sm">Loading verified tutors…</p>:status==='error'?<div role="alert" className="space-y-2"><p className="text-sm">Tutors for this subject could not load.</p><Button variant="outline" size="sm" onClick={()=>setRetry(v=>v+1)}>Retry tutors</Button></div>:tutors.length===0?<p className="text-sm text-muted-foreground">No verified tutors are currently listed for this subject.</p>:<div className="grid sm:grid-cols-2 gap-3">
           {tutors.slice(0, 4).map(tutor => (
             <div key={tutor.id} className="flex items-center gap-3 p-3 rounded-xl bg-muted/50">
               <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold flex-shrink-0">
@@ -81,16 +67,9 @@ export default function SubjectTutors({ subjectName }) {
                   <span className="text-xs text-muted-foreground">{rateLabel(tutorRate(tutor, subjectName))}</span>
                 </div>
               </div>
-              {tutor.user_email && (
-                <a href={`mailto:${tutor.user_email}`}>
-                  <Button size="icon" variant="outline" className="h-8 w-8">
-                    <Mail className="w-3.5 h-3.5" />
-                  </Button>
-                </a>
-              )}
             </div>
           ))}
-        </div>
+        </div>}
       </CardContent>
     </Card>
   );

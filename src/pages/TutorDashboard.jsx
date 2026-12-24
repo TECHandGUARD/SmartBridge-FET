@@ -8,12 +8,13 @@ import useSubscriptionPrices from '@/hooks/useSubscriptionPrices';
 import { isDashboardSectionEnabled } from '@/lib/release-scope';
 import { useAuth } from '@/lib/AuthContext';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabaseClient';
+import { withTimeout } from '@/lib/auth-utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { BookOpen, CheckCircle, FileText, Star, Trash2, ShieldCheck, Loader2 } from 'lucide-react';
+import { BookOpen, CheckCircle, FileText, Star, Trash2, Loader2 } from 'lucide-react';
 import usePremiumAccess from '@/hooks/usePremiumAccess';
 import DashboardPremiumGate from '@/components/ui/DashboardPremiumGate';
 import { toast } from 'sonner';
@@ -42,6 +43,9 @@ import { AnnouncementBanner } from '@/components/admin/AnnouncementManager';
 
 export default function TutorDashboard() {
   const { user, checkUser } = useAuth();
+  return <TutorWorkspace key={(user?.id||'signed-out')+':'+(user?.role||'')} user={user} checkUser={checkUser}/>;
+}
+function TutorWorkspace({user,checkUser}) {
   const { isEnabled: featureEnabled, loading: featureLoading } = useFeatureFlags();
   const prices = useSubscriptionPrices();
   const price = prices.data?.find(row=>row.product==='tutor_pro')?.amount_cents;
@@ -50,6 +54,10 @@ export default function TutorDashboard() {
   const [profile, setProfile] = useState(null);
   const [resources, setResources] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [profileStatus,setProfileStatus]=useState('loading');
+  const [resourcesStatus,setResourcesStatus]=useState('loading');
+  const [announcementStatus,setAnnouncementStatus]=useState('loading');
+  const generations=useRef({profile:0,resources:0,announcements:0});
   const { feature: activeSection } = useParams();
   const location = useLocation();
   const page = tutorPages.find(item => item.key === activeSection);
@@ -62,95 +70,54 @@ export default function TutorDashboard() {
   const [announcements, setAnnouncements] = useState([]);
 
 
-  const loadData = useCallback(async () => {
-    if (!user?.id) {
-      setLoading(false);
-      return;
-    }
+  const loadProfile=useCallback(async()=>{
+    if(!user?.id){setLoading(false);return;}
+    const version=++generations.current.profile;
+    try{
+      const {data,error}=await withTimeout(supabase.from('tutor_profiles').select('*').eq('user_id',user.id).maybeSingle());
+      if(error)throw error;
+      if(version===generations.current.profile){setProfile(data||null);setProfileStatus(data?'ready':'missing');}
+    }catch{if(version===generations.current.profile){setProfile(null);setProfileStatus('error');}}
+    finally{if(version===generations.current.profile)setLoading(false);}
+  },[user?.id]);
 
-    setLoading(true);
-    try {
-      // Load announcements
-      const { data: announcementData, error: announcementError } = await supabase
-        .from('platform_announcements')
-        .select('*')
-        .eq('is_active', true)
-        .order('created_at', { ascending: false })
-        .limit(10);
+  const loadResources=useCallback(async()=>{
+    if(!user?.id)return;
+    const version=++generations.current.resources;
+    setResourcesStatus('loading');
+    try{
+      const {data,error}=await withTimeout(supabase.from('resources').select('*').eq('tutor_id',user.id).order('created_at',{ascending:false}));
+      if(error||!Array.isArray(data))throw new Error('Unavailable');
+      if(version===generations.current.resources){setResources(data);setResourcesStatus('ready');}
+    }catch{if(version===generations.current.resources){setResources([]);setResourcesStatus('error');}}
+  },[user?.id]);
 
-      if (!announcementError) {
-        const filtered = (announcementData || []).filter(a => {
-          const aud = a.audience || [];
-          return aud.includes('all') || aud.includes('tutor');
-        });
-        setAnnouncements(filtered);
+  const loadAnnouncements=useCallback(async()=>{
+    if(!user?.id)return;
+    const version=++generations.current.announcements;
+    setAnnouncementStatus('loading');
+    try{
+      const {data,error}=await withTimeout(supabase.from('platform_announcements').select('*').eq('is_active',true).order('created_at',{ascending:false}).limit(10));
+      if(error||!Array.isArray(data))throw new Error('Unavailable');
+      if(version===generations.current.announcements){
+        setAnnouncements(data.filter(a=>Array.isArray(a.audience)&&(a.audience.includes('all')||a.audience.includes('tutor'))));
+        setAnnouncementStatus('ready');
       }
+    }catch{if(version===generations.current.announcements){setAnnouncements([]);setAnnouncementStatus('error');}}
+  },[user?.id]);
 
-      // Load tutor profile
-      const { data: profileData, error: profileError } = await supabase
-        .from('tutor_profiles')
-        .select('*')
-        .eq('user_id', user.id)
-        .maybeSingle();
+  const updateProfile=useCallback(next=>{++generations.current.profile;setProfile(next);setProfileStatus(next?'ready':'missing');setLoading(false);},[]);
 
-      if (profileError) throw profileError;
-      setProfile(profileData);
-
-      // Load resources
-      const { data: resourceData, error: resourceError } = await supabase
-        .from('resources')
-        .select('*')
-        .eq('tutor_id', user.id)
-        .order('created_at', { ascending: false });
-
-      if (resourceError) throw resourceError;
-      setResources(resourceData || []);
-
-    } catch (err) {
-      console.error('Error loading tutor dashboard:', err);
-      toast.error('Failed to load dashboard data');
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.id]);
-
-  // Set up real-time subscription for resources
-  useEffect(() => {
-    if (!user?.id) return;
-    const channel = supabase.channel(`tutor-profile-${user.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'tutor_profiles', filter: `user_id=eq.${user.id}` }, loadData).subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [user?.id, loadData]);
-  useEffect(() => {
-    loadData();
-
-    if (!user?.id) return;
-
-    const channel = supabase
-      .channel(`tutor_resources:${user.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'resources',
-          filter: `tutor_id=eq.${user.id}`,
-        },
-        (payload) => {
-          if (payload.eventType === 'INSERT') {
-            setResources(prev => [payload.new, ...prev]);
-          } else if (payload.eventType === 'UPDATE') {
-            setResources(prev => prev.map(r => r.id === payload.new.id ? payload.new : r));
-          } else if (payload.eventType === 'DELETE') {
-            setResources(prev => prev.filter(r => r.id !== payload.old.id));
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
+  useEffect(()=>{
+    if(!user?.id)return;
+    void loadProfile();void loadResources();void loadAnnouncements();
+    const profileChannel=supabase.channel(`tutor-profile-${user.id}`).on('postgres_changes',{event:'*',schema:'public',table:'tutor_profiles',filter:`user_id=eq.${user.id}`},loadProfile).subscribe();
+    const resourceChannel=supabase.channel(`tutor_resources:${user.id}`).on('postgres_changes',{event:'*',schema:'public',table:'resources',filter:`tutor_id=eq.${user.id}`},loadResources).subscribe();
+    return ()=>{
+      for(const key of Object.keys(generations.current))++generations.current[key];
+      supabase.removeChannel(profileChannel);supabase.removeChannel(resourceChannel);
     };
-  }, [user?.id, loadData]);
+  },[user?.id,loadAnnouncements,loadProfile,loadResources]);
 
   const handleDelete = async (id) => {
     if (!confirm('Are you sure you want to delete this resource? This action cannot be undone.')) return;
@@ -167,6 +134,7 @@ export default function TutorDashboard() {
       if (!deleted) throw new Error('Only your own resources awaiting review can be deleted.');
 
       setResources(prev => prev.filter(r => r.id !== id));
+      void loadResources();
       try {
         if (deleted.file_url) await removePrivate(supabase, deleted.file_url);
         toast.success('Resource and uploaded file deleted.');
@@ -226,7 +194,7 @@ export default function TutorDashboard() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div role="status" aria-label="Loading tutor profile" className="min-h-screen flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
     );
@@ -261,18 +229,7 @@ export default function TutorDashboard() {
           title={<>Welcome back, {user.full_name?.split(' ')[0] || 'Tutor'}</>}
           description="Your teaching workspace for bookings, lesson preparation and learner support."
           actions={<>
-            {/* Verification Badge - Different for SACE vs Student Tutors */}
-            {profile?.is_verified && (
-              user.role === 'sace_tutor' && profile?.sace_number ? (
-                <Badge className="bg-green-100 text-green-700 border-green-200 gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5" /> SACE Verified
-                </Badge>
-              ) : (
-                <Badge className="bg-blue-100 text-blue-700 border-blue-200 gap-1.5">
-                  <CheckCircle className="w-3.5 h-3.5" /> Admin Verified
-                </Badge>
-              )
-            )}
+            {profileStatus==='ready'&&profile?.is_verified && <Badge className="bg-blue-100 text-blue-700 border-blue-200 gap-1.5"><CheckCircle className="w-3.5 h-3.5" /> Admin Verified</Badge>}
             {isPremium && !isOnTrial ? (
               <Badge className="bg-secondary/20 text-amber-700 border-amber-200 gap-1.5">
                 <Star className="w-3.5 h-3.5 fill-current" /> Pro Member
@@ -293,6 +250,7 @@ export default function TutorDashboard() {
         </WorkspaceHeader>
 
         {/* Platform Announcements */}
+        {announcementStatus==='error'&&<div role="alert" className="mb-4 flex flex-wrap items-center gap-2 text-sm"><span>Announcements could not load.</span><Button variant="outline" size="sm" onClick={loadAnnouncements}>Retry announcements</Button></div>}
         {announcements.length > 0 && (
           <div className="mb-5 space-y-2">
             {announcements.map(a => <AnnouncementBanner key={a.id} announcement={a} />)}
@@ -313,6 +271,8 @@ export default function TutorDashboard() {
         </div>}
 
         <div id="tutor-workspace-content" tabIndex={-1} className="min-w-0 scroll-mt-20">
+        {profileStatus==='error'&&<div role="alert" className="mb-4 space-y-2 rounded border p-3"><p>Your tutor profile could not load. Profile-dependent information is unavailable; other workspace tools can still be used where authorised.</p><Button variant="outline" size="sm" onClick={loadProfile}>Retry tutor profile</Button></div>}
+        {profileStatus==='missing'&&<div role="alert" className="mb-4 rounded border p-3">Your tutor profile is not available. Contact SmartBridge support to review your account.</div>}
 
         {/* Free lesson design workspace — independent of tutor Pro subscription */}
         {activeSection === 'lesson-studio' && <div id="tutor-panel-lesson-studio" role="region" aria-label="Lesson Studio" className="mb-6 scroll-mt-24"><TutorLessonStudio /></div>}
@@ -322,9 +282,9 @@ export default function TutorDashboard() {
           <div className="mb-6 space-y-4">
             <ResourceTemplateUploader
               user={user}
-              onUploaded={loadData}
+              onUploaded={loadResources}
             />
-            <ResourcesList resources={resources} onDelete={handleDelete} />
+            {resourcesStatus==='loading'?<p role="status">Loading uploaded resources…</p>:resourcesStatus==='error'?<div role="alert"><p>Uploaded resources could not load.</p><Button variant="outline" onClick={loadResources}>Retry resources</Button></div>:<ResourcesList resources={resources} onDelete={handleDelete} />}
           </div>
         )}
 
@@ -334,7 +294,7 @@ export default function TutorDashboard() {
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <TutorAvailabilityManager user={user} />
               <MeetingLinks user={user} onProfileUpdate={checkUser} />
-              <TutorVerificationBadge user={user} profile={profile} onProfileUpdate={setProfile} />
+              <TutorVerificationBadge user={user} profile={profile} onProfileUpdate={updateProfile} />
             </div>
             <BookingCalendar user={user} />
           </div>
@@ -377,7 +337,7 @@ export default function TutorDashboard() {
         {/* My Reviews + Profile Editor */}
         {activeSection === 'reviews' && (
           <div className="mb-6 space-y-4">
-            {profile && <TutorProfileEditor profile={profile} user={user} onProfileUpdate={setProfile} />}
+            {profile && <TutorProfileEditor profile={profile} user={user} onProfileUpdate={updateProfile} />}
             <TutorReviews tutorEmail={user?.email} />
             <TutorEmailPreferences user={user} />
           </div>
@@ -428,7 +388,7 @@ export default function TutorDashboard() {
             <UpcomingSessionsWidget user={user} />
 
             <h2 className="font-playfair text-xl font-bold">Resource activity</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {resourcesStatus==='loading'?<p role="status">Loading resource activity…</p>:resourcesStatus==='error'?<div role="alert" className="space-y-2"><p>Resource activity could not load. Totals are currently unavailable.</p><Button variant="outline" size="sm" onClick={loadResources}>Retry resources</Button></div>:<div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
                 { label: 'Total Uploads', value: resources.length },
                 { label: 'Premium Resources', value: resources.filter(r => r.is_premium).length },
@@ -442,7 +402,7 @@ export default function TutorDashboard() {
                   </CardContent>
                 </Card>
               ))}
-            </div>
+            </div>}
 
             {/* Tutor Pro upsell */}
             {profile && !profile.is_premium && (
