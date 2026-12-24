@@ -180,7 +180,7 @@ export default function CommunityForum() {
         <div className="max-w-4xl mx-auto">
           <h1 className="text-3xl font-bold font-playfair tracking-tight mb-2">Community Forum</h1>
           <p className="text-white/80 mb-6 max-w-xl text-sm sm:text-base">
-            Ask questions, share knowledge, and collaborate to navigate tertiary education paths across South Africa.
+            Connect with learners, parents and tutors across South Africa. Ask questions about university applications, bursaries, NBTs and courses; share useful experiences or volunteer guidance.
           </p>
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
@@ -199,6 +199,11 @@ export default function CommunityForum() {
 
       {}
       <div className="max-w-4xl mx-auto px-4 py-6">
+        <section aria-label="Community rules" className="mb-6 rounded-xl border bg-card px-4 py-4 space-y-2">
+          <h2 className="font-semibold">Build your network respectfully</h2>
+          <p className="text-sm text-muted-foreground">Only signed-in members can read discussions. Your account name is visible to other members. Participation is voluntary for learners, parents and tutors.</p>
+          <ul className="list-disc pl-5 text-sm space-y-1 text-muted-foreground"><li>Be respectful. No bullying, harassment, discriminatory language or impersonation.</li><li>Keep phone numbers, email addresses, passwords, school addresses and other personal details out of posts.</li><li>Share trusted sources, especially for applications and funding. Never request payment or private contact information.</li><li>Report harmful content to the moderation team rather than escalating arguments.</li></ul>
+        </section>
         {}
         <div className="flex flex-wrap gap-2 mb-6" role="tablist" aria-label="Forum Categories">
           {CONFIG.CATEGORIES.map(cat => <button key={cat} onClick={() => setActiveCategory(cat)} aria-selected={activeCategory === cat} className={`px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all duration-200 shadow-sm ${activeCategory === cat ? "bg-primary text-white scale-105" : "bg-muted text-muted-foreground hover:bg-muted/80"}`}>

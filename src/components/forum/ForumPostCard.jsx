@@ -1,3 +1,4 @@
+import {forumDisplayName} from '@/lib/forum-display-name';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 export default function ForumPostCard({
@@ -13,6 +14,6 @@ export default function ForumPostCard({
         {post.title || 'Open discussion'}
       </Button>
       <p className="text-sm text-muted-foreground line-clamp-2">{post.body || post.content}</p>
-      <p className="text-xs text-muted-foreground">{post.author_name || 'Community member'}</p>
+      <p className="text-xs text-muted-foreground">{forumDisplayName(post.author_name) || 'Community member'}</p>
     </article>;
 }

@@ -1,3 +1,4 @@
+import {forumDisplayName} from '@/lib/forum-display-name';
 import React, { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,10 @@ export default function CreatePostModal({
       toast.error("Please fill in both title and details.");
       return;
     }
+    if (!forumDisplayName(user?.full_name)) {
+      setError("Please use a valid account name before posting. Contact support if your profile needs updating.");
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -36,7 +41,7 @@ export default function CreatePostModal({
         category: category,
         university_tag: universityTag || null,
         author_email: user.email,
-        author_name: user.full_name || user.email,
+        author_name: forumDisplayName(user.full_name),
         author_id: user.id,
         likes: 0,
         liked_by: [],
@@ -88,7 +93,7 @@ export default function CreatePostModal({
             <label className="text-sm font-medium mb-1 block">
               Details <span className="text-red-500">*</span>
             </label>
-            <textarea className="w-full min-h-[120px] rounded-md border border-input bg-transparent px-3 py-2 text-sm resize-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" placeholder="Provide more details about your question..." value={body} onChange={e => setBody(e.target.value)} required />
+            <textarea maxLength={5000} className="w-full min-h-[120px] rounded-md border border-input bg-transparent px-3 py-2 text-sm resize-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" placeholder="Provide more details about your question..." value={body} onChange={e => setBody(e.target.value)} required />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -109,6 +114,7 @@ export default function CreatePostModal({
             </div>
           </div>
 
+          <p className="text-xs text-muted-foreground">Your account name will be shown to signed-in members. Do not include private contact details.</p>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
