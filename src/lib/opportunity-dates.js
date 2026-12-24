@@ -3,6 +3,7 @@ export function southAfricanDate(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 export function opportunityStatus(item, today = southAfricanDate()) {
+  if(item.metadata?.application_status==='closed')return 'Closed';
   const opens = item.metadata?.opens_on;
   if (item.deadline && item.deadline < today) return 'Closed';
   if (opens && opens > today) return 'Opening soon';

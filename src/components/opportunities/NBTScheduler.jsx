@@ -1,6 +1,6 @@
 import { uploadPrivate } from '@/lib/private-storage';
 import FileLink from '@/components/operations/FileLink';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Calendar, MapPin, Clock, CheckCircle2, Upload, FileText, ChevronDown, ChevronUp, Plus, AlertCircle, Trophy, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatOpportunityDate, southAfricanDate } from '@/lib/opportunity-dates';
-const TESTS = ['AQL', 'MAT'];
+import { NBT_BANDS, nbtAvailableTests, nbtOfficialLink, nbtResults, nbtResultPatch, NBT_METADATA_KEY } from '@/lib/nbt-planning';
 const BAND_COLORS = {
   Proficient: 'bg-green-100 text-green-700',
   Intermediate: 'bg-yellow-100 text-yellow-700',
@@ -17,22 +17,26 @@ const BAND_COLORS = {
 };
 const ALLOWED_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const STORAGE_BUCKET = import.meta.env.VITE_STORAGE_BUCKET || 'nbt_results';
-const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
+const REG_FIELDS='id,student_id,nbt_test_date_id,test_date,venue,city,tests_registered,status,results_uploaded,results_file_url,aql_score,ql_score,mat_score,overall_band,metadata,updated_at';
+const DATE_FIELDS='id,test_date,test_time,venue,city,province,registration_deadline,registration_link,results_release_date,tests_available,metadata,is_active';
+function exactPlan(row,expected){return row?.id===expected.id&&row.student_id===expected.student_id&&row.nbt_test_date_id===expected.nbt_test_date_id&&JSON.stringify(row.tests_registered)===JSON.stringify(expected.tests_registered)&&row.metadata?.tracking_only===true&&row.metadata?.official_booking_confirmed===false;}
+function exactResult(row,patch){return row&&Object.entries(patch).every(([key,value])=>key==='metadata'?Object.entries(value[NBT_METADATA_KEY]||{}).every(([domain,result])=>row.metadata?.[NBT_METADATA_KEY]?.[domain]?.score===result.score&&row.metadata?.[NBT_METADATA_KEY]?.[domain]?.band===result.band):(key==='ql_score'||key==='mat_score')?(value===null?row[key]===null:Number(row[key])===value):row[key]===value);}
+async function verifiedIdentity(userId){const {data,error}=await supabase.auth.getUser();if(error||!data?.user||data.user.id!==userId)throw new Error('Sign in again before changing your planner.');return data.user;}
+async function readRegistration(id,userId){const {data,error}=await supabase.from('nbt_registrations').select(REG_FIELDS).eq('id',id).eq('student_id',userId).maybeSingle().retry(false);if(error)throw error;return data;}
+async function updateRegistration(row,userId,patch){await verifiedIdentity(userId);let query=supabase.from('nbt_registrations').update(patch).eq('id',row.id).eq('student_id',userId);query=row.updated_at?query.eq('updated_at',row.updated_at):query.is('updated_at',null);const {data,error}=await query.select(REG_FIELDS).maybeSingle().retry(false);if(!error&&exactResult(data,{id:row.id,student_id:userId,...patch}))return data;const stored=await readRegistration(row.id,userId);if(exactResult(stored,{id:row.id,student_id:userId,...patch}))return stored;throw new Error('The change could not be verified. Your draft is still here. Refresh to review newer results before retrying.');}
+
 function TestDateCard({
   testDate,
   registration,
   onRefresh,
-  userEmail
+  userEmail, userId, plannerVerified
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [selectedTests, setSelectedTests] = useState(TESTS);
+  const [selectedTests, setSelectedTests] = useState(()=>nbtAvailableTests(testDate.tests_available));
   const [registering, setRegistering] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [aqlScore, setAqlScore] = useState(registration?.aql_score ?? '');
-  const [matScore, setMatScore] = useState(registration?.mat_score ?? '');
-  const [qlScore, setQlScore] = useState(registration?.ql_score ?? '');
-  const [band, setBand] = useState(registration?.overall_band ?? '');
+  const [results,setResults]=useState(()=>nbtResults(registration));
+  const pendingPlan=useRef(null);const pendingUpload=useRef(null);
   const [savingResults, setSavingResults] = useState(false);
   const today = southAfricanDate();
   const daysUntil = Math.ceil((new Date(`${testDate.test_date}T12:00:00+02:00`).getTime() - new Date(`${today}T12:00:00+02:00`).getTime()) / 86400000);
@@ -43,98 +47,40 @@ function TestDateCard({
     setSelectedTests(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]);
   };
   const handleRegister = async () => {
-    if (!userEmail) {
-      toast.error('Please sign in to save a test date');
-      return;
-    }
+    if (!userId || !plannerVerified || !selectedTests.length) return;
     setRegistering(true);
     try {
-      const {
-        data: userData,
-        error: userError
-      } = await supabase.auth.getUser();
-      if (userError) throw userError;
-      const {
-        error
-      } = await supabase.from('nbt_registrations').insert({
-        student_id: userData.user.id,
-        student_email: userData.user.email,
-        student_name: userData.user?.user_metadata?.full_name || userEmail,
-        nbt_test_date_id: testDate.id,
-        test_date: testDate.test_date,
-        venue: testDate.venue,
-        city: testDate.city,
-        tests_registered: selectedTests,
-        status: 'registered',
-        metadata: { tracking_only: true, official_booking_confirmed: false },
-        created_at: new Date().toISOString()
-      });
-      if (error) throw error;
+      const actor=await verifiedIdentity(userId);
+      const chosen=nbtAvailableTests(testDate.tests_available).filter(t=>selectedTests.includes(t));
+      if(!chosen.length)throw new Error('Choose an available test.');
+      const prior=pendingPlan.current;
+      if(prior&&JSON.stringify(prior.tests_registered)!==JSON.stringify(chosen))throw new Error('A previous planner save is unverified. Refresh before changing the selected tests.');
+      const plan=prior||{id:crypto.randomUUID(),student_id:actor.id,student_email:actor.email,student_name:actor.user_metadata?.full_name||actor.email,nbt_test_date_id:testDate.id,test_date:testDate.test_date,venue:testDate.venue,city:testDate.city,tests_registered:chosen,status:'registered',metadata:{tracking_only:true,official_booking_confirmed:false}};
+      pendingPlan.current=plan;
+      const {data,error}=await supabase.from('nbt_registrations').insert(plan).select(REG_FIELDS).maybeSingle().retry(false);
+      if(error||!exactPlan(data,plan)){const receipt=await readRegistration(plan.id,userId);if(!exactPlan(receipt,plan))throw new Error('Planner save not verified. Retry the same selection.');}
+      pendingPlan.current=null;
       toast.success('Date saved to your planner. Complete your booking and payment on the official NBT website.');
       onRefresh();
-    } catch (err) {
-      console.error('Registration error:', err);
-      toast.error(`Could not save this date: ${err.message}`);
-    } finally {
-      setRegistering(false);
-    }
+    }catch(err){toast.error(err.message||'Could not verify this planner save.');}finally{setRegistering(false);}
   };
-  const handleResultsUpload = async e => {
-    const file = e.target.files[0];
-    if (!file || !registration) return;
-    if (!ALLOWED_FILE_TYPES.includes(file.type)) {
-      toast.error('Please upload PDF, JPG, or PNG files only');
-      return;
-    }
-    if (file.size > MAX_FILE_SIZE) {
-      toast.error('File too large. Maximum size is 5MB');
-      return;
-    }
+  const finishUpload=async(uploaded)=>{
+    if(uploaded.actor.id!==userId)throw new Error('Account changed during upload.');
+    await updateRegistration(registration,userId,{results_uploaded:true,results_file_url:uploaded.reference,status:'completed'});
+    pendingUpload.current=null;toast.success('Results file linked to your private planner.');onRefresh();
+  };
+  const handleResultsUpload=async e=>{
+    const file=e.target.files?.[0];e.target.value='';if(!file||!registration||!plannerVerified||uploading||savingResults)return;
+    if(!ALLOWED_FILE_TYPES.includes(file.type)||file.size<=0||file.size>MAX_FILE_SIZE){toast.error('Choose a PDF, JPG or PNG file up to 5MB.');return;}
     setUploading(true);
-    try {
-      const uploaded = await uploadPrivate(supabase, 'nbt_results', file);
-      const publicUrl = uploaded.reference;
-      const {
-        error: updateError
-      } = await supabase.from('nbt_registrations').update({
-        results_uploaded: true,
-        results_file_url: publicUrl,
-        status: 'completed',
-        updated_at: new Date().toISOString()
-      }).eq('id', registration.id);
-      if (updateError) throw updateError;
-      toast.success('Results uploaded successfully!');
-      onRefresh();
-    } catch (err) {
-      console.error('Upload error:', err);
-      toast.error(`Failed to upload: ${err.message}`);
-    } finally {
-      setUploading(false);
-    }
+    try{await verifiedIdentity(userId);if(pendingUpload.current)throw new Error('A previous uploaded file is not yet linked. Retry linking it first.');const uploaded=await uploadPrivate(supabase,'nbt_results',file);pendingUpload.current=uploaded;await finishUpload(uploaded);}
+    catch(err){toast.error(err.message||'Could not verify results upload.');}finally{setUploading(false);}
   };
-  const handleSaveResults = async () => {
-    if (!registration) return;
-    setSavingResults(true);
-    try {
-      const {
-        error
-      } = await supabase.from('nbt_registrations').update({
-        aql_score: aqlScore !== '' ? Number(aqlScore) : null,
-        mat_score: matScore !== '' ? Number(matScore) : null,
-        ql_score: qlScore !== '' ? Number(qlScore) : null,
-        overall_band: band || null,
-        status: 'completed',
-        updated_at: new Date().toISOString()
-      }).eq('id', registration.id);
-      if (error) throw error;
-      toast.success('Results saved!');
-      onRefresh();
-    } catch (err) {
-      console.error('Save results error:', err);
-      toast.error(`Failed to save: ${err.message}`);
-    } finally {
-      setSavingResults(false);
-    }
+  const retryUpload=async()=>{if(!pendingUpload.current)return;setUploading(true);try{await finishUpload(pendingUpload.current);}catch(err){toast.error(err.message);}finally{setUploading(false);}};
+  const handleSaveResults=async()=>{
+    if(!registration||!plannerVerified||savingResults||uploading)return;setSavingResults(true);
+    try{const patch=nbtResultPatch(registration,results);await updateRegistration(registration,userId,patch);toast.success('Self-recorded results saved.');onRefresh();}
+    catch(err){toast.error(err.message||'Could not verify results save.');}finally{setSavingResults(false);}
   };
   return <Card className={`border-border overflow-hidden ${isPast ? 'opacity-60' : ''}`}>
       <CardContent className="p-4">
@@ -142,12 +88,7 @@ function TestDateCard({
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap mb-1">
               <p className="font-semibold text-sm">
-                {new Date(testDate.test_date).toLocaleDateString('en-ZA', {
-                weekday: 'short',
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric'
-              })}
+                {formatOpportunityDate(testDate.test_date)}
               </p>
               {isRegistered && <Badge className="text-[10px] bg-primary/10 text-primary px-1.5 py-0 flex items-center gap-0.5">
                   <CheckCircle2 className="w-2.5 h-2.5" /> In your planner
@@ -168,7 +109,7 @@ function TestDateCard({
             </div>
 
             <div className="flex flex-wrap gap-1 mt-2">
-              {(testDate.tests_available || TESTS).map(t => <Badge key={t} variant="outline" className="text-[10px] px-1.5 py-0">{t}</Badge>)}
+              {nbtAvailableTests(testDate.tests_available).map(t => <Badge key={t} variant="outline" className="text-[10px] px-1.5 py-0">{t}</Badge>)}
             </div>
 
             <dl className="mt-3 grid sm:grid-cols-2 gap-x-4 gap-y-1 text-xs">
@@ -177,16 +118,17 @@ function TestDateCard({
               <div><dt className="font-semibold">Institution results</dt><dd>{formatOpportunityDate(testDate.metadata?.institution_results_date)}</dd></div>
               <div><dt className="font-semibold">Your results</dt><dd>{formatOpportunityDate(testDate.results_release_date)}</dd></div>
             </dl>
-            {testDate.metadata?.source_url && <a className="inline-block mt-2 text-xs text-primary underline" href={testDate.metadata.source_url} target="_blank" rel="noopener noreferrer">Official NBT calendar · checked {formatOpportunityDate(testDate.metadata.verified_on)}</a>}
+            {nbtOfficialLink(testDate.metadata?.source_url) && <a className="inline-block mt-2 text-xs text-primary underline" href={nbtOfficialLink(testDate.metadata.source_url)} target="_blank" rel="noopener noreferrer">Official NBT calendar · checked {formatOpportunityDate(testDate.metadata.verified_on)}</a>}
 
 
             {}
-            {isRegistered && registration.results_uploaded && <div className="mt-2 flex flex-wrap gap-2">
-                {registration.aql_score != null && <Badge className="text-[10px] bg-blue-50 text-blue-700">AQL: {registration.aql_score}%</Badge>}
+            {isRegistered && (registration.results_uploaded||registration.status==='completed') && <div className="mt-2 flex flex-wrap gap-2">
+                {nbtResults(registration).al!=null&&<Badge className="text-[10px] bg-blue-50 text-blue-700">AL: {nbtResults(registration).al}%</Badge>}
+                {registration.aql_score!=null&&<Badge variant="outline">Legacy AQL: {registration.aql_score}% (unverified)</Badge>}
                 {registration.mat_score != null && <Badge className="text-[10px] bg-purple-50 text-purple-700">MAT: {registration.mat_score}%</Badge>}
                 {registration.ql_score != null && <Badge className="text-[10px] bg-green-50 text-green-700">QL: {registration.ql_score}%</Badge>}
                 {registration.overall_band && <Badge className={`text-[10px] ${BAND_COLORS[registration.overall_band] || 'bg-muted text-muted-foreground'}`}>
-                    <Trophy className="w-2.5 h-2.5 mr-0.5" />{registration.overall_band}
+                    <Trophy className="w-2.5 h-2.5 mr-0.5" />Legacy overall band: {registration.overall_band} (unverified)
                   </Badge>}
               </div>}
           </div>
@@ -197,13 +139,13 @@ function TestDateCard({
         </div>
 
         {expanded && <div className="mt-3 pt-3 border-t space-y-3">
-            {!userEmail && !isPast && !registrationClosed && testDate.registration_link && (
-              <Button asChild size="sm" variant="outline"><a href={testDate.registration_link} target="_blank" rel="noopener noreferrer">Book on NBT site</a></Button>
+            {!userEmail && !isPast && !registrationClosed && nbtOfficialLink(testDate.registration_link) && (
+              <Button asChild size="sm" variant="outline"><a href={nbtOfficialLink(testDate.registration_link)} target="_blank" rel="noopener noreferrer">Book on NBT site</a></Button>
             )}
-            {userEmail && !isRegistered && !isPast && <div>
+            {userEmail && plannerVerified && !isRegistered && !isPast && <div>
                 <p className="text-xs font-semibold mb-2">Choose tests to track (AQL includes AL and QL):</p>
                 <div className="flex gap-2 mb-3">
-                  {TESTS.map(t => <button key={t} onClick={() => toggleTest(t)} className={`px-3 py-1 rounded-full text-xs font-medium border transition-all ${selectedTests.includes(t) ? 'bg-primary text-white border-primary' : 'bg-background border-border text-muted-foreground'}`}>
+                  {nbtAvailableTests(testDate.tests_available).map(t => <button key={t} aria-pressed={selectedTests.includes(t)} onClick={() => toggleTest(t)} className={`px-3 py-1 rounded-full text-xs font-medium border transition-all ${selectedTests.includes(t) ? 'bg-primary text-white border-primary' : 'bg-background border-border text-muted-foreground'}`}>
                       {t}
                     </button>)}
                 </div>
@@ -212,7 +154,7 @@ function TestDateCard({
                     {registering ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
                     {registering ? 'Saving...' : 'Save to my planner'}
                   </Button>
-                  {!registrationClosed && testDate.registration_link && <a href={testDate.registration_link} target="_blank" rel="noopener noreferrer">
+                  {!registrationClosed && nbtOfficialLink(testDate.registration_link) && <a href={nbtOfficialLink(testDate.registration_link)} target="_blank" rel="noopener noreferrer">
                       <Button size="sm" variant="outline" className="h-8 text-xs">Book on NBT site</Button>
                     </a>}
                 </div>
@@ -220,39 +162,27 @@ function TestDateCard({
 
             {isRegistered && isPast && <div className="space-y-2">
                 <p className="text-xs font-semibold">Upload & Record Results</p>
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="text-[10px] text-muted-foreground">AQL %</label>
-                    <Input type="number" min="0" max="100" placeholder="—" value={aqlScore} onChange={e => setAqlScore(e.target.value)} className="h-7 text-xs" />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-muted-foreground">MAT %</label>
-                    <Input type="number" min="0" max="100" placeholder="—" value={matScore} onChange={e => setMatScore(e.target.value)} className="h-7 text-xs" />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-muted-foreground">QL %</label>
-                    <Input type="number" min="0" max="100" placeholder="—" value={qlScore} onChange={e => setQlScore(e.target.value)} className="h-7 text-xs" />
-                  </div>
+                <p className="text-xs text-muted-foreground">Enter separate AL, QL and MAT results exactly as printed on your report. These are self-recorded, not verified by NBT. AQL is the combined test, not a single score. <a href="https://www.nbt.ac.za/node/65" target="_blank" rel="noopener noreferrer" className="underline">Official test information</a>.</p>
+                {registration.aql_score!=null&&<p className="text-xs text-amber-700">Your earlier combined AQL entry is preserved; verify the separate AL and QL values using your official report.</p>}
+                <div className="grid sm:grid-cols-3 gap-2">
+                 {([...(registration.tests_registered?.includes('AQL')?['al','ql']:[]),...(registration.tests_registered?.includes('MAT')?['mat']:[])]).map(domain=><div key={domain} className="space-y-1"><label className="text-xs" htmlFor={registration.id+'-'+domain}>{domain.toUpperCase()} %</label><Input id={registration.id+'-'+domain} type="number" min="0" max="100" step="0.01" value={results[domain]??''} onChange={e=>setResults(r=>({...r,[domain]:e.target.value}))}/><select aria-label={domain.toUpperCase()+' benchmark band'} className="w-full h-8 rounded border text-xs bg-background" value={results[domain+'Band']} onChange={e=>setResults(r=>({...r,[domain+'Band']:e.target.value}))}><option value="">Band not entered</option>{NBT_BANDS.map(b=><option key={b}>{b}</option>)}</select></div>)}
                 </div>
-                <select value={band} onChange={e => setBand(e.target.value)} className="w-full h-8 rounded-md border border-input bg-background text-xs px-2 focus:outline-none focus:ring-1 focus:ring-ring">
-                  <option value="">Select overall band...</option>
-                  {['Proficient', 'Intermediate', 'Basic'].map(b => <option key={b} value={b}>{b}</option>)}
-                </select>
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" className="flex-1 h-8 text-xs" disabled={savingResults} onClick={handleSaveResults}>
+                  <Button size="sm" variant="outline" className="flex-1 h-8 text-xs" disabled={savingResults||uploading||!plannerVerified} onClick={handleSaveResults}>
                     {savingResults ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
                     {savingResults ? 'Saving...' : 'Save Scores'}
                   </Button>
                   <label className="flex-1">
-                    <Button size="sm" variant="outline" className="w-full h-8 text-xs gap-1 cursor-pointer" disabled={uploading} asChild>
+                    <Button size="sm" variant="outline" className="w-full h-8 text-xs gap-1 cursor-pointer" disabled={uploading||savingResults||!plannerVerified} asChild>
                       <span>
                         {uploading ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Upload className="w-3 h-3" />}
                         {uploading ? 'Uploading...' : 'Upload PDF'}
                       </span>
                     </Button>
-                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" onChange={handleResultsUpload} />
+                    <input aria-label="Upload NBT results file" type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" disabled={uploading||savingResults||!plannerVerified} onChange={handleResultsUpload} />
                   </label>
                 </div>
+                {pendingUpload.current&&<Button size="sm" variant="outline" disabled={uploading} onClick={retryUpload}>Retry linking uploaded file</Button>}
                 {registration.results_file_url && <FileLink reference={registration.results_file_url} className="text-[10px] text-primary hover:underline flex items-center gap-1">
                     <FileText className="w-3 h-3" /> View uploaded results
                   </FileLink>}
@@ -263,7 +193,7 @@ function TestDateCard({
                   <CheckCircle2 className="w-3.5 h-3.5" /> Planned tests: {registration.tests_registered?.join(', ')}
                 </p>
                 <p>Saving here does not book a test or reserve a seat. Book and pay through NBT. You can record your results after the test.</p>
-                {testDate.registration_link && <a href={testDate.registration_link} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                {nbtOfficialLink(testDate.registration_link) && <a href={nbtOfficialLink(testDate.registration_link)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
                     Open the official NBT website →
                   </a>}
               </div>}
@@ -272,12 +202,13 @@ function TestDateCard({
     </Card>;
 }
 export default function NBTScheduler({
-  userEmail,
+  userEmail, userId,
   isAdmin
 }) {
   const [testDates, setTestDates] = useState([]);
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError,setLoadError]=useState(false);const [plannerError,setPlannerError]=useState(false);const [verifiedFor,setVerifiedFor]=useState(null);const loadSequence=useRef(0);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newDate, setNewDate] = useState({
     test_date: '',
@@ -292,37 +223,21 @@ export default function NBTScheduler({
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState('upcoming');
   const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const {
-        data: dates,
-        error: datesError
-      } = await supabase.from('nbt_test_dates').select('*').eq('is_active', true).order('test_date', {
-        ascending: true
-      });
-      if (datesError) throw datesError;
-      setTestDates(dates || []);
-      if (userEmail) {
-        const {
-          data: regs,
-          error: regsError
-        } = await supabase.from('nbt_registrations').select('*').eq('student_email', userEmail);
-        if (regsError) throw regsError;
-        setRegistrations(regs || []);
-      }
-    } catch (err) {
-      console.error('Error loading NBT data:', err);
-      toast.error('Failed to load NBT schedule');
-    } finally {
-      setLoading(false);
+    const sequence=++loadSequence.current;setLoading(true);setLoadError(false);setPlannerError(false);setVerifiedFor(null);setRegistrations([]);
+    try{
+      const {data,error}=await supabase.from('nbt_test_dates').select(DATE_FIELDS).eq('is_active',true).order('test_date',{ascending:true}).limit(200).retry(false);
+      if(error)throw error;if(sequence!==loadSequence.current)return;setTestDates(data||[]);
+    }catch{if(sequence===loadSequence.current){setTestDates([]);setLoadError(true);}}
+    if(userId&&sequence===loadSequence.current){
+      try{await verifiedIdentity(userId);const {data,error}=await supabase.from('nbt_registrations').select(REG_FIELDS).eq('student_id',userId).limit(200).retry(false);if(error)throw error;if(sequence!==loadSequence.current)return;setRegistrations((data||[]).filter(r=>r.student_id===userId));setVerifiedFor(userId);}
+      catch{if(sequence===loadSequence.current)setPlannerError(true);}
     }
-  }, [userEmail]);
-  useEffect(() => {
-    load();
-  }, [load]);
+    if(sequence===loadSequence.current)setLoading(false);
+  },[userId]);
+  useEffect(()=>{load();return()=>{loadSequence.current++;};},[load]);
   const handleAddDate = async () => {
-    if (!newDate.test_date || !newDate.venue || !newDate.city) {
-      toast.error('Test date, venue, and city are required');
+    if (!newDate.test_date || !newDate.venue || !newDate.city || (newDate.registration_link && !nbtOfficialLink(newDate.registration_link)) || (newDate.registration_deadline && newDate.registration_deadline>newDate.test_date)) {
+      toast.error('Enter a date, venue, city and valid official NBT link/deadline.');
       return;
     }
     setSaving(true);
@@ -464,12 +379,13 @@ export default function NBTScheduler({
           </CardContent>
         </Card>}
 
-      {displayed.length === 0 ? <div className="text-center py-10 border rounded-xl text-muted-foreground">
+      {plannerError&&<div role="alert" className="text-sm p-2 border rounded">Your personal planner could not be verified. Date saves and results are paused. <Button size="sm" variant="outline" onClick={load}>Retry planner</Button></div>}
+      {loadError?<div role="alert" className="text-sm p-2 border rounded">NBT dates could not be loaded. <Button size="sm" variant="outline" onClick={load}>Retry dates</Button></div>:displayed.length === 0 ? <div className="text-center py-10 border rounded-xl text-muted-foreground">
           <Calendar className="w-8 h-8 mx-auto mb-2 opacity-30" />
           <p className="text-sm">{filter === 'upcoming' ? 'No upcoming NBT test dates available.' : 'No test dates found.'}</p>
           {isAdmin && <p className="text-xs mt-1">Click "Add Test Date" to add one.</p>}
         </div> : <div className="space-y-3">
-          {displayed.map(td => <TestDateCard key={td.id} testDate={td} registration={registrations.find(r => r.nbt_test_date_id === td.id) || null} onRefresh={load} userEmail={userEmail} />)}
+          {displayed.map(td => <TestDateCard key={td.id} testDate={td} registration={verifiedFor===userId?registrations.find(r => r.nbt_test_date_id === td.id) || null:null} onRefresh={load} userEmail={userEmail} userId={userId} plannerVerified={!!userId&&verifiedFor===userId&&!plannerError} />)}
         </div>}
     </div>;
 }

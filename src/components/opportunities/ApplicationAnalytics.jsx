@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { summarizeApplications, daysUntilSast } from '@/lib/application-evidence';
+import { formatOpportunityDate, southAfricanDate } from '@/lib/opportunity-dates';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TrendingUp, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
@@ -25,44 +27,10 @@ const propTypes = {
 export default function ApplicationAnalytics({
   applications = []
 }) {
-  const stats = useMemo(() => {
-    if (!applications || applications.length === 0) {
-      return {
-        total: 0,
-        stageData: [],
-        byStage: {},
-        upcoming: [],
-        overdue: []
-      };
-    }
-    const now = new Date();
-    const total = applications.length;
-    const byStage = applications.reduce((acc, a) => {
-      const stage = a.stage || 'Saved';
-      acc[stage] = (acc[stage] || 0) + 1;
-      return acc;
-    }, {});
-    const stageData = Object.entries(byStage).map(([stage, count]) => ({
-      stage,
-      count
-    }));
-    const upcoming = applications.filter(a => a.deadline && new Date(a.deadline) > new Date()).sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime()).slice(0, 4);
-    const overdue = applications.filter(a => a.deadline && new Date(a.deadline) < new Date() && !['Submitted', 'Accepted', 'Rejected', 'Waitlisted'].includes(a.stage));
-    return {
-      total,
-      stageData,
-      byStage,
-      upcoming,
-      overdue
-    };
-  }, [applications]);
-  if (applications.length === 0) {
-    return null;
-  }
-  const accepted = stats.byStage['Accepted'] || 0;
-  const submitted = (stats.byStage['Submitted'] || 0) + (stats.byStage['Pending NBT'] || 0) + accepted + (stats.byStage['Waitlisted'] || 0);
-  const successRate = submitted > 0 ? Math.round(accepted / submitted * 100) : 0;
-  return <div className="space-y-4">
+  const today=southAfricanDate();
+  const stats=useMemo(()=>summarizeApplications(applications,today),[applications,today]);
+  if(!applications.length)return null;
+  return <div className="space-y-4"><p className="text-xs text-muted-foreground">Based only on your manually recorded application stages; this is not an admission probability or verified university decision.</p>
       {}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[{
@@ -72,17 +40,17 @@ export default function ApplicationAnalytics({
         color: "bg-primary/5"
       }, {
         label: "Submitted",
-        value: submitted,
+        value: stats.submitted,
         icon: <Clock className="w-4 h-4 text-purple-500" />,
         color: "bg-purple-50"
       }, {
         label: "Accepted",
-        value: accepted,
+        value: stats.accepted,
         icon: <CheckCircle2 className="w-4 h-4 text-green-500" />,
         color: "bg-green-50"
       }, {
-        label: "Success Rate",
-        value: `${successRate}%`,
+        label: "Awaiting outcome",
+        value: stats.awaiting,
         icon: <TrendingUp className="w-4 h-4 text-amber-500" />,
         color: "bg-amber-50"
       }].map(k => <div key={k.label} className={`${k.color} rounded-xl p-3 flex items-center gap-2`}>
@@ -102,7 +70,7 @@ export default function ApplicationAnalytics({
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0">
-            <ResponsiveContainer width="100%" height={140}>
+            <div className="sr-only" aria-label="Application stage counts">{stats.stageData.map(entry=><p key={entry.stage}>{entry.stage}: {entry.count}</p>)}</div><ResponsiveContainer width="100%" height={140}>
               <BarChart data={stats.stageData} margin={{
             top: 4,
             right: 4,
@@ -144,7 +112,7 @@ export default function ApplicationAnalytics({
           {stats.overdue.map(a => <div key={a.id} className="flex items-center justify-between text-xs py-0.5">
               <span className="font-medium text-red-800">{a.university_name}</span>
               <span className="text-red-600">
-                {new Date(a.deadline).toLocaleDateString('en-ZA')}
+                {formatOpportunityDate(a.deadline)}
               </span>
             </div>)}
         </div>}
@@ -161,11 +129,11 @@ export default function ApplicationAnalytics({
             Make sure you're prepared for these upcoming deadlines.
           </p>
           {stats.upcoming.map(a => {
-        const daysLeft = Math.ceil((new Date(a.deadline).getTime() - new Date().getTime()) / 86400000);
+        const daysLeft=daysUntilSast(a.deadline,today);
         return <div key={a.id} className="flex items-center justify-between text-xs py-0.5">
                 <span className="font-medium text-amber-900">{a.university_name}</span>
                 <span className={`font-semibold ${daysLeft <= 7 ? 'text-red-600' : 'text-amber-700'}`}>
-                  {daysLeft} day{daysLeft !== 1 ? 's' : ''} left
+                  {daysLeft===0?'Due today (SAST)':`${daysLeft} day${daysLeft!==1?'s':''} left`}
                 </span>
               </div>;
       })}

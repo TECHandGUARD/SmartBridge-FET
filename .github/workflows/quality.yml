@@ -32,6 +32,9 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e:content
       - run: npm run test:e2e:opportunities
+      - run: node tests/browser-nbt-results-integrity.cjs
+      - run: node tests/browser-application-integrity.cjs
+      - run: node tests/browser-ai-opportunities-safety.cjs
       - run: npm run test:e2e:marketing
       - run: npm run test:e2e:staff
       - run: npm run test:e2e:payments

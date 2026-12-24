@@ -51,8 +51,8 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
         if (url.pathname === '/rest/v1/bursaries') data = bursaries;
         if (url.pathname === '/rest/v1/nbt_test_dates') data = dates;
         if (url.pathname === '/rest/v1/nbt_registrations') {
-          if (request.method() === 'POST') { const body = request.postDataJSON(); assert.equal(body.metadata.tracking_only, true); assert.equal(body.metadata.official_booking_confirmed, false); savedDates = [{ ...body, id: 'fixture-nbt-plan' }]; writes.push(body); }
-          data = savedDates;
+          if (request.method() === 'POST') { const body = request.postDataJSON(); assert.equal(body.metadata.tracking_only, true); assert.equal(body.metadata.official_booking_confirmed, false); savedDates = [body]; writes.push(body); }
+          data = request.headers().accept?.includes('vnd.pgrst.object')?(savedDates[0]||null):savedDates;
         }
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
       });

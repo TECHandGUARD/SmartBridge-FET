@@ -48,12 +48,13 @@ test('funding closes at the end of its South African calendar date', () => {
 test('published funding has traceable dates and separates returning applicants', () => {
   const bursaries = read('bursaries.json');
   assert.equal(bursaries.length, 8);
-  assert.equal(bursaries.filter(b => opportunityStatus(b, '2026-10-21') === 'Open').length, 4);
-  assert.equal(bursaries.filter(b => opportunityStatus(b, '2026-10-21') === 'Closed').length, 4);
+  assert.equal(bursaries.filter(b => opportunityStatus({...b,metadata:{...b.metadata,application_status:undefined}}, '2026-10-21') === 'Open').length, 4);
+  assert.equal(bursaries.filter(b => opportunityStatus({...b,metadata:{...b.metadata,application_status:undefined}}, '2026-10-21') === 'Closed').length, 4);
   const funza = bursaries.find(b => b.name.startsWith('Funza'));
   assert.equal(funza.deadline, '2027-01-31');
   assert.equal(funza.metadata.returning_deadline, '2026-11-30');
-  assert.ok(bursaries.every(b => b.is_active && b.metadata.source_url.startsWith('https://') && b.metadata.verified_on === '2026-10-21'));
+  assert.ok(bursaries.every(b => b.is_active && b.metadata.source_url.startsWith('https://') && /^2026-(10-21|12-24)$/.test(b.metadata.verified_on)));
+  const nsfas=bursaries.find(b=>b.name.startsWith('NSFAS'));assert.equal(nsfas.deadline,'2026-10-31');assert.equal(nsfas.metadata.previous_announced_deadline,'2026-11-18');
 });
 
 test('NBT calendar preserves the January year rollover and independent deadlines', () => {
