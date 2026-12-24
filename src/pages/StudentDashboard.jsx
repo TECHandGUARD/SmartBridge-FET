@@ -179,7 +179,7 @@ function StudentWorkspace({user}) {
               <StudyReminderManager user={user} />
             </div>
             <StudentProgressDashboard user={user} />
-            <SyllabusTopicTracker user={user} />
+            <SyllabusTopicTracker user={user} profile={profile} />
             <StudyHeatmap user={user} />
           </div>
         )}
