@@ -24,7 +24,7 @@ export default function usePremiumAccess(user){
  const admin=active&&(user?.is_super_admin===true||user?.role==='admin');
  const enabled=active&&!admin;
  const query=useQuery({queryKey:[...premiumAccessQueryKey,user?.id||null,user?.role||null,user?.is_premium===true,day],
-  enabled,queryFn:({signal})=>paidEntitlement(user.id,day,signal),
+  enabled,queryFn:()=>paidEntitlement(user.id,day),
   staleTime:30000,gcTime:60000,retry:false,refetchOnMount:true,refetchOnWindowFocus:true,refetchOnReconnect:true
  });
  const started=new Date(user?.trial_started_at||'').getTime();
