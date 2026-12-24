@@ -120,6 +120,7 @@ jobs:
       - run: SMARTBRIDGE_FORUM_PROTO=1 npm run check:db
       - run: npx playwright install --with-deps chromium
       - run: FORUM_NATIVE_BROWSER=1 node tests/local-forum-v2-services.cjs
+      - run: FORUM_ADDITIVE_COMPATIBILITY=1 node tests/local-forum-v2-services.cjs
   encrypted-relay:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

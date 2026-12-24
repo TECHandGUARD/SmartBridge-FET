@@ -23,15 +23,62 @@ let attemptedStart=false;
  // without invoking the CLI migration-new command (the previous runner timed out before any diagnostic).
  const fixture='20991231235959_forum_v2_disposable_test.sql';assert.ok(fixture>[...existing].sort().at(-1),'Prototype must replay after baseline');
  console.log('FORUM NATIVE: write test-only disposable migration');
- const sql=['projection.sql','posting.sql','pagination.sql','deny-legacy-test-only.sql'].map(f=>fs.readFileSync(path.join('db','prototypes','forum-v2',f),'utf8')).join('\n');fs.writeFileSync(path.join(dir,fixture),sql,{flag:'wx'});
+ const additiveOnly=process.env.FORUM_ADDITIVE_COMPATIBILITY==='1';
+ // Test mirror of the already-live anonymous SELECT revocation and production raw publication, not production DDL instructions.
+ const mirror=`revoke select on table public.forum_posts, public.forum_comments from anon;
+ do $$declare relation_name text;begin
+  if not exists(select 1 from pg_publication where pubname='supabase_realtime') then raise exception 'Local Realtime publication unavailable';end if;
+  foreach relation_name in array array['forum_posts','forum_comments'] loop
+   if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename=relation_name) then execute format('alter publication supabase_realtime add table public.%I',relation_name);end if;
+  end loop;
+ end$$;`;
+ const prototype=['projection.sql','posting.sql','pagination.sql'].map(f=>fs.readFileSync(path.join('db','prototypes','forum-v2',f),'utf8')).join('\n');
+ const cutover=additiveOnly?'':fs.readFileSync(path.join('db','prototypes','forum-v2','deny-legacy-test-only.sql'),'utf8');
+ fs.writeFileSync(path.join(dir,fixture),[mirror,prototype,cutover].join('\n'),{flag:'wx'});
  console.log('FORUM NATIVE: start isolated local services (no hosted callback)');attemptedStart=true;await cmd(['start','--exclude','studio,imgproxy,postgres-meta,logflare,vector,supavisor']);
  console.log('FORUM NATIVE: services started; verify loopback URL');const status=JSON.parse((await cmd(['status','-o','json'])).stdout),api=new URL(status.API_URL);assert.ok(['localhost','127.0.0.1','[::1]'].includes(api.hostname),'Refuse hosted API');assert.ok(status.ANON_KEY&&status.SERVICE_ROLE_KEY);const url=api.origin;
  const admin=createClient(url,status.SERVICE_ROLE_KEY,options),anon=createClient(url,status.ANON_KEY,options);
  const account=async(role,name)=>{const client=createClient(url,status.ANON_KEY,options),email=randomUUID()+'@example.invalid',password='Local-'+randomUUID()+'-9!';const signup=ok(await client.auth.signUp({email,password,options:{data:{full_name:name}}}));assert.ok(signup.session);ok(await client.rpc('complete_onboarding',{requested_role:role==='admin'?'student':role,sace_number:role==='sace_tutor'?'TEST-SACE':'',policy_accepted:true,tutor_agreement_accepted:role==='sace_tutor'}));if(role==='student')ok(await client.auth.updateUser({data:{learner_study_profile:{grade:'Grade 11',subjects:['math']}}}));if(role==='admin')ok(await admin.from('users').update({role:'admin'}).eq('id',signup.user.id));return {client,id:signup.user.id,email,password,role};};
  const learner=await account('student','Learner A'),tutor=await account('sace_tutor','Tutor A'),parent=await account('parent','Parent A'),offender=await account('student','Same Name'),other=await account('student','Same Name'),moderator=await account('admin','Moderator A'),pending=await account('sace_tutor','Pending Tutor');
  ok(await admin.from('users').update({role:'sace_tutor',is_verified:true}).eq('id',tutor.id));ok(await admin.from('tutor_profiles').update({is_verified:true,is_active:true}).eq('user_id',tutor.id));
- for(const client of [anon,learner.client,tutor.client,parent.client,moderator.client]){for(const table of ['forum_posts','forum_comments']){assert.equal((await client.from(table).select('author_email').limit(1)).error?.code,'42501');assert.equal((await client.from(table).insert({id:randomUUID()})).error?.code,'42501');assert.equal((await client.from(table).update({id:randomUUID()}).eq('id',randomUUID())).error?.code,'42501');}assert.equal((await client.rpc('submit_forum_comment',{target_post:randomUUID(),comment_text:'Legacy raw access',client_request_id:randomUUID()})).error?.code,'42501');}
- assert.equal((await anon.rpc('forum_list_v2')).error?.code,'42501');assert.equal((await pending.client.rpc('forum_list_v2')).error?.code,'42501');
+ if(additiveOnly){
+  console.log('ADDITIVE COMPATIBILITY: legacy and new clients, loopback only');
+  assert.equal((await anon.from('forum_posts').select('id').limit(1)).error?.code,'42501');
+  const legacy=ok(await learner.client.from('forum_posts').insert({title:'Synthetic old-client discussion',body:'Disposable compatibility question',category:'General',university_tag:null,author_email:learner.email,author_name:'Learner A',author_id:learner.id,likes:0,liked_by:[],comment_count:0,is_flagged:false,is_removed:false,is_pinned:false,created_at:new Date().toISOString()}).select('id').single());
+  const legacyComment=ok(await tutor.client.rpc('submit_forum_comment',{target_post:legacy.id,comment_text:'Synthetic old-client tutor reply',client_request_id:randomUUID()}));
+  assert.ok(legacyComment);
+  assert.ok(ok(await parent.client.from('forum_posts').select('id').eq('id',legacy.id)).some(x=>x.id===legacy.id));
+  const safe=ok(await parent.client.rpc('forum_page_v2',{p_post:legacy.id}));assert.equal(safe[0].author_name,'Learner A');assert.equal(Number(safe[0].comment_count),1);assert.ok(!('author_email' in safe[0]));
+  const safeReply=ok(await parent.client.rpc('forum_reply_page_v2',{p_post:legacy.id}));assert.equal(safeReply[0].author_name,'Tutor A');assert.ok(!('author_id' in safeReply[0])&&!('author_email' in safeReply[0]));
+  const newPost=ok(await parent.client.rpc('forum_create_v2',{p_title:'Synthetic new API topic',p_body:'Compatible with older clients',p_category:'General',p_university:null,p_request:randomUUID()}));
+  assert.ok(ok(await learner.client.from('forum_posts').select('id').eq('id',newPost.id)).some(x=>x.id===newPost.id));
+  const newReply=ok(await tutor.client.rpc('forum_reply_v2',{p_post:newPost.id,p_body:'Synthetic new API reply',p_request:randomUUID()}));
+  assert.ok(ok(await learner.client.from('forum_comments').select('id').eq('id',newReply.id)).some(x=>x.id===newReply.id));
+  // Control: the mirrored pre-cutover raw publication really emits a synthetic event to an eligible signed-in subscriber.
+  await parent.client.realtime.setAuth((await parent.client.auth.getSession()).data.session.access_token);
+  let signal,observed,readyResolve,readyReject;const event=new Promise(resolve=>{signal=resolve;});const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});
+  const readyTimer=setTimeout(()=>readyReject(Error('Additive Realtime replication readiness unavailable')),20000);
+  // A WebSocket join can precede replication readiness; use the confirmed system event.
+  const ch=parent.client.channel('additive-compatibility-'+randomUUID()).on('system',{},payload=>{if(payload.extension==='postgres_changes'&&payload.status==='ok'){clearTimeout(readyTimer);readyResolve();}}).on('postgres_changes',{event:'INSERT',schema:'public',table:'forum_posts'},payload=>{if(payload.new?.title==='Synthetic realtime compatibility topic'){observed=payload.new.id;signal();}});
+  let eventTimer;
+  try{
+   ch.subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){clearTimeout(readyTimer);readyReject(Error('Additive Realtime subscription '+status));}});await ready;
+   const sent=ok(await learner.client.rpc('forum_create_v2',{p_title:'Synthetic realtime compatibility topic',p_body:'Synthetic publication control',p_category:'General',p_university:null,p_request:randomUUID()}));
+   await Promise.race([event,new Promise((_,reject)=>{eventTimer=setTimeout(()=>reject(Error('Expected local pre-cutover raw event did not arrive')),20000);})]);assert.equal(observed,sent.id);
+  }finally{clearTimeout(readyTimer);clearTimeout(eventTimer);await parent.client.removeChannel(ch);}
+  console.log('PASS: actual disposable additive phase preserves old signed-in reads/post/comments and raw subscription, new named APIs and no anonymous SELECT. No production data or provider calls.');return;
+ }
+  for(const client of [anon,learner.client,tutor.client,parent.client,moderator.client]){for(const table of ['forum_posts','forum_comments']){assert.equal((await client.from(table).select('author_email').limit(1)).error?.code,'42501');assert.equal((await client.from(table).insert({id:randomUUID()})).error?.code,'42501');assert.equal((await client.from(table).update({id:randomUUID()}).eq('id',randomUUID())).error?.code,'42501');}assert.equal((await client.rpc('submit_forum_comment',{target_post:randomUUID(),comment_text:'Legacy raw access',client_request_id:randomUUID()})).error?.code,'42501');}
+ // Local Realtime after the cutover: explicit absence of publication verified in migration, and no raw event reaches a signed-in subscriber.
+ await parent.client.realtime.setAuth((await parent.client.auth.getSession()).data.session.access_token);
+ const rawEvents=[];let denied=false;const rawChannel=parent.client.channel('cutover-raw-'+randomUUID()).on('postgres_changes',{event:'INSERT',schema:'public',table:'forum_posts'},payload=>rawEvents.push(payload.new?.id));
+ try{
+  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Cutover Realtime handshake timed out')),10000);rawChannel.subscribe((status)=>{if(status==='SUBSCRIBED'){clearTimeout(timer);resolve();}else if(status==='CHANNEL_ERROR'){denied=true;clearTimeout(timer);resolve();}else if(status==='TIMED_OUT'){clearTimeout(timer);reject(Error('Cutover Realtime handshake timed out'));}});});
+  ok(await other.client.rpc('forum_create_v2',{p_title:'Synthetic cutover raw event control',p_body:'Named API posting must not broadcast raw identity',p_category:'General',p_university:null,p_request:randomUUID()}));
+  await new Promise(resolve=>setTimeout(resolve,1500));assert.deepEqual(rawEvents,[]);
+  console.log('PASS: native raw forum Realtime publication removed and no signed-in raw INSERT delivery (subscription '+(denied?'denied':'no payload')+').');
+ }finally{await parent.client.removeChannel(rawChannel);}
+  assert.equal((await anon.rpc('forum_list_v2')).error?.code,'42501');assert.equal((await pending.client.rpc('forum_list_v2')).error?.code,'42501');
  const args={p_title:'How do I apply to university?',p_body:'I would like official application guidance.',p_category:'University Questions',p_university:null,p_request:randomUUID()};
  const post=ok(await learner.client.rpc('forum_create_v2',args));assert.equal(post.duplicate,false);assert.equal(ok(await learner.client.rpc('forum_create_v2',args)).duplicate,true);
  assert.ok((await learner.client.rpc('forum_create_v2',{...args,p_request:randomUUID(),p_body:'Email me at synthetic@example.invalid'})).error);
