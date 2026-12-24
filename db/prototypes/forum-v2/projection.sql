@@ -11,7 +11,7 @@ revoke all on function smartbridge_private.forum_member_allowed(uuid) from publi
 
 create function smartbridge_private.forum_member_name(actor uuid) returns text
 language sql stable security definer set search_path='' as $$
- select coalesce((select case when length(btrim(u.full_name)) between 1 and 120 and btrim(u.full_name) !~ '[@]|https?://' then btrim(u.full_name) end from public.users u where u.id=actor),'Community member');
+ select coalesce(smartbridge_private.community_username_for(actor),'Community member');
 $$;
 revoke all on function smartbridge_private.forum_member_name(uuid) from public,anon,authenticated;
 -- A contribution without a valid linked display name is unavailable to members.
@@ -69,12 +69,12 @@ end;$$;
 revoke all on function smartbridge_private.report_forum_item_v2(text,uuid,text,text) from public,anon,authenticated;
 grant execute on function smartbridge_private.report_forum_item_v2(text,uuid,text,text) to authenticated;
 
-create function smartbridge_private.forum_moderation_queue_v2() returns table(report_id uuid,kind text,target_id uuid,post_id uuid,target_author_id uuid,target_author_name text,reason text,details text,created_at timestamptz,content text)
+create function smartbridge_private.forum_moderation_queue_v2() returns table(report_id uuid,kind text,target_id uuid,post_id uuid,target_account_ref uuid,target_username text,reason text,details text,created_at timestamptz,content text)
 language plpgsql stable security definer set search_path='' as $$
 begin
- if not smartbridge_private.is_admin(auth.uid()) then raise exception 'Administrator required' using errcode='42501';end if;
- return query select r.id,r.kind,r.target_id,r.post_id,r.target_author_id,smartbridge_private.forum_member_name(r.target_author_id),r.reason,r.details,r.created_at,
- case when r.kind='post' then p.body else c.body end from smartbridge_private.forum_item_reports r left join public.forum_posts p on p.id=r.target_id and r.kind='post' left join public.forum_comments c on c.id=r.target_id and r.kind='reply' where r.status='pending' order by r.created_at,r.id limit 100;
+ if not smartbridge_private.has_staff_permission('forum_moderation') then raise exception 'Forum moderation permission required' using errcode='42501';end if;
+ return query select r.id,r.kind,r.target_id,r.post_id,i.moderation_ref,i.username,r.reason,r.details,r.created_at,
+ case when r.kind='post' then p.body else c.body end from smartbridge_private.forum_item_reports r left join smartbridge_private.community_identity i on i.user_id=r.target_author_id left join public.forum_posts p on p.id=r.target_id and r.kind='post' left join public.forum_comments c on c.id=r.target_id and r.kind='reply' where r.status='pending' order by r.created_at,r.id limit 100;
 end;$$;
 revoke all on function smartbridge_private.forum_moderation_queue_v2() from public,anon,authenticated;
 grant execute on function smartbridge_private.forum_moderation_queue_v2() to authenticated;
@@ -83,7 +83,7 @@ create function smartbridge_private.decide_forum_report_v2(p_report uuid,p_decis
 language plpgsql security definer set search_path='' as $$
 declare r smartbridge_private.forum_item_reports; changed integer;
 begin
- if not smartbridge_private.is_admin(auth.uid()) then raise exception 'Administrator required' using errcode='42501';end if;
+ if not smartbridge_private.has_staff_permission('forum_moderation') then raise exception 'Forum moderation permission required' using errcode='42501';end if;
  if p_decision is null or p_decision not in ('removed','dismissed') or length(trim(coalesce(p_reason,''))) not between 10 and 500 then raise exception 'Decision and reason required';end if;
  select * into r from smartbridge_private.forum_item_reports x where x.id=p_report for update;
  if r.id is null or r.status<>'pending' then raise exception 'Report unavailable';end if;
@@ -109,7 +109,7 @@ returns table(id uuid,title text,body text,category text,university_tag text,aut
 language sql stable security invoker set search_path='' as $$select * from smartbridge_private.forum_list_v2($1,$2,$3)$$;
 create function public.report_forum_item_v2(p_kind text,p_id uuid,p_reason text,p_details text default '') returns jsonb
 language sql security invoker set search_path='' as $$select smartbridge_private.report_forum_item_v2($1,$2,$3,$4)$$;
-create function public.forum_moderation_queue_v2() returns table(report_id uuid,kind text,target_id uuid,post_id uuid,target_author_id uuid,target_author_name text,reason text,details text,created_at timestamptz,content text)
+create function public.forum_moderation_queue_v2() returns table(report_id uuid,kind text,target_id uuid,post_id uuid,target_account_ref uuid,target_username text,reason text,details text,created_at timestamptz,content text)
 language sql stable security invoker set search_path='' as $$select * from smartbridge_private.forum_moderation_queue_v2()$$;
 create function public.decide_forum_report_v2(p_report uuid,p_decision text,p_reason text) returns boolean
 language sql security invoker set search_path='' as $$select smartbridge_private.decide_forum_report_v2($1,$2,$3)$$;

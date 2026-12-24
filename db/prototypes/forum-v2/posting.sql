@@ -21,7 +21,7 @@ $$;
 revoke all on function smartbridge_private.forum_body_allowed(text,integer) from public,anon,authenticated;
 create or replace function smartbridge_private.forum_member_name(actor uuid) returns text
 language sql stable security definer set search_path='' as $$
- select coalesce((select case when length(btrim(u.full_name)) between 1 and 120 and btrim(u.full_name) !~ '[@]|https?://' and smartbridge_private.forum_body_allowed(u.full_name,120) then btrim(u.full_name) end from public.users u where u.id=actor),'Community member');
+ select coalesce(smartbridge_private.community_username_for(actor),'Community member');
 $$;
 revoke all on function smartbridge_private.forum_member_name(uuid) from public,anon,authenticated;
 
@@ -34,7 +34,7 @@ begin
  if not smartbridge_private.forum_member_allowed(auth.uid()) then raise exception 'Active forum member required' using errcode='42501';end if;
  if p_request is null or not coalesce(smartbridge_private.forum_body_allowed(p_title,120),false) or not coalesce(smartbridge_private.forum_body_allowed(p_body,5000),false) or p_category is null or p_category not in ('University Questions','NBT Prep','Course Choices','Bursaries','General') or length(coalesce(p_university,''))>80 then raise exception 'Use a valid category and keep private contact details out of your post';end if;
  select * into actor from public.users u where u.id=auth.uid();name:=smartbridge_private.forum_member_name(actor.id);
- if name='Community member' then raise exception 'A valid account name is required before posting';end if;
+ if name='Community member' then raise exception 'A community username is required before posting';end if;
  perform pg_advisory_xact_lock(hashtextextended('forum-post:'||actor.id::text,0));
  select * into posted from public.forum_posts p where p.author_id=actor.id and p.client_request_id=p_request;
  if found then if posted.title<>btrim(p_title) or posted.body<>btrim(p_body) or posted.category<>p_category or posted.university_tag is distinct from nullif(btrim(coalesce(p_university,'')),'') then raise exception 'Request reference already used';end if;return jsonb_build_object('id',posted.id,'duplicate',true);end if;
@@ -65,7 +65,7 @@ declare actor public.users;prior public.forum_comments;posted public.forum_comme
 begin
  if not smartbridge_private.forum_member_allowed(auth.uid()) then raise exception 'Active forum member required' using errcode='42501';end if;
  if p_request is null or not coalesce(smartbridge_private.forum_body_allowed(p_body,5000),false) then raise exception 'Keep private contact information out of your reply';end if;
- select * into actor from public.users u where u.id=auth.uid();name:=smartbridge_private.forum_member_name(actor.id);if name='Community member' then raise exception 'A valid account name is required before posting';end if;
+ select * into actor from public.users u where u.id=auth.uid();name:=smartbridge_private.forum_member_name(actor.id);if name='Community member' then raise exception 'A community username is required before posting';end if;
  perform pg_advisory_xact_lock(hashtextextended('forum-reply:'||actor.id::text,0));
  select * into prior from public.forum_comments c where c.author_id=actor.id and c.client_request_id=p_request;
  if found then if prior.post_id<>p_post::text or prior.body<>btrim(p_body) then raise exception 'Request reference already used';end if;return jsonb_build_object('id',prior.id,'duplicate',true);end if;
@@ -169,30 +169,30 @@ create function public.forum_item_action_v2(p_kind text,p_id uuid,p_action text,
 revoke all on function public.forum_item_action_v2(text,uuid,text,text) from public,anon,authenticated;grant execute on function public.forum_item_action_v2(text,uuid,text,text) to authenticated;
 
 -- Restore is discoverable after navigation/reload. Only authorized moderators see the exact account reference.
-create function smartbridge_private.forum_suspended_members_v2() returns table(report_id uuid,target_author_id uuid,target_author_name text,reason text,suspended_at timestamptz)
+create function smartbridge_private.forum_suspended_members_v2() returns table(report_id uuid,target_account_ref uuid,target_username text,reason text,suspended_at timestamptz)
 language plpgsql stable security definer set search_path='' as $$
 begin
  if not smartbridge_private.is_admin(auth.uid()) then raise exception 'Administrator required' using errcode='42501';end if;
- return query select a.report_id,s.user_id,smartbridge_private.forum_member_name(s.user_id),s.reason,s.suspended_at
- from smartbridge_private.forum_suspensions s join lateral (select h.report_id from smartbridge_private.forum_suspension_audit h where h.user_id=s.user_id and h.action='suspend' order by h.acted_at desc,h.id desc limit 1) a on true
+ return query select a.report_id,i.moderation_ref,i.username,s.reason,s.suspended_at
+ from smartbridge_private.forum_suspensions s left join smartbridge_private.community_identity i on i.user_id=s.user_id join lateral (select h.report_id from smartbridge_private.forum_suspension_audit h where h.user_id=s.user_id and h.action='suspend' order by h.acted_at desc,h.id desc limit 1) a on true
  order by s.suspended_at desc,s.user_id limit 100;
 end;$$;
 revoke all on function smartbridge_private.forum_suspended_members_v2() from public,anon,authenticated;grant execute on function smartbridge_private.forum_suspended_members_v2() to authenticated;
-create function public.forum_suspended_members_v2() returns table(report_id uuid,target_author_id uuid,target_author_name text,reason text,suspended_at timestamptz) language sql stable security invoker set search_path='' as $$select * from smartbridge_private.forum_suspended_members_v2()$$;
+create function public.forum_suspended_members_v2() returns table(report_id uuid,target_account_ref uuid,target_username text,reason text,suspended_at timestamptz) language sql stable security invoker set search_path='' as $$select * from smartbridge_private.forum_suspended_members_v2()$$;
 revoke all on function public.forum_suspended_members_v2() from public,anon,authenticated;grant execute on function public.forum_suspended_members_v2() to authenticated;
 
 -- Preserve historical flags for operations reviewers during the coordinated cutover.
-create function smartbridge_private.forum_legacy_flags_v2() returns table(id uuid,kind text,title text,body text,author_name text,author_id uuid,category text,flag_reason text,created_at timestamptz)
+create function smartbridge_private.forum_legacy_flags_v2() returns table(id uuid,kind text,title text,body text,username text,account_ref uuid,category text,flag_reason text,created_at timestamptz)
 language plpgsql stable security definer set search_path='' as $$
 begin
  if not smartbridge_private.is_admin(auth.uid()) then raise exception 'Administrator required' using errcode='42501';end if;
  return query select x.* from (
-  select p.id,'post'::text as kind,p.title,p.body,smartbridge_private.forum_member_name(p.author_id),p.author_id,p.category,p.flag_reason,p.created_at from public.forum_posts p where p.is_flagged is true and p.is_removed is not true
-  union all select c.id,'reply'::text,p.title,c.body,smartbridge_private.forum_member_name(c.author_id),c.author_id,p.category,c.flag_reason,c.created_at from public.forum_comments c join public.forum_posts p on p.id::text=c.post_id where c.is_flagged is true and c.is_removed is not true
+  select p.id,'post'::text as kind,p.title,p.body,smartbridge_private.community_username_for(p.author_id),i.moderation_ref,p.category,p.flag_reason,p.created_at from public.forum_posts p left join smartbridge_private.community_identity i on i.user_id=p.author_id where p.is_flagged is true and p.is_removed is not true
+  union all select c.id,'reply'::text,p.title,c.body,smartbridge_private.community_username_for(c.author_id),i.moderation_ref,p.category,c.flag_reason,c.created_at from public.forum_comments c join public.forum_posts p on p.id::text=c.post_id left join smartbridge_private.community_identity i on i.user_id=c.author_id where c.is_flagged is true and c.is_removed is not true
  ) x order by x.created_at desc,x.id limit 100;
 end;$$;
 revoke all on function smartbridge_private.forum_legacy_flags_v2() from public,anon,authenticated;grant execute on function smartbridge_private.forum_legacy_flags_v2() to authenticated;
-create function public.forum_legacy_flags_v2() returns table(id uuid,kind text,title text,body text,author_name text,author_id uuid,category text,flag_reason text,created_at timestamptz) language sql stable security invoker set search_path='' as $$select * from smartbridge_private.forum_legacy_flags_v2()$$;
+create function public.forum_legacy_flags_v2() returns table(id uuid,kind text,title text,body text,username text,account_ref uuid,category text,flag_reason text,created_at timestamptz) language sql stable security invoker set search_path='' as $$select * from smartbridge_private.forum_legacy_flags_v2()$$;
 revoke all on function public.forum_legacy_flags_v2() from public,anon,authenticated;grant execute on function public.forum_legacy_flags_v2() to authenticated;
 create function smartbridge_private.forum_resolve_legacy_flag_v2(p_kind text,p_id uuid,p_decision text,p_reason text) returns boolean
 language plpgsql security definer set search_path='' as $$

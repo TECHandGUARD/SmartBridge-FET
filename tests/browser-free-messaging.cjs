@@ -11,7 +11,7 @@ const {randomUUID}=require('node:crypto');
   browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
   const people=['student','tutor','parent'].map((role,i)=>({id:`00000000-0000-4000-8000-00000000010${i+1}`,role,email:role+'@example.test',full_name:'Test '+role,onboarding_complete:true,is_active:true}));
   const messages=[],attempts=[],errors=[],comments=[],commentAttempts=[];let loseAcknowledgement=true,loseCommentAcknowledgement=true;
-  const forumPost={id:randomUUID(),title:'Free community question',body:'Ordinary forum discussion body',category:'General',author_id:people[0].id,author_name:people[0].full_name,author_email:people[0].email,comment_count:0,is_removed:false,created_at:new Date().toISOString(),liked_by:[]};
+  const forumPost={id:randomUUID(),title:'Free community question',body:'Ordinary forum discussion body',category:'General',author_id:people[0].id,author_name:'student_owl',author_email:people[0].email,comment_count:0,is_removed:false,created_at:new Date().toISOString(),liked_by:[]};
   async function open(user,width){
    const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage();
    page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));
@@ -26,11 +26,12 @@ const {randomUUID}=require('node:crypto');
     if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?user:[user];
     if(url.pathname==='/rest/v1/tutor_profiles')data={id:'profile',user_id:user.id,is_verified:true,is_active:true,subjects:['Mathematics'],grades:['Grade 12'],metadata:{}};
     if(['/rest/v1/forum_posts','/rest/v1/forum_comments','/rest/v1/rpc/submit_forum_comment'].includes(url.pathname))throw Error('Legacy raw forum call');
+    if(url.pathname.endsWith('/rpc/my_community_username_v1'))data={username:user.role+'_owl',can_change_after:'2027-01-24T00:00:00Z'};
     if(url.pathname==='/rest/v1/rpc/forum_page_v2'){const {author_email,author_id,...safe}=forumPost;data=[{...safe,is_mine:author_id===user.id,viewer_liked:false}];}
     if(url.pathname==='/rest/v1/rpc/forum_reply_page_v2')data=comments.map(({author_email,author_id,client_request_id,...safe})=>({...safe,is_mine:author_id===user.id,viewer_liked:false}));
     if(url.pathname==='/rest/v1/rpc/forum_reply_v2'){
       commentAttempts.push(args);let saved=comments.find(c=>c.client_request_id===args.p_request);
-      if(!saved){saved={id:randomUUID(),body:args.p_body,author_id:user.id,author_name:user.full_name,client_request_id:args.p_request,created_at:new Date().toISOString(),likes:0};comments.push(saved);forumPost.comment_count=comments.length;}
+      if(!saved){saved={id:randomUUID(),body:args.p_body,author_id:user.id,author_name:user.role+'_owl',client_request_id:args.p_request,created_at:new Date().toISOString(),likes:0};comments.push(saved);forumPost.comment_count=comments.length;}
       data={id:saved.id,duplicate:commentAttempts.length>1};
       if(loseCommentAcknowledgement){loseCommentAcknowledgement=false;status=503;data={message:'Reply connection failure'};}
     }

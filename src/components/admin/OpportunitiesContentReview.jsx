@@ -585,8 +585,8 @@ export default function OpportunitiesContentReview() {
                 <Badge className="bg-orange-100 text-orange-700 mb-2">Flagged</Badge>
                 <p className="font-semibold">{post.title}</p>
                 <p className="text-sm text-muted-foreground mt-1 line-clamp-3">{post.body}</p>
-                <p className="text-xs text-muted-foreground mt-1">By: {post.author_name || 'Unknown'} · {post.kind === 'reply' ? 'Reply' : 'Post'} · {post.category || 'General'}</p>
-                <p className="text-xs text-muted-foreground break-all">Account reference: {post.author_id || 'Unavailable'}</p>
+                <p className="text-xs text-muted-foreground mt-1">By: {post.username || 'Username unavailable'} · {post.kind === 'reply' ? 'Reply' : 'Post'} · {post.category || 'General'}</p>
+                <p className="text-xs text-muted-foreground break-all">Account reference: {post.account_ref || 'Unavailable'}</p>
                 {post.flag_reason && <p className="text-xs text-orange-600 mt-1">Reason: {post.flag_reason}</p>}
                 <div className="flex gap-2 mt-3">
                   <Button size="sm" variant="destructive" className="gap-1.5" onClick={() => resolveFlaggedItem(post,'remove')}>

@@ -12,6 +12,62 @@ import {Switch} from '@/components/ui/switch';
 import {Label} from '@/components/ui/label';
 import {Loader2,Lock,Unlock,Plus,X} from 'lucide-react';
 import {toast} from 'sonner';
+import {loadStudyImageMode} from '@/components/study/StudyImages';
+// This finance control deliberately uses the same audited server RPC as Study moderation.
+// Generic per-email overrides must never bypass the organization-wide image lock.
+function StudyRoomImageFeature() {
+  const [mode, setMode] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [decision, setDecision] = useState(null);
+  const [reason, setReason] = useState('');
+  const load = async () => {
+    setLoading(true);
+    try { setMode(await loadStudyImageMode()); }
+    catch { setMode(null); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { void load(); }, []);
+  const save = async event => {
+    event.preventDefault();
+    if (decision === null || !reason.trim() || saving) return;
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.rpc('set_study_image_controls', {
+        allow_uploads: decision, allow_peer_reads: decision, reason: reason.trim()
+      });
+      if (error || data !== true) throw new Error('Image control was not saved.');
+      setDecision(null);
+      setReason('');
+      await load();
+      toast.success('Study Room image feature updated');
+    } catch {
+      toast.error('Could not update image sharing. Check administrator access and retry.');
+    } finally { setSaving(false); }
+  };
+  const canManage = mode && Object.hasOwn(mode, 'reserved_bytes');
+  const status = mode ? (mode.uploads_enabled && mode.peer_reads_enabled ? 'Active' : !mode.uploads_enabled && !mode.peer_reads_enabled ? 'Locked' : 'Partially restricted') : 'Unavailable';
+  return <Card><CardContent className="p-4 space-y-3">
+    <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-sm">Study Room Image Sharing</h3>{!loading && <Badge variant="outline">{status}</Badge>}</div>
+    <p className="text-xs text-muted-foreground">Global financial and safety control. Locking stops new image uploads and learner downloads, not text conversations. Authorized moderators retain evidence; previously downloaded images cannot be recalled.</p>
+    {loading ? <p role="status">Checking image controls…</p> : !mode ? <p role="alert" className="text-xs">Image controls are unavailable. Refresh after the Study Room backend is ready.</p> : <>
+      <p className="text-xs">Uploads: {mode.uploads_enabled ? 'Enabled' : 'Paused'} · Learner image viewing: {mode.peer_reads_enabled ? 'Enabled' : 'Paused'}</p>
+      {canManage && <p className="text-xs text-muted-foreground">Reserved: {(Number(mode.reserved_bytes)/1000000).toFixed(2)} MB / 100 MB pilot. Reserved storage is not the monthly transfer allowance.</p>}
+      {!canManage && <p className="text-xs">Full administrator access is required to change this feature.</p>}
+      {canManage && (decision === null ? <div className="flex flex-wrap gap-2">
+        {status !== 'Locked' && <Button type="button" variant="outline" size="sm" onClick={() => {setDecision(false);setReason('');}}>Lock image sharing</Button>}
+        {status !== 'Active' && <Button type="button" variant="outline" size="sm" onClick={() => {setDecision(true);setReason('');}}>Unlock image sharing</Button>}
+        <Button type="button" variant="ghost" size="sm" onClick={() => void load()}>Refresh image status</Button>
+      </div> : <form onSubmit={save} className="space-y-2">
+        <Label htmlFor="study-image-feature-reason">Reason for feature change</Label>
+        <Input id="study-image-feature-reason" required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} disabled={saving} placeholder="e.g. Review company transfer allowance"/>
+        <div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setDecision(null)}>Cancel feature change</Button><Button type="submit" size="sm" disabled={saving || !reason.trim()}>{decision ? 'Confirm unlock' : 'Confirm lock'}</Button></div>
+      </form>)}
+    </>}
+    {!loading && !mode && <Button type="button" variant="outline" size="sm" onClick={() => void load()}>Retry image controls</Button>}
+  </CardContent></Card>;
+}
+
 const DEFAULT_FEATURES = [{
   feature_key: 'quiz',
   label: 'Practice Quizzes',
@@ -30,7 +86,7 @@ const DEFAULT_FEATURES = [{
 }, {
   feature_key: 'forum',
   label: 'Community Forum',
-  description: 'Public discussion forum',
+  description: 'Signed-in community discussion forum',
   is_enabled: true
 }, {
   feature_key: 'resources_library',
@@ -146,7 +202,7 @@ function FeatureControls(){
  const dirtyOverrides=flag&&draft&&['enabled_for_emails','disabled_for_emails'].some(k=>JSON.stringify(draft[k])!==JSON.stringify(flag[k]||[]));
  const disabled=saving||state!=='ready';
  return <section aria-label="Feature access controls" className="space-y-4 min-w-0">
-  <div className="rounded-lg border p-3 text-sm space-y-1"><p className="font-semibold">Access controls checked against the application and database</p><p>Opportunities is connected to its release gate and protected catalogue. Other switches are not yet connected end to end, so changing them would not guarantee access is locked.</p></div>
+  <div className="rounded-lg border p-3 text-sm space-y-1"><p className="font-semibold">Access controls checked against the application and database</p><p>Opportunities is connected to its release gate and protected catalogue. Study Room image sharing has its own server-enforced financial control. Other switches are not yet connected end to end, so changing them would not guarantee access is locked.</p></div>
   {state==='loading'?<div role="status" className="flex items-center gap-2 py-4"><Loader2 className="h-5 w-5 animate-spin"/>Loading access settings…</div>:state==='error'?<Card><CardContent className="py-4 space-y-2"><p role="alert">Access settings could not be loaded. No default status is assumed.</p><Button variant="outline" onClick={load}>Retry settings</Button></CardContent></Card>:flag&&draft&&<Card className="min-w-0">
    <CardHeader className="space-y-2"><div className="flex flex-wrap items-center justify-between gap-3"><CardTitle className="text-lg">Student Opportunities</CardTitle><Badge variant="outline">Connected access control</Badge></div>
    <p className="text-sm text-muted-foreground">The default applies to eligible accounts. Premium or trial access and role requirements still apply. Specific user blocks take precedence over allows.</p>
@@ -164,6 +220,7 @@ function FeatureControls(){
     <Button disabled={disabled||!dirtyOverrides} onClick={()=>void save({enabled_for_emails:draft.enabled_for_emails,disabled_for_emails:draft.disabled_for_emails})}>Save user overrides</Button>
    </CardContent>
   </Card>}
+  <StudyRoomImageFeature/>
   <Card><CardHeader><CardTitle className="text-lg">Controls awaiting server enforcement</CardTitle><p className="text-sm text-muted-foreground">These are not currently verified security controls. Existing settings are preserved; no unsupported switch is changed here.</p></CardHeader><CardContent><ul className="grid gap-3 sm:grid-cols-2">{DEFAULT_FEATURES.filter(f=>f.feature_key!=='opportunities').map(f=><li key={f.feature_key} className="min-w-0 rounded border p-3"><p className="font-medium text-sm">{f.label}</p><Badge variant="secondary" className="mt-1 whitespace-normal">Not connected to access enforcement</Badge></li>)}</ul><p className="mt-3 text-xs text-muted-foreground">Any additional stored custom switches remain unchanged and require verification before they are used as access controls.</p></CardContent></Card>
  </section>;
 }
