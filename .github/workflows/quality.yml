@@ -59,6 +59,7 @@ jobs:
       - run: node tests/browser-study-assistant-safety.cjs
       - run: node tests/browser-hub-role-navigation.cjs
       - run: node tests/browser-forum-community-navigation.cjs
+      - run: node tests/browser-tutor-credential-copy.cjs
       - run: node tests/browser-mobile-nav-labels.cjs
       - run: node tests/browser-personal-study-planner.cjs
       - run: node tests/browser-admin-security-status.cjs

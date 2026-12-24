@@ -221,13 +221,13 @@ function TutorVerificationBadgeImplementation({
         <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 dark:text-green-400" />
         <div>
           <p className="text-sm font-semibold text-green-800 dark:text-green-300">
-            {profile?.sace_number ? 'SACE Verified Tutor' : 'Verified Tutor'}
+            SmartBridge tutor profile reviewed
           </p>
           <p className="text-xs text-green-600 dark:text-green-400">
-            {profile?.sace_number ? `Your SACE number ${profile.sace_number} has been verified.` : 'Your tutor profile has been verified by admin.'}
+            {profile?.sace_number ? 'Your profile has been reviewed by SmartBridge. This status alone is not confirmation of current SACE professional standing.' : 'Your tutor profile has been reviewed and approved by SmartBridge.'}
           </p>
         </div>
-        <Badge className="bg-green-100 text-green-700 ml-auto dark:bg-green-950/30 dark:text-green-300">✓ Verified</Badge>
+        <Badge className="bg-green-100 text-green-700 ml-auto dark:bg-green-950/30 dark:text-green-300">✓ Reviewed</Badge>
       </div>;
   }
   if ((profile?.sace_number || applicationStatus?.status === 'pending') && !profile?.is_verified) {
@@ -258,7 +258,7 @@ function TutorVerificationBadgeImplementation({
           <p className="text-sm font-semibold text-red-800 dark:text-red-300">Verification Rejected</p>
         </div>
         <p className="text-xs text-red-700 dark:text-red-400">
-          Your SACE verification was not approved.
+          Your submitted SACE registration was not approved in the SmartBridge review.
           {applicationStatus.admin_notes && ` Reason: ${applicationStatus.admin_notes}`}
         </p>
         <p className="text-[10px] text-red-600 dark:text-red-400 mt-1">
@@ -270,14 +270,14 @@ function TutorVerificationBadgeImplementation({
       <CardHeader className="pb-3">
         <div className="flex items-center gap-2">
           <CardTitle className="text-sm font-playfair flex items-center gap-2">
-            <Shield className="w-4 h-4 text-primary" /> Get SACE Verified
+            <Shield className="w-4 h-4 text-primary" /> Submit SACE registration for review
           </CardTitle>
           <Badge variant="outline" className="text-[9px] text-muted-foreground flex items-center gap-1">
             <Shield className="w-3 h-3 text-green-500" /> Secure
           </Badge>
         </div>
         <p className="text-xs text-muted-foreground">
-          Verified tutors get a verification badge and higher placement in search results.
+          SmartBridge reviews tutor profiles. An official professional-standing check is separate from profile approval.
         </p>
       </CardHeader>
       <CardContent className="space-y-3">

@@ -40,7 +40,7 @@ const roles = [
     color: 'from-blue-50 to-indigo-50',
     border: 'border-blue-200',
     iconBg: 'bg-blue-100 text-blue-700',
-    features: ['Upload study materials', 'Manage students', 'SACE verification badge', 'Earnings tracker'],
+    features: ['Upload study materials', 'Manage students', 'Tutor profile review', 'Earnings tracker'],
   },
 ];
 
