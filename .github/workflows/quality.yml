@@ -60,6 +60,7 @@ jobs:
       - run: node tests/browser-hub-role-navigation.cjs
       - run: node tests/browser-forum-community-navigation.cjs
       - run: node tests/browser-forum-secure-prototype.cjs
+      - run: node tests/browser-forum-pagination-prototype.cjs
       - run: node tests/browser-mobile-nav-labels.cjs
       - run: node tests/browser-personal-study-planner.cjs
       - run: node tests/browser-admin-security-status.cjs

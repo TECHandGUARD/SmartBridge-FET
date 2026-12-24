@@ -26,8 +26,8 @@ const {randomUUID}=require('node:crypto');
     if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?user:[user];
     if(url.pathname==='/rest/v1/tutor_profiles')data={id:'profile',user_id:user.id,is_verified:true,is_active:true,subjects:['Mathematics'],grades:['Grade 12'],metadata:{}};
     if(['/rest/v1/forum_posts','/rest/v1/forum_comments','/rest/v1/rpc/submit_forum_comment'].includes(url.pathname))throw Error('Legacy raw forum call');
-    if(url.pathname==='/rest/v1/rpc/forum_list_v2'){const {author_email,author_id,...safe}=forumPost;data=[{...safe,is_mine:author_id===user.id,viewer_liked:false}];}
-    if(url.pathname==='/rest/v1/rpc/forum_replies_v2')data=comments.map(({author_email,author_id,client_request_id,...safe})=>({...safe,is_mine:author_id===user.id,viewer_liked:false}));
+    if(url.pathname==='/rest/v1/rpc/forum_page_v2'){const {author_email,author_id,...safe}=forumPost;data=[{...safe,is_mine:author_id===user.id,viewer_liked:false}];}
+    if(url.pathname==='/rest/v1/rpc/forum_reply_page_v2')data=comments.map(({author_email,author_id,client_request_id,...safe})=>({...safe,is_mine:author_id===user.id,viewer_liked:false}));
     if(url.pathname==='/rest/v1/rpc/forum_reply_v2'){
       commentAttempts.push(args);let saved=comments.find(c=>c.client_request_id===args.p_request);
       if(!saved){saved={id:randomUUID(),body:args.p_body,author_id:user.id,author_name:user.full_name,client_request_id:args.p_request,created_at:new Date().toISOString(),likes:0};comments.push(saved);forumPost.comment_count=comments.length;}

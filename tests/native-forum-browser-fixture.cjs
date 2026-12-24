@@ -1,6 +1,6 @@
 // A real browser talking only to a disposable native Auth and REST service.
 const assert=require('node:assert/strict');const {spawn}=require('node:child_process');const {randomUUID}=require('node:crypto');const {chromium}=require('playwright');
-module.exports=async function verifyNativeBrowser({url,anonKey,learner,tutor,parent,offender,other,moderator,ok}){
+module.exports=async function verifyNativeBrowser({url,anonKey,learner,tutor,parent,offender,other,moderator,ok,fixtureAdmin}){
  const api=new URL(url);assert.ok(['localhost','127.0.0.1','[::1]'].includes(api.hostname));const base='http://127.0.0.1:5293';
  const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5293','--strictPort'],{env:{...process.env,VITE_SUPABASE_URL:url,VITE_SUPABASE_PUBLISHABLE_KEY:anonKey,VITE_SUPABASE_ANON_KEY:''},stdio:'ignore'});let browser;
  try{
@@ -17,6 +17,22 @@ module.exports=async function verifyNativeBrowser({url,anonKey,learner,tutor,par
   const report=ok(await moderator.client.rpc('forum_moderation_queue_v2')).find(r=>r.target_id===bad.id);assert.equal(report.target_author_id,offender.id);assert.notEqual(report.target_author_id,other.id);
   c=await open(moderator,390);await c.page.getByRole('button',{name:'Moderation queue'}).click();const card=c.page.locator('article').filter({hasText:'Synthetic harmful reply for browser review.'});await card.getByText('Account reference: '+offender.id,{exact:true}).waitFor();await card.getByRole('button',{name:'Review this report'}).click();await c.page.getByLabel('Document your reason').fill('Synthetic native browser moderation action');await c.page.getByRole('button',{name:'Remove reported item'}).click();await c.page.getByRole('button',{name:'Suspend forum access'}).waitFor();await c.page.getByLabel('Document your reason').fill('Synthetic scoped moderation suspension');await c.page.getByRole('button',{name:'Suspend forum access'}).click();await c.page.getByText('Forum access updated.').waitFor();await c.page.reload();await c.page.getByRole('button',{name:'Moderation queue'}).click();await c.page.locator('article').filter({hasText:offender.id}).getByRole('button',{name:'Review suspended access'}).click();await c.page.getByLabel('Document your reason').fill('Synthetic reviewed restoration');await c.page.getByRole('button',{name:'Restore forum access'}).click();await c.page.getByText('Forum access updated.').waitFor();await c.context.close();
   c=await open(parent,320);await c.page.getByRole('button',{name:title,exact:true}).click();await c.page.getByText('Helpful reply by another account with the same name.',{exact:true}).waitFor();assert.equal(await c.page.getByText('Synthetic harmful reply for browser review.',{exact:true}).count(),0);assert.equal(await c.page.getByText('Voluntary tutor guidance: check the official university website.',{exact:true}).count(),1);assert.ok(await c.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await c.context.close();
+  // Insert only disposable, dated synthetic rows with the loopback service client (never a browser key).
+  const older=Array.from({length:125},(_,i)=>({post_id:post.id,body:'Browser pagination reply '+(i+1),author_id:tutor.id,author_email:tutor.email,author_name:'Tutor A',created_at:i===0?null:'2026-12-02T00:00:00Z',is_hidden:i===124,is_removed:i===123}));
+  ok(await fixtureAdmin.from('forum_comments').insert(older));
+  c=await open(parent,320);await c.page.getByRole('button',{name:title,exact:true}).click();
+  await c.page.getByText('Latest replies first',{exact:true}).waitFor();
+  await c.page.getByRole('button',{name:'Load older replies'}).click();
+  await c.page.getByRole('button',{name:'Load older replies'}).click();
+  await c.page.getByText('Browser pagination reply 1',{exact:true}).waitFor();
+  assert.equal(await c.page.getByText('Browser pagination reply 125',{exact:true}).count(),0);
+  assert.equal(await c.page.getByText('Browser pagination reply 124',{exact:true}).count(),0);
+  assert.equal(await c.page.getByRole('button',{name:'Load older replies'}).count(),0);
+  await c.page.getByLabel('Your reply').fill('New guidance remains visible after reading older replies.');
+  await c.page.getByRole('button',{name:'Post reply'}).click();
+  await c.page.getByText('New guidance remains visible after reading older replies.',{exact:true}).waitFor();
+  assert.ok(await c.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await c.context.close();
+  console.log('PASS: real local native browser paged 125+ replies, older and new contribution visible, hidden/removed excluded.');
   assert.deepEqual(raw,[],'No raw forum endpoints or Edge provider calls');assert.deepEqual(errors,[]);assert.ok(ok(await parent.client.rpc('forum_replies_v2',{p_post:post.id})).some(r=>r.id===good.id));assert.ok(!ok(await parent.client.rpc('forum_replies_v2',{p_post:post.id})).some(r=>r.id===bad.id));
   // Third-party fonts/assets are blocked; no external requests leave the browser.
   console.log('PASS: real local Auth and REST browser journey at mobile/tablet/desktop; exact moderator report, removal and scoped suspension/restore, no raw/provider calls.');
