@@ -57,6 +57,7 @@ jobs:
       - run: node tests/browser-lesson-draft-safety.cjs
       - run: node tests/browser-study-assistant-safety.cjs
       - run: node tests/browser-hub-role-navigation.cjs
+      - run: node tests/browser-mobile-nav-labels.cjs
       - run: node tests/browser-personal-study-planner.cjs
       - run: node tests/browser-admin-security-status.cjs
       - run: node tests/browser-account-deletion-reliability.cjs
@@ -69,6 +70,8 @@ jobs:
       - run: node tests/browser-executive-integrity.cjs
       - run: node tests/browser-operations-integrity.cjs
       - run: node tests/browser-tutor-reminder-consent.cjs
+      - run: node tests/browser-tutor-readonly-workspaces.cjs
+      - run: node tests/browser-tutor-schedule-privacy.cjs
       - run: npm run test:e2e:tutors
       - run: npm run test:e2e:lab
       - run: npm run test:e2e:sponsorship

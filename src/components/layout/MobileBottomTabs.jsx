@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { BookOpen, Users, LayoutDashboard, MessageSquare, ClipboardCheck, Home, Star } from 'lucide-react';
-import { getNavigation, isNavigationActive } from '@/lib/navigation';
+import { getNavigation, isNavigationActive, TUTOR_ROLES } from '@/lib/navigation';
+const shortLabel=(label,path,user)=>path==='/communication'?'Connect':path==='/career-hub'?'Careers':path==='/learning-hub'?'Learning':path==='/practice-hub'?(TUTOR_ROLES.includes(user?.role)?'Assessments':'Practice'):label;
 const ICONS = { book: BookOpen, users: Users, dashboard: LayoutDashboard, forum: MessageSquare, practice: ClipboardCheck, home: Home, star: Star };
 export default function MobileBottomTabs({ user }) {
   const location = useLocation();
@@ -10,10 +11,10 @@ export default function MobileBottomTabs({ user }) {
       {primary.map(({ label, path, icon }) => {
         const Icon = ICONS[icon] || Home;
         const active = isNavigationActive(location, path);
-        return <Link key={path} to={path} aria-current={active ? 'page' : undefined}
+        return <Link key={path} to={path} aria-label={label} aria-current={active ? 'page' : undefined}
           className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${active ? 'bg-primary/10 text-primary' : 'text-muted-foreground'}`}>
           <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span className="max-w-full break-words text-center text-[10px] font-semibold leading-tight">{label}</span>
+          <span className="max-w-full whitespace-nowrap text-center text-[10px] font-semibold leading-tight">{shortLabel(label,path,user)}</span>
         </Link>;
       })}
     </div>

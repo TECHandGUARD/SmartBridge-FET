@@ -26,10 +26,8 @@ import ResourceTemplateUploader from '@/components/tutor/ResourceTemplateUploade
 import TutorAvailabilityManager from '@/components/tutor/TutorAvailabilityManager';
 import BookingCalendar from '@/components/tutor/BookingCalendar';
 import MeetingLinks from '@/components/tutor/MeetingLinks';
-import StudentCRM from '@/components/tutor/StudentCRM';
-import TutorStudentProgressChart from '@/components/tutor/TutorStudentProgressChart';
-import TutorEarningsDashboard from '@/components/tutor/TutorEarningsDashboard';
-import TutorBusinessSummary from '@/components/tutor/TutorBusinessSummary';
+import TutorFinanceWorkspace from '@/components/tutor/TutorFinanceWorkspace';
+import BookedLearnerRoster from '@/components/tutor/BookedLearnerRoster';
 import ChatInbox from '@/components/tutor/ChatInbox';
 import BookingRequests from '@/components/tutor/BookingRequests';
 import TutorReviews from '@/components/tutor/TutorReviews';
@@ -301,25 +299,9 @@ function TutorWorkspace({user,checkUser}) {
           </div>
         )}
 
-        {/* My Students */}
-        {activeSection === 'students' && (
-          <div className="mb-6 space-y-4">
-            <TutorStudentProgressChart user={user} />
-            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="Student CRM">
-              <StudentCRM user={user} />
-            </DashboardPremiumGate>
-          </div>
-        )}
-
-        {/* View Earnings */}
-        {activeSection === 'earnings' && (
-          <div className="mb-6 space-y-4">
-            <TutorBusinessSummary user={user} />
-            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="Earnings Dashboard">
-              <TutorEarningsDashboard user={user} />
-            </DashboardPremiumGate>
-          </div>
-        )}
+        {/* Scoped, read-only replacement for unreleased legacy CRM and earnings tools. */}
+        {activeSection==='students'&&<BookedLearnerRoster user={user}/>}
+        {activeSection==='earnings'&&<TutorFinanceWorkspace user={user}/>}
 
         {/* Messages */}
         {activeSection === 'messages' && (
