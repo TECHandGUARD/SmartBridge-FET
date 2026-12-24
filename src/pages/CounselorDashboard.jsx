@@ -2,6 +2,8 @@ import WorkspaceHeader from '@/components/dashboard/WorkspaceHeader';
 import ReleaseGate from '@/components/operations/ReleaseGate';
 import { CounselorAssignment } from '@/components/counselor/CounselorAccess';
 import { dispatchNotifications } from '@/lib/action-notifications';
+import {withTimeout} from '@/lib/auth-utils';
+import {daysToSastDeadline,counselorEvidence,evidenceForLearner} from '@/lib/counselor-evidence';
 // ============================================================
 // 🔧 SOFT-CODED CONFIGURATION
 // ============================================================
@@ -42,16 +44,6 @@ const CONFIG = {
 // Constants
 // ============================================================
 
-const STAGE_ORDER = {
-  Saved: 0,
-  Started: 1,
-  Submitted: 2,
-  'Pending NBT': 3,
-  Accepted: 4,
-  Waitlisted: 4,
-  Rejected: 4
-};
-
 // ============================================================
 // Helper Functions
 // ============================================================
@@ -74,24 +66,7 @@ const STAGE_STYLES = {
   Rejected: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
   Waitlisted: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'
 };
-const getDaysBetween = targetDateStr => {
-  if (!targetDateStr) return null;
-  const target = new Date(targetDateStr);
-  if (isNaN(target.getTime())) return null;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  target.setHours(0, 0, 0, 0);
-  const differenceMs = target.getTime() - today.getTime();
-  return Math.ceil(differenceMs / 86400000);
-};
-function StageBar({
-  stage
-}) {
-  const step = Math.min(STAGE_ORDER[stage] ?? 0, 4);
-  return <div className="flex gap-0.5 mt-1.5 w-full" role="progressbar" aria-valuenow={step} aria-valuemin={0} aria-valuemax={4}>
-      {[0, 1, 2, 3].map(i => <div key={i} className={`flex-1 h-1 rounded-full ${i < step ? 'bg-primary' : 'bg-muted'}`} />)}
-    </div>;
-}
+const getDaysBetween=daysToSastDeadline;
 function StudentRow({
   student,
   applications,
@@ -100,25 +75,11 @@ function StudentRow({
   isLoading
 }) {
   const [expanded, setExpanded] = useState(false);
-  const apps = useMemo(() => applications.filter(a => a.student_email === student.email), [applications, student.email]);
-  const docs = useMemo(() => documents.filter(d => d.student_email === student.email), [documents, student.email]);
-  const hasUpcomingDeadline = useMemo(() => apps.some(a => {
-    const days = getDaysBetween(a.deadline);
-    return days !== null && days >= 0 && days <= CONFIG.WARNING_DAYS;
-  }), [apps]);
-  const docProgress = useMemo(() => {
-    if (apps.length === 0) return 0;
-    const uniqueUploadedPairs = new Set(docs.filter(d => DOC_TYPES.includes(d.doc_type)).map(d => `${d.application_id}|${d.doc_type}`));
-    const totalRequiredDocs = apps.length * DOC_TYPES.length;
-    return Math.min(Math.round(uniqueUploadedPairs.size / totalRequiredDocs * 100), 100);
-  }, [apps, docs]);
-  const submitted = useMemo(() => apps.filter(a => ['Submitted', 'Pending NBT', 'Accepted', 'Waitlisted'].includes(a.stage)).length, [apps]);
+  const {apps,docs}=useMemo(()=>evidenceForLearner(student,applications,documents),[student,applications,documents]);
+  const hasUpcomingDeadline=apps.some(a=>{const days=getDaysBetween(a.deadline);return days!==null&&days>=0&&days<=CONFIG.WARNING_DAYS;});
+  const categoryRecords=new Set(docs.filter(d=>typeof d.doc_type==='string'&&d.doc_type.trim()).map(d=>JSON.stringify([d.application_id,d.doc_type]))).size;
+  const submitted = useMemo(() => apps.filter(a => ['Submitted', 'Pending NBT', 'Accepted', 'Waitlisted', 'Rejected'].includes(a.stage)).length, [apps]);
   const accepted = useMemo(() => apps.filter(a => a.stage === 'Accepted').length, [apps]);
-  const getProgressColor = progress => {
-    if (progress >= 100) return 'text-green-600 dark:text-green-400';
-    if (progress >= 50) return 'text-amber-600 dark:text-amber-400';
-    return 'text-red-500 dark:text-red-400';
-  };
   return <div className="border rounded-xl overflow-hidden bg-card shadow-sm transition-all duration-200">
       <div className="flex items-center gap-3 px-4 py-3.5 cursor-pointer hover:bg-muted/20 transition-colors" onClick={() => setExpanded(e => !e)} role="button" tabIndex={0} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setExpanded(value => !value); } }} aria-expanded={expanded}>
         <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
@@ -129,10 +90,10 @@ function StudentRow({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <p className="text-sm font-semibold truncate text-foreground">
-              {student.full_name || "Unregistered Student"}
+              {student.full_name || "Linked learner"}
             </p>
             {hasUpcomingDeadline && <Badge variant="secondary" className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0 border-none">
-                <Clock className="w-2.5 h-2.5 mr-0.5 inline" /> Deadline Soon
+                <Clock className="w-2.5 h-2.5 mr-0.5 inline" /> Deadline within {CONFIG.WARNING_DAYS} days
               </Badge>}
             {accepted > 0 && <Badge variant="secondary" className="text-[10px] bg-green-100 text-green-700 px-1.5 py-0 border-none">
                 <CheckCircle2 className="w-2.5 h-2.5 mr-0.5 inline" /> Accepted
@@ -147,13 +108,11 @@ function StudentRow({
           </div>
           <div className="text-center">
             <div className="font-semibold text-foreground">{submitted}</div>
-            <div className="text-[10px]">Submitted</div>
+            <div className="text-[10px]">Submitted or progressed</div>
           </div>
           <div className="text-center">
-            <div className={`font-semibold ${getProgressColor(docProgress)}`}>
-              {docProgress}%
-            </div>
-            <div className="text-[10px]">Checklist coverage</div>
+            <div className="font-semibold text-foreground">{categoryRecords}</div>
+            <div className="text-[10px]">Document categories recorded</div>
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -175,8 +134,9 @@ function StudentRow({
               No active applications currently tracked.
             </p> : <div className="space-y-2.5">
               {apps.map(app => {
-          const appDocs = docs.filter(d => d.application_id === app.id);
-          const uploadedTypes = new Set(appDocs.filter(d => DOC_TYPES.includes(d.doc_type)).map(d => d.doc_type));
+          const appDocs = docs.filter(d => String(d.application_id) === String(app.id));
+          const uploadedTypes = new Set(appDocs.filter(d => typeof d.doc_type==='string' && d.doc_type.trim()).map(d => d.doc_type));
+          const displayTypes=[...new Set([...DOC_TYPES,...uploadedTypes])];
           const daysLeft = getDaysBetween(app.deadline);
           const getDaysLeftColor = () => {
             if (daysLeft === null) return 'text-muted-foreground';
@@ -195,18 +155,18 @@ function StudentRow({
                         </div>
                         {app.course && <p className="text-[11px] font-medium text-muted-foreground">{app.course}</p>}
                         {daysLeft !== null && <p className={`text-[11px] mt-1 font-semibold ${getDaysLeftColor()}`}>
-                            {daysLeft < 0 ? `🛑 Overdue by ${Math.abs(daysLeft)}d` : `⚠️ ${daysLeft} days remaining`}
+                            {daysLeft < 0 ? `Deadline passed ${Math.abs(daysLeft)}d` : `⚠️ ${daysLeft} days remaining`}
                           </p>}
-                        <StageBar stage={app.stage} />
+
                       </div>
                     </div>
                     <div className="mt-3 pt-2.5 border-t border-border/50">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
-                        Recorded document categories ({uploadedTypes.size}/{DOC_TYPES.length})
+                        Recorded document categories ({uploadedTypes.size})
                       </p>
                       <div className="flex flex-wrap gap-1.5">
-                        <p className="text-[10px] text-muted-foreground">Each institution sets its own document requirements.</p>
-                        {DOC_TYPES.map(dt => <span key={dt} className={`text-[10px] px-2 py-0.5 rounded-full border font-medium transition-colors ${uploadedTypes.has(dt) ? 'bg-green-50 text-green-700 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/30' : 'bg-muted text-muted-foreground border-border'}`}>
+                        <p className="text-[10px] text-muted-foreground">These categories are record indicators only, not proof of document validity or application completeness. Check the institution’s actual requirements.</p>
+                        {displayTypes.map(dt => <span key={dt} className={`text-[10px] px-2 py-0.5 rounded-full border font-medium transition-colors ${uploadedTypes.has(dt) ? 'bg-green-50 text-green-700 border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/30' : 'bg-muted text-muted-foreground border-border'}`}>
                             {uploadedTypes.has(dt) ? '✓ ' : ''}{dt}
                           </span>)}
                       </div>
@@ -217,10 +177,7 @@ function StudentRow({
         </div>}
     </div>;
 }
-function CounselorDashboardImplementation() {
-  const {
-    user, isAdmin
-  } = useAuth();
+function CounselorDashboardImplementation({user,isAdmin}) {
   const isStaffAdministrator = isAdmin || user?.role === 'admin';
   const [students, setStudents] = useState([]);
   const [applications, setApplications] = useState([]);
@@ -230,12 +187,13 @@ function CounselorDashboardImplementation() {
   const [rosterFilter, setRosterFilter] = useState('all');
   const [error, setError] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [remindingEmail, setRemindingEmail] = useState(null);
+  const [remindingId,setRemindingId]=useState(null);
+  const reminderBusy=useRef(false);
   const fetchTrackerRef = useRef({
     generation: 0
   });
   const loadDashboardData = useCallback(async (silent = false) => {
-    if (!user?.email) {
+    if (!user?.id) {
       setLoading(false);
       return;
     }
@@ -247,20 +205,21 @@ function CounselorDashboardImplementation() {
     }
     setError(null);
     try {
-      const { data, error } = await supabase.rpc('get_counselor_dashboard');
-      if (error) throw error;
+      const { data, error } = await withTimeout(supabase.rpc('get_counselor_dashboard'));
+      if (error) throw Error(CONFIG.MESSAGES.LOAD_FAILED);
+      const verified=counselorEvidence(data);
       if (generation !== fetchTrackerRef.current.generation) return;
-      setStudents(data?.students || []);
-      setApplications(data?.applications || []);
-      setDocuments(data?.documents || []);
+      setStudents(verified.students);
+      setApplications(verified.applications);
+      setDocuments(verified.documents);
       if (!silent) {
         toast.success(CONFIG.MESSAGES.SYNC_SUCCESS);
       }
     } catch (err) {
       if (generation !== fetchTrackerRef.current.generation) return;
-      console.error("Dashboard orchestration pipeline error:", err);
+      
       setStudents([]); setApplications([]); setDocuments([]);
-      setError(CONFIG.MESSAGES.LOAD_FAILED);
+      setError(err?.message?.startsWith('Roster is larger')?err.message:CONFIG.MESSAGES.LOAD_FAILED);
       if (!silent) {
         toast.error(CONFIG.MESSAGES.LOAD_FAILED);
       }
@@ -268,7 +227,7 @@ function CounselorDashboardImplementation() {
       if (generation === fetchTrackerRef.current.generation) { setLoading(false);
       setIsRefreshing(false); }
     }
-  }, [user?.email]);
+  }, [user?.id,user?.role]);
   useEffect(() => {
     let active = true;
     const refresh = (silent = true) => { if (active) loadDashboardData(silent); };
@@ -281,14 +240,15 @@ function CounselorDashboardImplementation() {
     return () => { active = false; ++fetchTrackerRef.current.generation; clearInterval(timer); supabase.removeChannel(channel); };
   }, [loadDashboardData, user?.id]);
   const handleSendReminder = async student => {
-    setRemindingEmail(student.email);
+    if(reminderBusy.current||loading||isRefreshing||error||!students.some(s=>s.id===student.id))return;
+    reminderBusy.current=true;setRemindingId(student.id);
     try {
       const { data, error } = await supabase.rpc('queue_counselor_reminder', { learner_id: student.id });
-      if (error) throw error;
+      if(error||typeof data!=='string'||!data)throw Error('Reminder could not be confirmed. Refresh before retrying.');
       const email = await dispatchNotifications([data]);
       toast.success(email.status === 'accepted' ? 'Reminder accepted by email provider; inbox delivery is not confirmed.' : 'Reminder recorded. Email remains queued for delivery.');
     } catch (error) { toast.error(error.message || CONFIG.MESSAGES.REMINDER_FAILED); }
-    finally { setRemindingEmail(null); }
+    finally { reminderBusy.current=false;setRemindingId(null); }
   };
   const handleRefresh = useCallback(() => {
     loadDashboardData(false);
@@ -307,13 +267,13 @@ function CounselorDashboardImplementation() {
   }, [students, applications, searchQuery, rosterFilter]);
   const totalStudents = students.length;
   const totalApps = applications.length;
-  const submittedApps = applications.filter(a => ['Submitted', 'Pending NBT', 'Accepted', 'Waitlisted'].includes(a.stage)).length;
+  const submittedApps = applications.filter(a => ['Submitted', 'Pending NBT', 'Accepted', 'Waitlisted', 'Rejected'].includes(a.stage)).length;
   const urgentDeadlines = useMemo(() => {
     const uniqueStudents = new Set(applications.filter(a => {
       if (!a.deadline) return false;
       const d = getDaysBetween(a.deadline);
       return d !== null && d >= 0 && d <= CONFIG.URGENT_DAYS;
-    }).map(a => a.student_email));
+    }).map(a => a.student_id));
     return uniqueStudents.size;
   }, [applications]);
   return <div className="min-h-screen bg-background py-4 sm:py-8">
@@ -332,7 +292,7 @@ function CounselorDashboardImplementation() {
         {}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[{
-          label: "Students",
+          label: "Linked learners",
           value: totalStudents,
           icon: <Users className="w-4 h-4 text-primary" />,
           bg: "bg-primary/5"
@@ -342,19 +302,19 @@ function CounselorDashboardImplementation() {
           icon: <GraduationCap className="w-4 h-4 text-blue-500" />,
           bg: "bg-blue-50"
         }, {
-          label: "Submitted",
+          label: "Submitted or progressed",
           value: submittedApps,
           icon: <CheckCircle2 className="w-4 h-4 text-purple-500" />,
           bg: "bg-purple-50"
         }, {
-          label: `Urgent (${CONFIG.URGENT_DAYS}d)`,
+          label: `Learners with dates in ${CONFIG.URGENT_DAYS}d`,
           value: urgentDeadlines,
           icon: <Clock className="w-4 h-4 text-amber-500" />,
           bg: "bg-amber-50"
         }].map(k => <div key={k.label} className={`${k.bg} rounded-xl p-3 flex items-center gap-2.5`}>
               {k.icon}
               <div>
-                <div className="text-xl font-bold leading-none">{k.value}</div>
+                <div className="text-xl font-bold leading-none">{loading||isRefreshing||error?'Unavailable':k.value}</div>
                 <div className="text-xs text-muted-foreground">{k.label}</div>
               </div>
             </div>)}
@@ -373,7 +333,7 @@ function CounselorDashboardImplementation() {
         </div>
 
         {}
-        {error && <Card className="border-destructive/20 bg-destructive/5">
+        {error && <Card role="alert" className="border-destructive/20 bg-destructive/5">
             <CardContent className="pt-4 pb-4 flex items-center gap-3 flex-wrap">
               <AlertCircle className="w-5 h-5 text-destructive shrink-0" />
               <p className="text-sm text-destructive flex-1">{error}</p>
@@ -384,7 +344,7 @@ function CounselorDashboardImplementation() {
           </Card>}
 
         {}
-        {loading && !isRefreshing ? <div className="flex flex-col justify-center items-center py-20 gap-3 text-muted-foreground">
+        {error?null:loading||isRefreshing ? <div className="flex flex-col justify-center items-center py-20 gap-3 text-muted-foreground">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
             <p className="text-sm">{CONFIG.MESSAGES.LOADING}</p>
           </div> : filteredStudents.length === 0 ? <div className="text-center py-16 border rounded-xl bg-muted/10">
@@ -394,12 +354,13 @@ function CounselorDashboardImplementation() {
               {searchQuery || rosterFilter !== 'all' ? 'Try another filter or clear your search.' : CONFIG.MESSAGES.ADD_STUDENTS}
             </p>
           </div> : <div className="space-y-2">
-            {filteredStudents.map(student => <StudentRow key={student.id || student.email} student={student} applications={applications} documents={documents} onRemind={handleSendReminder} isLoading={remindingEmail === student.email} />)}
+            {filteredStudents.map(student => <StudentRow key={student.id} student={student} applications={applications} documents={documents} onRemind={handleSendReminder} isLoading={!!remindingId||loading||isRefreshing||!!error} />)}
           </div>}
       </div>
     </div>;
 }
 
 export default function CounselorDashboard(props) {
-  return <ReleaseGate feature="counselorPortal"><CounselorDashboardImplementation {...props} /></ReleaseGate>;
+  const {user,isAdmin}=useAuth();
+  return <ReleaseGate feature="counselorPortal"><CounselorDashboardImplementation key={(user?.id||'signed-out')+':'+(user?.role||'')} user={user} isAdmin={isAdmin} {...props} /></ReleaseGate>;
 }
