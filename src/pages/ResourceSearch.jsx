@@ -51,6 +51,7 @@ function ResourceCard({
   bookmarkDisabled,
   onToggleBookmark,
   isPremium,
+  access,
   icon: Icon
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -87,7 +88,7 @@ function ResourceCard({
               {CONFIG.ENABLE_BOOKMARKS && <Button size="icon" variant="ghost" className={`h-8 w-8 ${isBookmarked ? 'text-primary' : 'text-muted-foreground hover:text-primary'}`} disabled={bookmarkDisabled} onClick={() => onToggleBookmark(resource)} aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}>
                   <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-current' : ''}`} />
                 </Button>}
-              {resource.file_url ? resource.is_premium && !isPremium ? <Link to="/premium">
+              {resource.file_url ? resource.is_premium&&(access.loading||access.error)?<Button size="sm" variant="outline" disabled={access.loading} onClick={access.refresh}>{access.loading?'Checking access…':'Retry access check'}</Button>:resource.is_premium && !isPremium ? <Link to="/premium">
                     <Button size="sm" variant="outline" className="h-7 text-xs gap-1 text-amber-600 border-amber-200 hover:bg-amber-50">
                       <Lock className="w-3 h-3" /> Unlock
                     </Button>
@@ -130,11 +131,9 @@ function ScopedResourceSearch({user}){
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState(null);
   const [viewMode, setViewMode] = useState('list');
-  const {
-    isPremium,
-    isOnTrial,
-    trialDaysLeft
-  } = usePremiumAccess(user);
+  const access=usePremiumAccess(user);
+  const {isOnTrial,trialDaysLeft}=access;
+  const isPremium=access.isPremium&&!isOnTrial&&!access.loading&&!access.error;
   useEffect(()=>()=>{generation.current++;},[]);
   const search = useCallback(async () => {
     const epoch=++generation.current;setLoading(true);
@@ -158,14 +157,14 @@ function ScopedResourceSearch({user}){
         supabaseQuery = supabaseQuery.eq('is_premium', true);
       }
       if (query.trim()) {
-        supabaseQuery = supabaseQuery.ilike('title', `%${query.trim()}%`);
+        supabaseQuery = supabaseQuery.ilike('title', '%'+query.trim().slice(0,120).replace(/[\\%_]/g,'\\$&')+'%');
       }
       const {
         data,
         error: searchError
       } = await supabaseQuery.order('created_at', {
         ascending: false
-      }).limit(Math.min(100,Math.max(1,CONFIG.RESULTS_PER_PAGE))).abortSignal(AbortSignal.timeout(15000));
+      }).order('id').limit(Math.min(100,Math.max(1,CONFIG.RESULTS_PER_PAGE))).abortSignal(AbortSignal.timeout(15000));
       if(epoch!==generation.current)return;
       if (searchError) throw searchError;
       setResources(verifiedResourceRows(data,Math.min(100,Math.max(1,CONFIG.RESULTS_PER_PAGE))));
@@ -201,9 +200,9 @@ function ScopedResourceSearch({user}){
             <Search className="w-7 h-7 text-primary" /> Study Resource Search
           </h1>
 <StudyPackLinks />
-        <KnowledgeBookShelf />
+        <KnowledgeBookShelf access={access}/>
           <p className="text-muted-foreground">
-            Search across all CAPS-aligned resources uploaded by verified tutors.
+            Find approved resources by subject, grade and type. Check each resource’s curriculum scope and source.
           </p>
         </div>
 
@@ -212,7 +211,7 @@ function ScopedResourceSearch({user}){
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input className="pl-9 pr-9" placeholder="Search by title, subject, topic..." value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Enter' && search()} aria-label="Search resources" />
+              <Input className="pl-9 pr-9" placeholder="Search by title, subject, topic..." value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Enter' && search()} aria-label="Search resources" maxLength={120} />
               {query && <button onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label="Clear search">
                   <X className="w-4 h-4" />
                 </button>}
@@ -279,7 +278,7 @@ function ScopedResourceSearch({user}){
             {bookmarkStatus==='error'&&<div role="alert" className="p-3 border rounded-lg">Bookmark status unavailable. <Button variant="outline" onClick={reloadBookmarks}>Retry bookmarks</Button></div>}{resources.map(r => {
           const Icon = typeIcons[r.type] || FileText;
           const isBookmarked = bookmarked.has(r.id);
-          return <ResourceCard key={r.id} resource={r} isBookmarked={isBookmarked} bookmarkDisabled={bookmarkStatus!=='ready'||bookmarkBusy.has(r.id)} onToggleBookmark={toggleBookmark} isPremium={isPremium} icon={Icon} />;
+          return <ResourceCard key={r.id} resource={r} isBookmarked={isBookmarked} bookmarkDisabled={bookmarkStatus!=='ready'||bookmarkBusy.has(r.id)} onToggleBookmark={toggleBookmark} isPremium={isPremium} access={access} icon={Icon} />;
         })}
             {resources.length === 0 && !loading && <div className="col-span-full text-center py-12 bg-card rounded-2xl border border-border">
                 <Search className="w-10 h-10 text-muted-foreground mx-auto mb-3 opacity-40" />

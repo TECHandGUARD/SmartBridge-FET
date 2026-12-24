@@ -1,3 +1,4 @@
+import {useAuth} from '@/lib/AuthContext';
 import { appConfig } from '@/lib/config';
 import ShareLinks from '@/components/marketing/ShareLinks';
 import { useMemo, useState } from "react";
@@ -43,23 +44,26 @@ function Header() {
   );
 }
 export function StudyPackLinks({ code = null, grade = null, subjectCodes = [] }) {
-  const selected = packs.filter(p => (!code || p.code === code) && (!grade || p.grade === Number(grade)) && (!subjectCodes.length || subjectCodes.includes(p.code)));
-  const personalized = Boolean(grade && subjectCodes.length && !code);
-  const previews = code || personalized ? selected.slice(0,3) : ['math-11', 'lisc-10', 'geo-12'].map(id => packs.find(p => p.id === id)).filter(Boolean);
+  const {user}=useAuth();
+  const fetGrade=[10,11,12].includes(Number(grade))?Number(grade):null;
+  const selected = packs.filter(p => (!code || p.code === code) && (!fetGrade || p.grade === fetGrade) && (!subjectCodes.length || subjectCodes.includes(p.code)));
+  const personalized = Boolean(fetGrade && subjectCodes.length && !code);
+  const scopedPreview=Boolean(code||fetGrade||subjectCodes.length);
+  const previews = scopedPreview ? selected.slice(0,3) : ['math-11', 'lisc-10', 'geo-12'].map(id => packs.find(p => p.id === id)).filter(Boolean);
   const collectionParams = new URLSearchParams();
   if(code) collectionParams.set('subject',code);
-  if(grade) collectionParams.set('grade',String(grade));
+  if(fetGrade) collectionParams.set('grade',String(fetGrade));
   const collectionLink = '/learn'+(collectionParams.size?'?'+collectionParams.toString():'')+'#collection';
   return (
     <section className="resource-discovery" aria-label="Visual study resources">
       <div className="resource-discovery-heading">
         <div><p className="learn-eyebrow">SEE IT. UNDERSTAND IT. TRY IT.</p>
-          <h2>{personalized ? 'Study guides for your grade and subjects' : 'Start with a picture of the idea.'}</h2>
+          <h2>{personalized ? 'Study guides for your grade and subjects' : fetGrade ? 'Study guides for Grade '+fetGrade : 'Start with a picture of the idea.'}</h2>
           <p>{selected.length} free topic guides with diagrams, worked examples and answers.</p>
         </div>
         <Link className="learn-button" to={collectionLink}>Browse guides <ArrowRight size={17} /></Link>
       </div>
-      {personalized && <p className="resource-source-help">These are focused topic guides, not the complete syllabus. Subject-teacher and language review is pending. Choose Browse guides for the wider Grade {grade} collection.</p>}
+      <p className="resource-source-help">These focused topic guides are not the complete syllabus. Subject-teacher and language review is pending. {personalized?'Browse guides to see the wider Grade '+fetGrade+' collection.':''}</p>{!previews.length&&<p role="status">No focused guides match this selection. Try the wider collection or official curriculum references.</p>}
       <div className="resource-visual-grid">{previews.map(p => <Link key={p.id} to={'/study-packs/' + p.id} className="resource-visual-card">
         <TopicVisual pack={p} preview />
         <div><span>Grade {p.grade} · {p.subject}</span><h3>{p.title}</h3><span>Explore the diagram and lesson →</span></div>
@@ -67,9 +71,9 @@ export function StudyPackLinks({ code = null, grade = null, subjectCodes = [] })
       <div className="resource-learning-paths">
         <Link to={collectionLink}><BookOpen size={20} /><div><strong>Visual guides</strong><span>Read → follow an example → practise</span></div></Link>
         <Link to="/search"><Search size={20} /><div><strong>Find a resource</strong><span>Search by subject, grade and type</span></div></Link>
-        <Link to="/student-dashboard?section=ai"><GraduationCap size={20} /><div><strong>Ask the study assistant</strong><span>Premium AI tools · check source references</span></div></Link>
+        {user?.role==='student'&&<Link to="/student-dashboard?section=ai"><GraduationCap size={20} /><div><strong>Ask the study assistant</strong><span>Premium AI tools · check source references</span></div></Link>}
       </div>
-      <p className="resource-source-help">The study assistant can retrieve indexed passages from the knowledge base. Check the source title and page references in its response; an explanation may also use web research or general knowledge. Original books keep their publisher attribution.</p>
+      <p className="resource-source-help">A listed source or guide is not proof that its pages are indexed for AI. Check cited source titles and pages; responses can also use web research or general knowledge. Do not share private information with the AI. Original books keep their publisher attribution.</p>
     </section>
   );
 }

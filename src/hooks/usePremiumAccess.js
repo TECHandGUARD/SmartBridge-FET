@@ -26,9 +26,11 @@ export default function usePremiumAccess(user) {
           .lte('start_date', new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()))
           .gte('end_date', new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())).limit(1));
         if (queryError) throw queryError;
-        const trialEnd = new Date(user.trial_started_at || '').getTime() + 3 * 86400000;
-        const days = Number.isFinite(trialEnd) ? Math.max(0, Math.ceil((trialEnd - Date.now()) / 86400000)) : 0;
-        const paid = (data || []).length > 0;
+        const started=new Date(user.trial_started_at||'').getTime(),now=Date.now();
+        const trialEnd=started+3*86400000;
+        const days=Number.isFinite(started)&&started<=now?Math.max(0,Math.ceil((trialEnd-now)/86400000)):0;
+        if(!Array.isArray(data))throw new Error('Entitlement response unavailable');
+        const paid = data.length > 0;
         if (active) setAccess({ isPremium: paid || days > 0, isOnTrial: !paid && days > 0, trialDaysLeft: paid ? 0 : days });
       } catch (failure) { if (active) setError(failure); }
       finally { if (active) setLoading(false); }
