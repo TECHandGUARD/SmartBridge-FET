@@ -1,4 +1,4 @@
-import MoneyRequestActions, {useMoneyRequestStatuses} from '@/components/finance/MoneyRequestActions';
+import MoneyRequestActions, {useMoneyRequestStatuses,MoneyRequestAvailability} from '@/components/finance/MoneyRequestActions';
 import { bookingClassroomState, bookingDateInSouthAfrica, internalClassroomLink } from '@/lib/booking-session';
 import { Link } from 'react-router-dom';
 import BookingPaymentStatus from '@/components/tutor/BookingPaymentStatus';
@@ -341,6 +341,7 @@ export default function Bookings() {
           {haveBookings ? 'We couldn’t refresh your bookings. The last loaded details are shown below.' : 'We couldn’t load your bookings.'}
           <Button variant="outline" onClick={() => fetchBookingDashboardData()} className="ml-2 min-h-11">Retry bookings</Button>
         </div>}
+        <MoneyRequestAvailability request={financeRequest}/>
         {/* Bookings Display Stack Panel Container */}
         {!haveBookings ? null : bookings.length === 0 ? (
           <Card className="border-slate-200 shadow-sm">
