@@ -42,6 +42,7 @@ const assert = require('node:assert/strict');
     await page.getByRole('heading', { name: 'Virtual STEM Lab', exact: true }).waitFor({ timeout: 15000 }).catch(error => { console.error('STEM route:', page.url()); throw error; });
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
+      if(width===320&&process.env.STEM_WIDE_FONT_TEST==='1')await page.addStyleTag({content:'body, button, select { font-family: Arial, sans-serif !important; letter-spacing: 0.025em !important; }'});
       await page.getByRole('checkbox', { name: 'Classroom mode (teacher-led)' }).check();
       await page.getByText('One screen, a whole class', { exact: true }).waitFor();
       for (const grade of ['10', '11', '12']) {
@@ -57,7 +58,7 @@ const assert = require('node:assert/strict');
           await page.getByLabel('Frequency (Hz)',{exact:true}).selectOption('4');await page.getByRole('button',{name:'Reveal wavelength and period'}).click();assert.match(await page.getByText('Wavelength:',{exact:false}).innerText(),/0.75 m/);
           await page.getByRole('button',{name:'Advance ¼ period'}).click();await page.getByText('t = 0.0625 s',{exact:true}).waitFor();
           await page.getByRole('button',{name:'Record model trial'}).click();assert.equal(await page.locator('table tbody tr').count(),2);
-          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Wave model fits '+width);
+          const waveFit=await page.evaluate(()=>({fit:document.documentElement.scrollWidth<=innerWidth,viewport:innerWidth,scroll:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&!e.closest('div.overflow-x-auto')).slice(0,8).map(e=>({tag:e.tagName,classes:String(e.className).slice(0,160),right:Math.round(e.getBoundingClientRect().right)}))}));assert.ok(waveFit.fit,'Wave model fits '+width+' '+JSON.stringify(waveFit));
         }
         if(grade==='11'){
           await page.getByRole('heading',{name:'Interactive circuit investigation'}).waitFor();
