@@ -11,10 +11,10 @@ begin
  if p_limit is null or p_limit not between 1 and 51 or length(coalesce(p_search,''))>120 or
  not ((p_before_pin is null and p_before_at is null and p_before_id is null) or (p_before_pin is not null and p_before_at is not null and p_before_id is not null)) then raise exception 'Invalid forum page';end if;
  return query select p.id,p.title,p.body,p.category,p.university_tag,smartbridge_private.forum_member_name(p.author_id),p.created_at,
- (select count(*) from public.forum_comments c where c.post_id=p.id::text and c.is_removed is not true and c.is_hidden is not true),
+ (select count(*) from public.forum_comments c where c.post_id=p.id::text and c.is_removed is not true and c.is_hidden is not true and smartbridge_private.forum_named_author(c.author_id)),
  coalesce(p.likes,0)::bigint,coalesce((select u.email=any(p.liked_by) from public.users u where u.id=auth.uid()),false),
- coalesce(p.author_id=auth.uid(),false),coalesce(p.is_pinned,false),coalesce(p.is_solved,false),coalesce(p.created_at,'1970-01-01T00:00:00Z'::timestamptz)
- from public.forum_posts p where p.is_removed is false and p.is_hidden is not true and
+ coalesce(p.author_id=auth.uid(),false),coalesce(p.is_pinned,false),(coalesce(p.is_solved,false) and exists(select 1 from public.forum_comments answer where answer.id=p.solved_comment_id and answer.post_id=p.id::text and answer.is_removed is not true and answer.is_hidden is not true and smartbridge_private.forum_named_author(answer.author_id))),coalesce(p.created_at,'1970-01-01T00:00:00Z'::timestamptz)
+ from public.forum_posts p where p.is_removed is false and p.is_hidden is not true and smartbridge_private.forum_named_author(p.author_id) and
  (p_post is null or p.id=p_post) and
  (p_category is null or p.category=p_category) and (p_search is null or position(lower(p_search) in lower(p.title||' '||p.body))>0)
  and (p_before_id is null or (coalesce(p.is_pinned,false),coalesce(p.created_at,'1970-01-01T00:00:00Z'::timestamptz),p.id)<(p_before_pin,p_before_at,p_before_id))
@@ -36,7 +36,7 @@ begin
  if p_post is null or p_limit is null or p_limit not between 1 and 101 or (p_before_at is null)<>(p_before_id is null) then raise exception 'Invalid reply page';end if;
  return query select c.id,c.body,smartbridge_private.forum_member_name(c.author_id),c.created_at,coalesce(c.is_best_answer,false),coalesce(c.likes,0)::bigint,
  coalesce((select u.email=any(c.liked_by) from public.users u where u.id=auth.uid()),false),coalesce(c.author_id=auth.uid(),false),coalesce(c.created_at,'1970-01-01T00:00:00Z'::timestamptz)
- from public.forum_comments c join public.forum_posts p on p.id::text=c.post_id where p.id=p_post and p.is_removed is false and p.is_hidden is not true and c.is_removed is not true and c.is_hidden is not true
+ from public.forum_comments c join public.forum_posts p on p.id::text=c.post_id where p.id=p_post and p.is_removed is false and p.is_hidden is not true and c.is_removed is not true and c.is_hidden is not true and smartbridge_private.forum_named_author(p.author_id) and smartbridge_private.forum_named_author(c.author_id)
  and (p_before_id is null or (coalesce(c.created_at,'1970-01-01T00:00:00Z'::timestamptz),c.id)<(p_before_at,p_before_id))
  order by coalesce(c.created_at,'1970-01-01T00:00:00Z'::timestamptz) desc,c.id desc limit p_limit;
 end;$$;

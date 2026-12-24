@@ -58,5 +58,28 @@ let attemptedStart=false;
  const selectedPost=ok(await parent.client.rpc('forum_page_v2',{p_post:pagePost.id,p_limit:1}));assert.equal(selectedPost[0].id,pagePost.id);assert.equal(Number(selectedPost[0].comment_count),124);
  assert.equal((await anon.rpc('forum_page_v2')).error?.code,'42501');assert.equal((await pending.client.rpc('forum_reply_page_v2',{p_post:pagePost.id})).error?.code,'42501');
  console.log('PASS: native long-thread bounded pages, fresh reply and stable cursor, hidden/removed content excluded, member gate.');
+ // Legacy item identity and lifecycle regressions: only local synthetic accounts/records.
+ const orphan=ok(await admin.from('forum_posts').insert({title:'Synthetic orphan discussion',body:'Legacy author unavailable',category:'General',author_id:null,author_email:'orphan@example.invalid',author_name:'Old client name',is_removed:false,is_hidden:false}).select('id').single());
+ const invalid=await account('student','Invalid Name Fixture');
+ ok(await admin.from('users').update({full_name:'not-a-name@example.invalid'}).eq('id',invalid.id));
+ const badName=ok(await admin.from('forum_posts').insert({title:'Synthetic invalid name',body:'Legacy invalid identity',category:'General',author_id:invalid.id,author_email:invalid.email,author_name:'Untrusted client name',is_removed:false,is_hidden:false}).select('id').single());
+ const orphanReply=ok(await admin.from('forum_comments').insert({post_id:pagePost.id,body:'Legacy orphan reply',author_id:null,author_email:'orphan@example.invalid',author_name:'Unverified legacy name',is_removed:false,is_hidden:false}).select('id').single());
+ for(const id of [orphan.id,badName.id]){assert.deepEqual(ok(await parent.client.rpc('forum_page_v2',{p_post:id})),[]);assert.ok((await parent.client.rpc('forum_reply_v2',{p_post:id,p_body:'Unavailable',p_request:randomUUID()})).error);assert.ok((await parent.client.rpc('forum_set_like_v2',{p_kind:'post',p_id:id,p_liked:true})).error);}
+ assert.ok(!ok(await parent.client.rpc('forum_reply_page_v2',{p_post:pagePost.id})).some(x=>x.id===orphanReply.id));
+ assert.equal(Number(ok(await parent.client.rpc('forum_page_v2',{p_post:pagePost.id,p_limit:1}))[0].comment_count),124);
+ assert.ok((await invalid.client.rpc('forum_create_v2',{p_title:'Invalid name',p_body:'Not eligible',p_category:'General',p_university:null,p_request:randomUUID()})).error);
+ // A separate disposable learner creates one reply, is reported and suspended, then its Auth account is deleted.
+ // Revoke new audit actor linkage without obstructing legitimate account erasure or fabricating a public name.
+ const retiring=await account('student','Synthetic retiring account');
+ const retiringReply=ok(await retiring.client.rpc('forum_reply_v2',{p_post:pagePost.id,p_body:'Synthetic lifecycle proof',p_request:randomUUID()}));
+ ok(await parent.client.rpc('report_forum_item_v2',{p_kind:'reply',p_id:retiringReply.id,p_reason:'other',p_details:'Disposable moderation evidence'}));
+ const retiringReport=ok(await moderator.client.rpc('forum_moderation_queue_v2')).find(x=>x.target_id===retiringReply.id);assert.equal(retiringReport.target_author_id,retiring.id);
+ assert.equal(ok(await moderator.client.rpc('decide_forum_report_v2',{p_report:retiringReport.report_id,p_decision:'removed',p_reason:'Synthetic lifecycle decision'})),true);
+ assert.equal(ok(await moderator.client.rpc('forum_membership_action_v2',{p_report:retiringReport.report_id,p_action:'suspend',p_reason:'Synthetic lifecycle suspension'})),true);
+ ok(await admin.auth.admin.deleteUser(retiring.id));
+ assert.ok(!ok(await moderator.client.rpc('forum_suspended_members_v2')).some(x=>x.target_author_id===retiring.id));
+ assert.ok(!ok(await parent.client.rpc('forum_reply_page_v2',{p_post:pagePost.id})).some(x=>x.id===retiringReply.id));
+ assert.equal(ok(await admin.from('forum_comments').select('author_id').eq('id',retiringReply.id).single()).author_id,null);
+ console.log('PASS: native legacy unlinked and invalid names hidden without deletion, named posts retained, moderation exact, disposable Auth account deletion does not strand forum suspension FKs.');
  console.log('PASS: native isolated forum Auth/REST named participation, private projection, legacy raw reads/writes denied, exact same-name report, moderation, suspension/restoration and idempotent likes. No external providers.');
 }finally{console.log('FORUM NATIVE: stop disposable services');if(attemptedStart)try{await cmd(['stop']);}catch{}fs.rmSync(root,{recursive:true,force:true});}})().catch(e=>{console.error(clean(e.message));process.exitCode=1;});

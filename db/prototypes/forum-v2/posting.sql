@@ -1,6 +1,6 @@
 -- Additive draft to experiment with server-derived member names and immediate posting.
 -- Requires the projection/reporting prototype first. No production migration.
-create table smartbridge_private.forum_suspensions(user_id uuid primary key references public.users(id),suspended_by uuid not null references public.users(id),reason text not null check(length(reason) between 10 and 500),suspended_at timestamptz not null default now());
+create table smartbridge_private.forum_suspensions(user_id uuid primary key references public.users(id) on delete cascade,suspended_by uuid references public.users(id) on delete set null,reason text not null check(length(reason) between 10 and 500),suspended_at timestamptz not null default now());
 alter table smartbridge_private.forum_suspensions enable row level security;
 revoke all on smartbridge_private.forum_suspensions from public,anon,authenticated,service_role;
 create or replace function smartbridge_private.forum_member_allowed(actor uuid) returns boolean
@@ -53,7 +53,7 @@ begin
  if not smartbridge_private.forum_member_allowed(auth.uid()) then raise exception 'Active forum member required' using errcode='42501';end if;
  if p_limit is null or p_limit not between 1 and 100 then raise exception 'Invalid reply page';end if;
  return query select c.id,c.body,smartbridge_private.forum_member_name(c.author_id),c.created_at,coalesce(c.is_best_answer,false),coalesce(c.likes,0)::bigint,coalesce((select u.email=any(c.liked_by) from public.users u where u.id=auth.uid()),false),coalesce(c.author_id=auth.uid(),false)
- from public.forum_comments c join public.forum_posts p on p.id::text=c.post_id where p.id=p_post and p.is_removed is false and p.is_hidden is not true and c.is_removed is not true and c.is_hidden is not true order by c.created_at,c.id limit p_limit;
+ from public.forum_comments c join public.forum_posts p on p.id::text=c.post_id where p.id=p_post and p.is_removed is false and p.is_hidden is not true and c.is_removed is not true and c.is_hidden is not true and smartbridge_private.forum_named_author(p.author_id) and smartbridge_private.forum_named_author(c.author_id) order by c.created_at,c.id limit p_limit;
 end;$$;
 revoke all on function smartbridge_private.forum_replies_v2(uuid,integer) from public,anon,authenticated;grant execute on function smartbridge_private.forum_replies_v2(uuid,integer) to authenticated;
 create function public.forum_replies_v2(p_post uuid,p_limit integer default 100) returns table(id uuid,body text,author_name text,created_at timestamptz,is_best_answer boolean,likes bigint,viewer_liked boolean,is_mine boolean) language sql stable security invoker set search_path='' as $$select * from smartbridge_private.forum_replies_v2($1,$2)$$;
@@ -69,17 +69,17 @@ begin
  perform pg_advisory_xact_lock(hashtextextended('forum-reply:'||actor.id::text,0));
  select * into prior from public.forum_comments c where c.author_id=actor.id and c.client_request_id=p_request;
  if found then if prior.post_id<>p_post::text or prior.body<>btrim(p_body) then raise exception 'Request reference already used';end if;return jsonb_build_object('id',prior.id,'duplicate',true);end if;
- perform 1 from public.forum_posts p where p.id=p_post and p.is_removed is false and p.is_hidden is not true and p.is_locked is not true for update;if not found then raise exception 'Discussion unavailable or locked';end if;
+ perform 1 from public.forum_posts p where p.id=p_post and p.is_removed is false and p.is_hidden is not true and smartbridge_private.forum_named_author(p.author_id) and p.is_locked is not true for update;if not found then raise exception 'Discussion unavailable or locked';end if;
  if (select count(*) from public.forum_comments c where c.author_id=actor.id and c.created_at>now()-interval '1 minute')>=10 then raise exception 'Please wait before posting more replies';end if;
  insert into public.forum_comments(post_id,body,author_id,author_email,author_name,client_request_id,is_removed,is_hidden,is_flagged,is_best_answer,likes,liked_by) values(p_post::text,btrim(p_body),actor.id,actor.email,name,p_request,false,false,false,false,0,'{}') returning * into posted;
- update public.forum_posts p set comment_count=(select count(*)::int from public.forum_comments c where c.post_id=p.id::text and c.is_removed is not true and c.is_hidden is not true) where p.id=p_post;
+ update public.forum_posts p set comment_count=(select count(*)::int from public.forum_comments c where c.post_id=p.id::text and c.is_removed is not true and c.is_hidden is not true and smartbridge_private.forum_named_author(c.author_id)) where p.id=p_post;
  return jsonb_build_object('id',posted.id,'duplicate',false);
 end;$$;
 revoke all on function smartbridge_private.forum_reply_v2(uuid,text,uuid) from public,anon,authenticated;grant execute on function smartbridge_private.forum_reply_v2(uuid,text,uuid) to authenticated;
 create function public.forum_reply_v2(p_post uuid,p_body text,p_request uuid) returns jsonb language sql security invoker set search_path='' as $$select smartbridge_private.forum_reply_v2($1,$2,$3)$$;
 revoke all on function public.forum_reply_v2(uuid,text,uuid) from public,anon,authenticated;grant execute on function public.forum_reply_v2(uuid,text,uuid) to authenticated;
 
-create table smartbridge_private.forum_suspension_audit(id uuid primary key default gen_random_uuid(),user_id uuid not null references public.users(id),reviewer_id uuid not null references public.users(id),report_id uuid not null references smartbridge_private.forum_item_reports(id),action text not null check(action in ('suspend','restore')),reason text not null check(length(reason) between 10 and 500),acted_at timestamptz not null default now());
+create table smartbridge_private.forum_suspension_audit(id uuid primary key default gen_random_uuid(),user_id uuid references public.users(id) on delete set null,reviewer_id uuid references public.users(id) on delete set null,report_id uuid not null references smartbridge_private.forum_item_reports(id),action text not null check(action in ('suspend','restore')),reason text not null check(length(reason) between 10 and 500),acted_at timestamptz not null default now());
 alter table smartbridge_private.forum_suspension_audit enable row level security;
 revoke all on smartbridge_private.forum_suspension_audit from public,anon,authenticated,service_role;
 create function smartbridge_private.forum_membership_action_v2(p_report uuid,p_action text,p_reason text) returns boolean
@@ -111,8 +111,8 @@ begin
  if not smartbridge_private.forum_member_allowed(auth.uid()) then raise exception 'Active forum member required' using errcode='42501';end if;
  if p_kind is null or p_kind not in ('post','reply') or p_id is null or p_liked is null then raise exception 'Invalid reaction';end if;
  select u.email into actor_email from public.users u where u.id=auth.uid();if actor_email is null then raise exception 'Account unavailable';end if;
- if p_kind='post' then select p.liked_by into prior from public.forum_posts p where p.id=p_id and p.is_removed is false and p.is_hidden is not true for update;
- else select c.liked_by into prior from public.forum_comments c join public.forum_posts p on p.id::text=c.post_id where c.id=p_id and c.is_removed is not true and c.is_hidden is not true and p.is_removed is false and p.is_hidden is not true for update of c;end if;
+ if p_kind='post' then select p.liked_by into prior from public.forum_posts p where p.id=p_id and p.is_removed is false and p.is_hidden is not true and smartbridge_private.forum_named_author(p.author_id) for update;
+ else select c.liked_by into prior from public.forum_comments c join public.forum_posts p on p.id::text=c.post_id where c.id=p_id and c.is_removed is not true and c.is_hidden is not true and p.is_removed is false and p.is_hidden is not true and smartbridge_private.forum_named_author(c.author_id) and smartbridge_private.forum_named_author(p.author_id) for update of c;end if;
  if not found then raise exception 'Discussion unavailable';end if;
  select coalesce(array_agg(distinct val order by val),'{}'::text[]) into revised from unnest(array_remove(coalesce(prior,'{}'::text[]),actor_email)) val where val is not null;
  if p_liked then revised:=array_append(revised,actor_email);end if;
@@ -125,7 +125,7 @@ create function public.forum_set_like_v2(p_kind text,p_id uuid,p_liked boolean) 
 revoke all on function public.forum_set_like_v2(text,uuid,boolean) from public,anon,authenticated;grant execute on function public.forum_set_like_v2(text,uuid,boolean) to authenticated;
 
 -- Direct item actions retain owner control and moderator review without writable raw flags.
-create table smartbridge_private.forum_item_action_audit(id uuid primary key default gen_random_uuid(),actor_id uuid not null references public.users(id),kind text not null check(kind in ('post','reply')),item_id uuid not null,action text not null,reason text not null,created_at timestamptz not null default now());
+create table smartbridge_private.forum_item_action_audit(id uuid primary key default gen_random_uuid(),actor_id uuid references public.users(id) on delete set null,kind text not null check(kind in ('post','reply')),item_id uuid not null,action text not null,reason text not null,created_at timestamptz not null default now());
 alter table smartbridge_private.forum_item_action_audit enable row level security;
 revoke all on smartbridge_private.forum_item_action_audit from public,anon,authenticated,service_role;
 create function smartbridge_private.forum_item_action_v2(p_kind text,p_id uuid,p_action text,p_reason text default '') returns boolean
@@ -143,11 +143,15 @@ begin
   end if;
  end if;
  if owner_id is null then raise exception 'Item unavailable';end if;
+ -- Owners/moderators can remove their own historical content; no hidden or unlinked item may be pinned/selected as an answer.
+ if p_action<>'remove' and (not smartbridge_private.forum_named_author(owner_id)
+  or not exists(select 1 from public.forum_posts p where p.id=parent_id and p.is_hidden is not true and smartbridge_private.forum_named_author(p.author_id))
+  or (p_kind='reply' and not exists(select 1 from public.forum_comments c where c.id=p_id and c.is_hidden is not true))) then raise exception 'Item unavailable';end if;
  if p_action='remove' then
   if owner_id<>auth.uid() and not moderator then raise exception 'Owner or moderator required' using errcode='42501';end if;
   if owner_id<>auth.uid() and length(trim(coalesce(p_reason,'')))<10 then raise exception 'Moderation reason required';end if;
   if p_kind='post' then update public.forum_posts p set is_removed=true where p.id=p_id;
-  else update public.forum_comments c set is_removed=true where c.id=p_id;update public.forum_posts p set comment_count=(select count(*)::int from public.forum_comments c where c.post_id=p.id::text and c.is_removed is not true and c.is_hidden is not true),is_solved=case when p.solved_comment_id=p_id then false else p.is_solved end,solved_comment_id=case when p.solved_comment_id=p_id then null else p.solved_comment_id end where p.id=parent_id;end if;
+  else update public.forum_comments c set is_removed=true where c.id=p_id;update public.forum_posts p set comment_count=(select count(*)::int from public.forum_comments c where c.post_id=p.id::text and c.is_removed is not true and c.is_hidden is not true and smartbridge_private.forum_named_author(c.author_id)),is_solved=case when p.solved_comment_id=p_id then false else p.is_solved end,solved_comment_id=case when p.solved_comment_id=p_id then null else p.solved_comment_id end where p.id=parent_id;end if;
  elsif p_action in ('pin','unpin') then
   if p_kind<>'post' or not moderator then raise exception 'Moderator required' using errcode='42501';end if;
   update public.forum_posts p set is_pinned=p_action='pin' where p.id=p_id;
