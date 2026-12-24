@@ -30,7 +30,7 @@ const assert=require('node:assert/strict');
  const deferredTables=['school_counselors','simulations','sim_quizzes','flashcards','weak_concepts','student_analytics','forum_answers','chat_rooms','chat_typing_status','tutor_applications','student_requests','tutor_verification_requests','school_subject_averages','booking_reschedule_requests'];
  const tutor={id:'tutor-1',user_id:'tutor-user',user_email:'tutor@example.test',full_name:'Test Tutor',hourly_rate:100,subjects:['Mathematics'],grades:['Grade 12'],is_verified:true,is_active:true,rating:5};
  const tutorReviewCalls=[],rawTutorReviewCalls=[];
- const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,roomReplies=[];
+ const bookingCalls=[];let links=[];let bookingRows=[];let paymentOrderRows=[];let sessionCalls=[];let sessions=0;let progressReadFail=false,studyReplyLost=true;let reminderRows=[];let goalRows=[];const contractWrites=[];let roomPosts=[{id:'00000000-0000-4000-8000-000000000201',room_id:'math',author_id:'00000000-0000-4000-8000-000000000202',author_name:'Other learner',type:'Note',title:'Approved note',body:'Safe study content',moderation_status:'approved',created_at:'2026-10-13T10:00:00Z'}];const studyCalls=[];let denyStudyQuota=true,failStudyPost=true,roomReplies=[];
 
  // Keep browser fixtures isolated from live providers and third-party embeds.
  await context.route('**/*',route=>{const host=new URL(route.request().url()).hostname;return host==='127.0.0.1'||host==='smartbridge-test.supabase.co'?route.continue():route.abort();});
@@ -116,7 +116,7 @@ const assert=require('node:assert/strict');
    else data=bookmarkPresent?[{id:bookmarkId,resource_uuid:bookmarkResource,resource_id:bookmarkResource,resource_title:'Saved worksheet fixture',subject:'Mathematics',grade:'Grade 12',created_at:'2026-12-21T12:00:00Z'}]:[];
   }
   if(url.pathname==='/rest/v1/resources'&&bookmarkFixture&&url.searchParams.get('id')==='eq.'+bookmarkResource){assert.equal(url.searchParams.get('is_approved'),'eq.true');data=[{id:bookmarkResource,title:'Saved worksheet fixture',subject:'Mathematics',grade:'Grade 12',type:'Worksheet',is_approved:true,is_premium:false}];}
-  if(url.pathname==='/rest/v1/study_progress') data=sessions ? [{id:'progress-1',subject:'Mathematics',grade:'Grade 12',study_sessions:sessions,last_access:'2026-10-11'}] : [];
+  if(url.pathname==='/rest/v1/study_progress') {const trackedSubjectRead=profile.role==='student'&&url.searchParams.get('select')==='id,subject,grade,study_sessions,last_access';if(trackedSubjectRead)assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);if(trackedSubjectRead&&progressReadFail){status=503;data={message:'Fixture tracked-subject outage'};}else data=sessions ? [{id:'progress-1',subject:'Mathematics',grade:'Grade 12',study_sessions:sessions,last_access:'2026-10-11'}] : [];}
   if(url.pathname==='/rest/v1/rpc/create_booking') {
     const body=req.postDataJSON();bookingCalls.push(body);
     if(failBooking){failBooking=false;status=503;data={message:'Temporary booking failure'};}
@@ -125,7 +125,7 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/rest/v1/rpc/get_parent_links') data=links;
   if(url.pathname==='/rest/v1/rpc/request_parent_link') {links=[{id:'link-1',parent_id:profile.id,student_id:profile.id,parent_email:'parent@example.test',student_email:'learner@example.test',status:'pending'}];data=true;}
   if(url.pathname==='/rest/v1/rpc/respond_parent_link') {links=links.map(link=>({...link,status:req.postDataJSON().decision}));data=true;}
-  if(url.pathname==='/rest/v1/rpc/log_study_session') {sessionCalls.push(req.postDataJSON());sessions=1;data='session-1';}
+  if(url.pathname==='/rest/v1/rpc/log_study_session') {const request=req.postDataJSON();sessionCalls.push(request);sessions=new Set(sessionCalls.map(call=>call.request_id)).size;if(studyReplyLost){studyReplyLost=false;status=503;data={message:'Simulated lost acknowledgement after commit'};}else data=request.request_id;}
   if(url.pathname.startsWith('/functions/')) {status=404;data={error:'Not available'};}
   // This flow tests deliberately paused checkout, with the actual catalogue shape.
   if(url.pathname==='/functions/v1/payment-gateways') {status=200;data={checkout_active:false,gateways:[]};}
@@ -353,13 +353,24 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('button',{name:'Remove report access'}).click();
  await page.getByText('revoked',{exact:true}).waitFor();
  console.log('PASS: learner approves and revokes parent report access');
+ progressReadFail=true;
  await page.getByRole('button',{name:'My Progress',exact:true}).click();
+ await page.getByRole('alert').filter({hasText:'Tracked subjects could not be loaded.'}).waitFor();
+ assert.equal(await page.getByText('No progress tracked yet.',{exact:true}).count(),0);
+ progressReadFail=false;await page.getByRole('button',{name:'Refresh activity'}).click();
+ await page.getByText('No progress tracked yet.',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Track',exact:true}).click();
  await page.getByRole('combobox',{name:'Study session subject'}).filter({hasText:/Mathematics/}).waitFor();
  await page.getByRole('combobox',{name:'Study session grade'}).filter({hasText:'Grade 12'}).waitFor();
  await page.getByRole('button',{name:'Log Study Session',exact:true}).click();
+ await page.getByRole('alert').filter({hasText:'We could not confirm that your log was saved.'}).waitFor();
+ assert.equal(sessionCalls.length,1);assert.equal(sessions,1);
+ await page.reload();
+ await page.getByRole('status').filter({hasText:'A previous study log needs confirmation.'}).waitFor();
+ assert.equal(await page.getByRole('combobox',{name:'Study session subject'}).isDisabled(),true);
+ await page.getByRole('button',{name:'Retry same log',exact:true}).click();
  await page.getByText(/^Study session logged!/).waitFor();
- assert.equal(sessionCalls.length,1);assert.ok(sessionCalls[0].request_id);assert.equal(sessionCalls[0].chosen_grade,'Grade 12');assert.equal(sessionCalls[0].chosen_subject,'Mathematics');
+ assert.equal(sessionCalls.length,2);assert.deepEqual(sessionCalls[0],sessionCalls[1]);assert.equal(sessions,1);assert.ok(sessionCalls[0].request_id);assert.equal(sessionCalls[0].chosen_grade,'Grade 12');assert.equal(sessionCalls[0].chosen_subject,'Mathematics');
  await page.getByText('1 session',{exact:true}).waitFor();
  await page.getByRole('region',{name:'My Progress Dashboard',exact:true}).getByText('Study activity by subject',{exact:true}).waitFor();
  await page.getByRole('region',{name:'Study time heatmap by hour',exact:true}).locator('[title="1 session(s) on '+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(new Date().toLocaleString('en-US',{timeZone:'Africa/Johannesburg'})).getDay()]+' at 23:00"]').waitFor();
