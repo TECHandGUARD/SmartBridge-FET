@@ -515,7 +515,7 @@ function AdminWorkspace({user,isAdmin}) {
         </WorkspaceHeader>
         <FinanceApprovalInbox queue={financeQueue} userId={user?.id}/>
 
-        {dataFailures.length>0&&<section role="alert" className="mb-4 space-y-2 rounded-xl border p-3 text-sm"><p>Some dashboard data could not be verified: {dataFailures.join(', ')}. Other tools remain available.</p><Button size="sm" variant="outline" onClick={()=>loadDashboardData(true)} disabled={refreshing}>Retry dashboard data</Button></section>}
+        {dataFailures.length>0&&<section role="alert" className="mb-4 space-y-2 rounded-xl border p-3 text-sm"><p>Some dashboard data could not be verified: {dataFailures.join(', ')}. Other tools remain available.</p><Button className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]" size="sm" variant="outline" onClick={()=>loadDashboardData(true)} disabled={refreshing}>Retry dashboard data</Button></section>}
         {/* Summary stats */}
         <dl data-tour="dashboard-stats" className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5">
           {[
@@ -526,11 +526,10 @@ function AdminWorkspace({user,isAdmin}) {
             { label: 'Recent banner clicks (≤1,000)', value: dataFailures.includes('banner clicks')?'Unavailable':bannerClicks.length, icon: TrendingUp, color: 'bg-purple-100 text-purple-700' }
           ].map(({ label, value, icon: Icon, color }) => (
             <div key={label} className="min-w-0 rounded-xl border border-border bg-card p-3 sm:p-4">
-              <div className={`mb-2 flex h-7 w-7 items-center justify-center rounded-lg ${color}`}>
+              <dt className="text-xs text-muted-foreground [overflow-wrap:anywhere]"><span className={`mb-2 flex h-7 w-7 items-center justify-center rounded-lg ${color}`}>
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              </div>
-              <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="mt-0.5 break-words font-playfair text-lg font-bold sm:text-xl">{value}</dd>
+              </span>{label}</dt>
+              <dd className="mt-0.5 [overflow-wrap:anywhere] font-playfair text-lg font-bold sm:text-xl">{value}</dd>
             </div>
           ))}
         </dl>

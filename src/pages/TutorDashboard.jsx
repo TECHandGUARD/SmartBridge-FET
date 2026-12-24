@@ -386,10 +386,10 @@ function TutorWorkspace({user,checkUser}) {
         {!activeSection && (
           <div className="space-y-6">
             {profile?.is_verified && missingFields.length > 0 && (
-              <section className="rounded-xl border border-primary/25 bg-primary/5 p-5">
+              <section className="rounded-xl border border-primary/25 bg-primary/5 p-[12px] sm:p-5">
                 <h2 className="font-playfair text-xl font-bold">Complete your tutor listing</h2>
                 <p className="mt-1 text-sm">Still to add: {missingFields.join(', ')}.</p>
-                <Button asChild className="mt-3"><Link to="/tutor-dashboard/reviews">Edit my profile</Link></Button>
+                <Button asChild className="mt-3 h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/tutor-dashboard/reviews">Edit my profile</Link></Button>
               </section>
             )}
             <UpcomingSessionsWidget user={user} />
@@ -402,8 +402,8 @@ function TutorWorkspace({user,checkUser}) {
                 { label: 'Free Resources', value: resources.filter(r => !r.is_premium).length },
                 { label: resourcesCapped?'Downloads in sample':'Total Downloads', value: resources.reduce((sum, r) => sum + (Number(r.download_count) || 0), 0) },
               ].map(({ label, value }) => (
-                <Card key={label} className="border-border">
-                  <CardContent className="pt-5 pb-4 text-center">
+                <Card key={label} className="min-w-0 border-border p-[8px] sm:p-6">
+                  <CardContent className="min-w-0 p-[8px] text-center sm:p-6">
                     <p className="font-playfair text-2xl font-bold">{value}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">{label}</p>
                   </CardContent>
@@ -414,17 +414,13 @@ function TutorWorkspace({user,checkUser}) {
             {resourcesStatus==='ready'&&resourcesCapped&&<p className="text-xs text-muted-foreground">Showing the latest 200 uploads. These figures describe this sample, not your complete history.</p>}
             {/* Tutor Pro upsell */}
             {profile&&!premLoading&&!premError&&(!isPremium||isOnTrial)&&(
-              <div className="bg-gradient-to-r from-primary/10 to-green-dark/10 border border-primary/20 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+              <div className="bg-gradient-to-r from-primary/10 to-green-dark/10 border border-primary/20 rounded-2xl p-[12px] sm:p-5 flex min-w-0 flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-4">
                 <div className="flex-1">
                   <p className="font-playfair font-bold text-lg text-foreground">Go Tutor Pro — {subscriptionLabel}</p>
-                  <p className="text-sm text-muted-foreground mt-0.5">Review the current Tutor Pro benefits and booking fee terms.</p>
-                  <p className="text-xs text-muted-foreground mt-1">See the available payment options on the Premium page.</p>
+                  <p className="text-sm text-foreground/80 mt-0.5">Review the current Tutor Pro benefits and booking fee terms.</p>
+                  <p className="text-xs text-foreground/80 mt-1">See the available payment options on the Premium page.</p>
                 </div>
-                <Link to="/premium">
-                  <Button className="bg-primary gap-2 whitespace-nowrap">
-                    <Star className="w-4 h-4 fill-current" /> Upgrade to Pro
-                  </Button>
-                </Link>
+                <Button asChild className="bg-primary gap-2 h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/premium"><Star className="w-[16px] h-[16px] fill-current" aria-hidden="true"/> <span className="min-w-0 [overflow-wrap:anywhere]">Upgrade to Pro</span></Link></Button>
               </div>
             )}
           </div>

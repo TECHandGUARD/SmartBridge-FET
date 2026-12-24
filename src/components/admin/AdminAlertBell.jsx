@@ -53,11 +53,11 @@ function PendingTutorAlerts({compact}){
  const total=(count||0)+(financeCount||0);
  const label='Admin alerts: '+(financeCount===null?'finance count unavailable':financeCount+' finance awaiting decision')+', '+(count===null?'tutor count unavailable':count+' tutor pending');
  return <div className="relative" ref={panel}>
-  <Button type="button" variant="ghost" size="icon" className="relative h-11 w-11" aria-label={label} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>
-   <Bell className="w-5 h-5" aria-hidden="true"/>
+  <Button type="button" variant="ghost" size="icon" className="relative h-[44px] w-[44px] shrink-0" aria-label={label} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>
+   <Bell className="w-[20px] h-[20px]" aria-hidden="true"/>
    {total>0?<span className="absolute top-0 right-0 min-w-5 rounded-full bg-destructive px-1 text-center text-xs text-destructive-foreground">{total>99?'99+':total}</span>:(countFailed||financeFailed)&&<AlertCircle className="absolute top-1 right-1 h-3.5 w-3.5 text-destructive"/>}
   </Button>
-  {open&&<section aria-label="Admin review alerts" className={(compact?'fixed inset-x-2 top-[calc(3.5rem+env(safe-area-inset-top))] w-auto':'absolute right-0 top-full mt-2 w-80')+' rounded-xl border bg-card shadow-lg z-50 overflow-hidden'}>
+  {open&&<section aria-label="Admin review alerts" className={(compact?'fixed inset-x-2 top-[calc(56px+env(safe-area-inset-top))] w-auto':'absolute right-0 top-full mt-2 w-80')+' rounded-xl border bg-card shadow-lg z-50 overflow-hidden'}>
    <div className="p-3 border-b space-y-2"><h3 className="font-semibold">Private finance approvals</h3><p className="text-sm">{financeFailed?'Pending finance count unavailable':financeCount===null?'Checking finance requests…':financeCount+' finance requests awaiting decision'}</p><p className="text-xs text-muted-foreground">Admin review only; a request is not a transfer.</p><Button asChild variant="outline" size="sm"><Link to="/admin?section=payouts" onClick={()=>setOpen(false)}>Open financial review</Link></Button></div><div className="p-3 border-b space-y-1"><p className="flex items-center gap-2 font-semibold"><Shield className="h-4 w-4 text-primary"/>Pending tutor applications</p><p className="text-xs text-muted-foreground">{countFailed?'Pending count unavailable':count===null?'Checking count…':count+' active accounts pending review'}</p></div>
    <div className="p-3 space-y-3 max-h-80 overflow-y-auto">
     {status==='loading'?<p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin"/>Checking applications…</p>:status==='error'?<p role="alert" className="text-sm">Applications could not be loaded.</p>:list.length===0?<p className="text-sm text-muted-foreground">No pending applications in the loaded records.</p>:<>
