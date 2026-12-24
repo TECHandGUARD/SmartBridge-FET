@@ -258,7 +258,7 @@ export default function TutorVerificationHub() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-semibold text-sm">{tutor.full_name || '(No name)'}</p>
                           <Badge variant="outline" className={`text-xs ${isSACE ? 'border-primary/30 text-primary bg-primary/5' : 'border-purple-300 text-purple-700 bg-purple-50'}`}>
-                            {isSACE ? <><Shield className="w-3 h-3 mr-1 inline" />SACE Tutor</> : <><GraduationCap className="w-3 h-3 mr-1 inline" />Student Tutor</>}
+                            {isSACE ? <><Shield className="w-3 h-3 mr-1 inline" />SACE applicant</> : <><GraduationCap className="w-3 h-3 mr-1 inline" />Student tutor applicant</>}
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mt-0.5">{tutor.user_email}</p>
@@ -266,9 +266,10 @@ export default function TutorVerificationHub() {
                           {isSACE && <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-xs font-medium">SACE No:</span>
                               <span className="text-xs font-mono bg-white border border-border px-2 py-0.5 rounded">{tutor.sace_number}</span>
-                              <a href="https://www.sace.org.za/find-an-educator" target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline flex items-center gap-0.5 hover:text-primary/80">
-                                Verify on SACE <ExternalLink className="w-3 h-3" />
+                              <a href="https://www.sace.org.za/pages/query-educator-professional-standing" target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline flex items-center gap-0.5 hover:text-primary/80">
+                                Open SACE standing enquiry <ExternalLink className="w-3 h-3" />
                               </a>
+                              <p className="w-full text-xs text-muted-foreground">A submitted number is not evidence of professional standing. Check the official enquiry manually before recording a decision.</p>
                             </div>}
                           {tutor.qualifications && Array.isArray(tutor.qualifications) && <div className="flex items-start gap-2">
                               <span className="text-xs font-medium flex-shrink-0">Credentials:</span>
@@ -288,7 +289,7 @@ export default function TutorVerificationHub() {
                       </Button>
                       <Button size="sm" className="flex-1 text-xs gap-1 bg-green-600 hover:bg-green-700 text-white" disabled={!!processing} onClick={() => handleVerify(tutor)}>
                         {isLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
-                        Verify &amp; Notify
+                        Approve profile &amp; notify
                       </Button>
                     </div>
                   </div>;
