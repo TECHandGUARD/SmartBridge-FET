@@ -1,23 +1,13 @@
+# TEST-ONLY SOURCE UI QA. Never merge this guard into a release branch.
+# Do not build a hosted preview against production services.
 version: 1
 frontend:
   phases:
     preBuild:
       commands:
-        - 'npm ci --include=dev'
-    build:
-      commands:
-        - 'npm run build'
-    postBuild:
-      commands:
-        - 'echo "Build completed successfully"'
+        - 'echo "Test-only source UI accessibility proof: hosting disabled"'
+        - 'exit 1'
   artifacts:
     baseDirectory: dist
     files:
       - '**/*'
-  cache:
-    paths:
-      - '.npm/**/*'
-      - 'node_modules/**/*'
-  env:
-    variables:
-      NODE_ENV: production
