@@ -1,23 +1,14 @@
+# TEST-ONLY DRAFT. Never merge this file into a release branch.
+# The candidate needs disposable Auth/REST/Storage; hosting must not build a
+# preview using production Supabase configuration.
 version: 1
 frontend:
   phases:
     preBuild:
       commands:
-        - 'npm ci --include=dev'
-    build:
-      commands:
-        - 'npm run build'
-    postBuild:
-      commands:
-        - 'echo "Build completed successfully"'
+        - 'echo "Test-only Yoco approval queue candidate: hosting disabled"'
+        - 'exit 1'
   artifacts:
     baseDirectory: dist
     files:
       - '**/*'
-  cache:
-    paths:
-      - '.npm/**/*'
-      - 'node_modules/**/*'
-  env:
-    variables:
-      NODE_ENV: production
