@@ -23,7 +23,7 @@ let attempted=false;
  assert.ok(fs.readFileSync(conf,'utf8').startsWith('project_id = "'+fixtureId+'"'));
  fs.appendFileSync(conf,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
  const name='20991231235959_privacy_review_disposable_test.sql';assert.ok(name>[...fs.readdirSync(dir)].sort().at(-1));
- fs.writeFileSync(path.join(dir,name),['live-assurance-helper-test-only.sql','review-queue-prototype.sql'].map(f=>fs.readFileSync(path.join('db/prototypes/deletion-review',f),'utf8')).join('\n'),{flag:'wx'});
+ fs.writeFileSync(path.join(dir,name),['live-assurance-helper-test-only.sql','release-candidate.sql'].map(f=>fs.readFileSync(path.join('db/prototypes/deletion-review',f),'utf8')).join('\n'),{flag:'wx'});
  attempted=true;await cmd(['start','--exclude','studio,imgproxy,postgres-meta,logflare,vector,supavisor']);
  const config=JSON.parse((await cmd(['status','-o','json'])).stdout),origin=new URL(config.API_URL);
  assert.ok(['localhost','127.0.0.1','[::1]'].includes(origin.hostname),'Refuse non-loopback API');
@@ -43,6 +43,18 @@ let attempted=false;
  const queueArgs={p_limit:25,p_before_at:null,p_before_id:null};
  for(const actor of [a,b,staff,reviewer])assert.equal((await actor.client.rpc('account_deletion_queue_v1',queueArgs)).error?.code,'42501');
  assert.equal((await anon.rpc('account_deletion_queue_v1',queueArgs)).error?.code,'42501');
+ // Production has explicit public-schema default service_role EXECUTE grants.
+ // Verify this release's revocations in the actual local database, not only via UI denial.
+ assert.ok((await admin.rpc('account_deletion_queue_v1',queueArgs)).error);
+ const container='supabase_db_'+fixtureId;
+ assert.equal((await execute('docker',['inspect','--format','{{.Name}}',container])).stdout.trim(),'/'+container);
+ const aclQuery=`select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+  where n.nspname in ('public','smartbridge_private')
+  and p.proname in ('require_deletion_reviewer','account_deletion_queue_v1','begin_account_deletion_review_v1','inspect_account_deletion_case_v1','record_account_deletion_checklist_v1')
+  and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('service_role',p.oid,'execute')
+  and has_function_privilege('authenticated',p.oid,'execute')=(p.proname<>'require_deletion_reviewer')`;
+ assert.equal((await execute('docker',['exec','-i',container,'psql','-U','postgres','-d','postgres','-tA','-v','ON_ERROR_STOP=1','-c',aclQuery])).stdout.trim(),'9');
+
  const factor=ok(await reviewer.client.auth.mfa.enroll({factorType:'totp',friendlyName:'Disposable privacy review'}));
  const remaining=30000-Date.now()%30000;if(remaining<3000)await new Promise(r=>setTimeout(r,remaining+250));
  ok(await reviewer.client.auth.mfa.challengeAndVerify({factorId:factor.id,code:totp(factor.totp.secret)}));
@@ -72,5 +84,5 @@ let attempted=false;
  assert.equal(ok(await admin.from('payment_orders').select('id').eq('user_id',a.id)).length,0);
  const revoked=ok(await reviewer.client.auth.getSession()).session.access_token;ok(await reviewer.client.auth.signOut({scope:'local'}));
  const stale=createClient(url,key,{...options,global:{headers:{Authorization:'Bearer '+revoked}}});assert.ok((await stale.rpc('inspect_account_deletion_case_v1',caseArgs)).error,'Revoked AAL2 case access denied');
- console.log('PASS: actual local Auth/MFA, exact same-name request separation, AAL1/scoped staff/revoked session denial, bounded queue, idempotency, case identity, checklist concurrency and no destruction/payment/provider calls.');
+ console.log('PASS: exact release preflight and service/anon function ACL, actual local Auth/MFA, exact same-name request separation, AAL1/scoped staff/revoked session denial, bounded queue, idempotency, case identity, checklist concurrency and no destruction/payment/provider calls.');
 }finally{if(attempted)try{assert.ok(/^sb-priv-[a-f0-9]{10}$/.test(fixtureId)&&path.basename(root).startsWith('smartbridge-privacy-native-'));await cmd(['stop','--project-id',fixtureId,'--no-backup']);}catch{}fs.rmSync(root,{recursive:true,force:true});}})().catch(e=>{console.error(clean(e.message));process.exitCode=1;});
