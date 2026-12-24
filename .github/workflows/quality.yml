@@ -41,6 +41,7 @@ jobs:
       - run: npm run test:e2e:payments
       - run: node tests/browser-finance-approval-privacy.cjs
       - run: node tests/browser-paged-yoco-approval-prototype.cjs
+      - run: node tests/browser-yoco-paged-ux-audit.cjs
       - run: node tests/browser-membership-integrity.cjs
       - run: npm run test:e2e:drafts
       - run: npm run test:e2e:presentations
@@ -63,6 +64,7 @@ jobs:
       - run: node tests/browser-forum-community-navigation.cjs
       - run: node tests/browser-tutor-credential-copy.cjs
       - run: node tests/browser-mobile-nav-labels.cjs
+      - run: node tests/browser-role-accessibility-audit.cjs
       - run: node tests/browser-personal-study-planner.cjs
       - run: node tests/browser-admin-security-status.cjs
       - run: node tests/browser-account-deletion-reliability.cjs

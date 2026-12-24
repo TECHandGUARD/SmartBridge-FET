@@ -59,15 +59,15 @@ export function StudyProfileEditor({ profile, required = false }) {
     catch (failure) { setError(failure.message || 'Could not save your study profile. Please retry.'); }
     finally { setBusy(false); }
   }
-  return <section aria-label="Study profile" className="mb-5 rounded-xl border bg-card p-4">
+  return <section aria-label="Study profile" className="mb-5 rounded-xl border bg-card p-[12px] sm:p-4">
     {draft ? <fieldset disabled={busy} className="space-y-3">
       <StudyFields value={draft} onChange={setDraft} />
       {error && <p role="alert">{error}</p>}
-      <div className="flex gap-2"><Button onClick={save} disabled={busy || !hasStudyProfile(draft)}>{busy ? 'Saving…' : 'Save study profile'}</Button>
-        {!required && <Button variant="outline" onClick={() => setDraft(null)}>Cancel</Button>}</div>
+      <div className="flex flex-wrap gap-2"><Button className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]" onClick={save} disabled={busy || !hasStudyProfile(draft)}>{busy ? 'Saving…' : 'Save study profile'}</Button>
+        {!required && <Button className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]" variant="outline" onClick={() => setDraft(null)}>Cancel</Button>}</div>
     </fieldset> : <div className="flex flex-wrap items-center justify-between gap-3">
       <p>{profile.track === 'postschool' ? 'College or university' : profile.subjects.length ? profile.grade + ' · ' + SUBJECTS.filter(s => profile.subjects.includes(s.code)).map(s => s.name).join(', ') : 'Choose your grade and subjects to personalise your dashboard.'}</p>
-      <Button variant="outline" onClick={() => { setError(''); setDraft(profile); }}>{hasStudyProfile(profile) ? 'Edit study profile' : 'Set up study profile'}</Button>
+      <Button className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]" variant="outline" onClick={() => { setError(''); setDraft(profile); }}>{hasStudyProfile(profile) ? 'Edit study profile' : 'Set up study profile'}</Button>
     </div>}
   </section>;
 }

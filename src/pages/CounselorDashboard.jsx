@@ -276,29 +276,29 @@ function CounselorDashboardImplementation({user,isAdmin}) {
           label: "Applications",
           value: totalApps,
           icon: <GraduationCap className="w-4 h-4 text-blue-500" />,
-          bg: "bg-blue-50"
+          bg: "bg-blue-50 dark:bg-blue-950/50"
         }, {
           label: "Submitted or progressed",
           value: submittedApps,
           icon: <CheckCircle2 className="w-4 h-4 text-purple-500" />,
-          bg: "bg-purple-50"
+          bg: "bg-purple-50 dark:bg-purple-950/50"
         }, {
           label: `Learners with dates in ${CONFIG.URGENT_DAYS}d`,
           value: urgentDeadlines,
           icon: <Clock className="w-4 h-4 text-amber-500" />,
-          bg: "bg-amber-50"
+          bg: "bg-amber-50 dark:bg-amber-950/50"
         }].map(k => <div key={k.label} className={`${k.bg} rounded-xl p-2 sm:p-3 flex items-start gap-2 min-w-0`}>
               <span className="shrink-0" aria-hidden="true">{k.icon}</span>
               <div className="min-w-0">
                 <div className={(loading||error?'text-sm sm:text-base':'text-xl')+' font-bold leading-tight break-words'}>{loading||error?'Unavailable':k.value}</div>
-                <div className="text-xs text-muted-foreground break-words">{k.label}</div>
+                <div className="text-xs text-foreground/80 break-words">{k.label}</div>
               </div>
             </div>)}
         </div>
 
         {}
-        <div className="flex flex-wrap gap-2" aria-label="Filter learner roster">
-          {[['all', 'All learners'], ['deadlines', 'Approaching deadlines'], ['no-applications', 'No saved applications']].map(([value, label]) => <Button key={value} size="sm" variant={rosterFilter === value ? 'default' : 'outline'} aria-pressed={rosterFilter === value} onClick={() => setRosterFilter(value)}>{value === 'deadlines' ? 'Deadlines within ' + CONFIG.WARNING_DAYS + ' days' : label}</Button>)}
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter learner roster">
+          {[['all', 'All learners'], ['deadlines', 'Approaching deadlines'], ['no-applications', 'No saved applications']].map(([value, label]) => <Button className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]" key={value} size="sm" variant={rosterFilter === value ? 'default' : 'outline'} aria-pressed={rosterFilter === value} onClick={() => setRosterFilter(value)}>{value === 'deadlines' ? 'Deadlines within ' + CONFIG.WARNING_DAYS + ' days' : label}</Button>)}
         </div>
         <div className="relative">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -312,7 +312,7 @@ function CounselorDashboardImplementation({user,isAdmin}) {
         {error && <Card role="alert" className="border-destructive/20 bg-destructive/5">
             <CardContent className="pt-4 pb-4 flex items-center gap-3 flex-wrap">
               <AlertCircle className="w-5 h-5 text-destructive shrink-0" />
-              <p className="text-sm text-destructive flex-1 min-w-0 break-words">{error}</p>
+              <p className="text-sm text-red-800 dark:text-red-200 flex-1 min-w-0 break-words">{error}</p>
               <Button size="sm" variant="outline" onClick={handleRefresh} className="shrink-0">
                 Retry
               </Button>
