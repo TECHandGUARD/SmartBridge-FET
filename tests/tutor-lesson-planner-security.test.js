@@ -8,7 +8,9 @@ test('Tutor lesson planner uses UUID ownership and exact booking relationships',
   const planner = read('src/components/tutor/LessonPlanner.jsx');
   const form = read('src/components/tutor/LessonPlanForm.jsx');
   assert.match(planner, /\.eq\('tutor_id', user\.id\)/);
-  assert.match(planner, /filter: `tutor_id=eq\.\$\{user\.id\}`/);
+  assert.doesNotMatch(planner, /postgres_changes/);
+  assert.match(planner, /select\(PLAN_FIELDS\)/);
+  assert.match(planner, /eq\('updated_at',plan\.updated_at\)/);
   assert.match(planner, /students\.find\(s => s\.id === p\.student_id\)/);
   assert.match(planner, /Boolean\(p\.booking_id\)/);
   assert.doesNotMatch(planner, /\.eq\('tutor_email'/);
@@ -24,6 +26,7 @@ test('Private tutor reflections are saved outside learner-readable lesson plans'
   const hardening = read('supabase/migrations/20261114195954_tutor_lesson_plans_rls_hardening.sql');
   const integration = read('tests/local-supabase-services.cjs');
   assert.match(form, /notes: null/);
+  assert.doesNotMatch(form, /localStorage\./);
   assert.match(form, /from\('tutor_lesson_reflections'\)/);
   assert.match(form, /preparation_notes: String\(form\.notes \|\| ''\)\.trim\(\)/);
   assert.match(additive, /booking_id uuid/);

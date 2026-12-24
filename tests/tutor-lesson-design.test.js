@@ -12,7 +12,9 @@ test('lesson studio offers four selectable visual design themes', () => {
   }
   assert.match(studio, /Object\.entries\(LESSON_THEMES\)/);
   assert.match(studio, /set\('designTheme', key\)/);
-  assert.match(studio, /designTheme: LESSON_THEMES\[p\.designTheme\]/);
+  assert.match(studio, /Object\.hasOwn\(LESSON_THEMES,value\.designTheme\)/);
+  assert.match(studio, /draftKey\(ownerId\)/);
+  assert.match(studio, /saved\.ownerId===ownerId/);
   assert.match(studio, /<LessonDesignSheet plan=\{plan\} theme=\{plan\.designTheme\}/);
 });
 

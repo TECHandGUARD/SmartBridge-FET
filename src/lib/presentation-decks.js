@@ -30,7 +30,7 @@ function wrap(context,text,maxWidth){
 function textBlock(ctx,text,{x,y,width,height,size,min=18,color,weight='400'}){
  let lines,step;
  do {ctx.font=weight+' '+size+'px Arial, sans-serif';lines=wrap(ctx,text,width);step=Math.round(size*1.3);if(lines.length*step<=height||size<=min)break;size-=2;}while(size>=min);
- ctx.fillStyle=color;ctx.textBaseline='top';lines.slice(0,Math.floor(height/step)).forEach((line,i)=>ctx.fillText(line,x,y+i*step,width));
+ ctx.fillStyle=color;ctx.textBaseline='top';const maxLines=Math.floor(height/step);lines.slice(0,maxLines).forEach((line,i)=>ctx.fillText(line,x,y+i*step,width));return lines.length>maxLines;
 }
 // The fixed footer is drawn into the pixels, so it survives PDF export and live sharing.
 export function renderDeckSlide(canvas,slide,themeName,page,total,author=''){
@@ -39,13 +39,13 @@ export function renderDeckSlide(canvas,slide,themeName,page,total,author=''){
  ctx.fillStyle=theme.background;ctx.fillRect(0,0,1280,720);
  ctx.fillStyle=theme.accent;ctx.fillRect(0,0,16,720);ctx.globalAlpha=0.12;ctx.beginPath();ctx.arc(1200,0,320,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
  const cover=slide.layout==='title';
- textBlock(ctx,slide.title,{x:76,y:cover?150:62,width:1120,height:cover?210:140,size:cover?64:48,min:30,color:theme.ink,weight:'700'});
+ const titleOverflow=textBlock(ctx,slide.title,{x:76,y:cover?150:62,width:1120,height:cover?210:140,size:cover?64:48,min:30,color:theme.ink,weight:'700'});
  ctx.fillStyle=theme.accent;ctx.fillRect(78,cover?382:214,92,5);
- textBlock(ctx,slide.body,{x:78,y:cover?420:250,width:1110,height:cover?190:365,size:cover?32:34,min:18,color:theme.ink});
+ const bodyOverflow=textBlock(ctx,slide.body,{x:78,y:cover?420:250,width:1110,height:cover?190:365,size:cover?32:34,min:18,color:theme.ink});
  ctx.fillStyle=theme.panel;ctx.fillRect(16,656,1264,64);
  ctx.fillStyle=theme.accent;ctx.font='700 28px Arial, sans-serif';ctx.textBaseline='middle';ctx.fillText('SmartBridge FET',44,688);
  if(author){ctx.font='18px Arial, sans-serif';ctx.fillStyle=theme.ink;ctx.fillText('Author: '+author.slice(0,80),340,688,750);}
- ctx.textAlign='right';ctx.font='18px Arial, sans-serif';ctx.fillStyle=theme.ink;ctx.fillText(page+' / '+total,1236,688);ctx.textAlign='left';
+ ctx.textAlign='right';ctx.font='18px Arial, sans-serif';ctx.fillStyle=theme.ink;ctx.fillText(page+' / '+total,1236,688);ctx.textAlign='left';return {titleOverflow,bodyOverflow};
 }
 export function addPdfBrand(canvas,page,total,author=''){
  const ctx=canvas.getContext('2d'),height=Math.max(36,Math.round(canvas.width*0.05));
@@ -53,10 +53,11 @@ export function addPdfBrand(canvas,page,total,author=''){
  if(author){ctx.font=Math.max(10,Math.round(canvas.width*0.014))+'px Arial, sans-serif';ctx.fillText('Author: '+author.slice(0,80),canvas.width*0.27,canvas.height-height/2,canvas.width*0.56);}
  ctx.textAlign='right';ctx.font=Math.max(10,Math.round(canvas.width*0.014))+'px Arial, sans-serif';ctx.fillText(page+' / '+total,canvas.width-12,canvas.height-height/2);ctx.textAlign='left';
 }
-export async function exportDeckPdf(deck,author=''){
- const {jsPDF}=await import('jspdf');const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:[320,180]});
+export async function exportDeckPdf(deck,author='',shouldContinue=()=>true){
+ const {jsPDF}=await import('jspdf');if(!shouldContinue())return;const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:[320,180]});
  const canvas=document.createElement('canvas');
- deck.content.slides.forEach((slide,i)=>{if(i)pdf.addPage([320,180],'landscape');renderDeckSlide(canvas,slide,deck.content.theme,i+1,deck.content.slides.length,deck.content.show_author?author:'');pdf.addImage(canvas.toDataURL('image/jpeg',0.9),'JPEG',0,0,320,180);});
+ deck.content.slides.forEach((slide,i)=>{if(i)pdf.addPage([320,180],'landscape');const fit=renderDeckSlide(canvas,slide,deck.content.theme,i+1,deck.content.slides.length,deck.content.show_author?author:'');if(fit.titleOverflow||fit.bodyOverflow)throw Error('Slide '+(i+1)+' contains more text than fits. Shorten it or add another slide before exporting.');pdf.addImage(canvas.toDataURL('image/jpeg',0.9),'JPEG',0,0,320,180);});
  pdf.setProperties({title:deck.title,author:deck.content.show_author?author:'SmartBridge FET',creator:'SmartBridge FET'});
+ if(!shouldContinue())return;
  pdf.save((deck.title.replace(/[^a-zA-Z0-9 _-]/g,'').trim()||'Presentation')+'.pdf');
 }
