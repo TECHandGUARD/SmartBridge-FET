@@ -309,7 +309,7 @@ function ScopedSubjectDetail({user,code}){
           </div>}
 
         {}
-        <StudyPackLinks code={subject.code} />
+        <StudyPackLinks code={subject.code} grade={grade==='All'?null:grade.replace('Grade ','')} />
         <SubjectTutors subjectName={subject.name} />
       </div>
     </div>;

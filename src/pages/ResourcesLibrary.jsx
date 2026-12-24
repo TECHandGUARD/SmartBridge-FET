@@ -104,7 +104,7 @@ export default function ResourcesLibrary() {
   return <LibraryWorkspace key={user?.id||'visitor'} user={user}/>;
 }
 function LibraryWorkspace({user}) {
-  const profile = readStudyProfile(user?.user_metadata?.learner_study_profile);
+  const profile = readStudyProfile(user?.role==='student'?user?.user_metadata?.learner_study_profile:null);
   const [docs, setDocs] = useState([]);
   const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);

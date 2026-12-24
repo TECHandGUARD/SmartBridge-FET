@@ -48,6 +48,7 @@ jobs:
       - run: node tests/browser-home-request-stability.cjs
       - run: node tests/browser-catalogue-integrity.cjs
       - run: node tests/browser-curriculum-reference-entitlement.cjs
+      - run: node tests/browser-learning-resource-integrity.cjs
       - run: node tests/browser-curriculum-checkpoints.cjs
       - run: node tests/browser-booking-query-stability.cjs
       - run: node tests/browser-lesson-draft-safety.cjs
