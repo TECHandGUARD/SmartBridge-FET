@@ -24,7 +24,7 @@ let attempted=false;
  assert.ok(fs.readFileSync(conf,'utf8').startsWith('project_id = "'+fixtureId+'"'));
  fs.appendFileSync(conf,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
  const name='20991231235959_yoco_execution_review_test.sql';assert.ok(name>[...fs.readdirSync(dir)].sort().at(-1));
- fs.writeFileSync(path.join(dir,name),['live-assurance-helper-test-only.sql','live-queue-definitions-test-only.sql','execution-exceptions-page-test-only.sql'].map(f=>fs.readFileSync(path.join('db/prototypes/yoco-execution-review',f),'utf8')).join('\n'),{flag:'wx'});
+ fs.writeFileSync(path.join(dir,name),['live-assurance-helper-test-only.sql','live-queue-definitions-test-only.sql','combined-read-only-release-candidate.sql'].map(f=>fs.readFileSync(path.join('db/prototypes/yoco-execution-review',f),'utf8')).join('\n'),{flag:'wx'});
  attempted=true;await cmd(['start','--exclude','studio,imgproxy,postgres-meta,logflare,vector,supavisor']);
  const config=JSON.parse((await cmd(['status','-o','json'])).stdout),origin=new URL(config.API_URL);
  assert.ok(['localhost','127.0.0.1','[::1]'].includes(origin.hostname),'Refuse non-loopback API');
@@ -51,12 +51,28 @@ let attempted=false;
  for(const actor of [learner,tutor,staff,reviewer])assert.equal((await actor.client.rpc('yoco_execution_review_page_v1',args)).error?.code,'42501');
  assert.ok((await anon.rpc('yoco_execution_review_page_v1',args)).error);
  assert.ok((await admin.rpc('yoco_execution_review_page_v1',args)).error);
+ const pendingArgs={p_view:'pending',p_limit:25,p_after_at:null,p_after_id:null};
+ assert.equal((await reviewer.client.rpc('yoco_admin_money_page_v1',pendingArgs)).error?.code,'42501');
+ assert.ok((await admin.rpc('yoco_admin_money_page_v1',pendingArgs)).error);
+
  const acl="select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','smartbridge_private') and p.proname='yoco_execution_review_page_v1' and has_function_privilege('authenticated',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('service_role',p.oid,'execute')";
  assert.equal((await execute('docker',['exec','-i',container,'psql','-U','postgres','-d','postgres','-tA','-v','ON_ERROR_STOP=1','-c',acl])).stdout.trim(),'2');
  const factor=ok(await reviewer.client.auth.mfa.enroll({factorType:'totp',friendlyName:'Disposable execution review'}));
  const remaining=30000-Date.now()%30000;if(remaining<3000)await new Promise(r=>setTimeout(r,remaining+250));
  ok(await reviewer.client.auth.mfa.challengeAndVerify({factorId:factor.id,code:totp(factor.totp.secret)}));
  assert.deepEqual(ok(await reviewer.client.rpc('admin_assurance_status')),{required:false,verified:true});
+ const priorQueue=ok(await reviewer.client.rpc('yoco_admin_money_queue'));assert.equal(priorQueue.pending_count,62);assert.equal(priorQueue.requests.length,100);
+ const pendingSeen=new Set();let pc={p_after_at:null,p_after_id:null};
+ for(let page=0;page<10;page++){
+  const r=ok(await reviewer.client.rpc('yoco_admin_money_page_v1',{...pendingArgs,...pc}));
+  assert.equal(r.pending_count,62);assert.ok(r.requests.length<=25);
+  for(const row of r.requests){assert.equal(row.status,'pending');assert.ok(!pendingSeen.has(row.id));pendingSeen.add(row.id);pc={p_after_at:row.requested_at,p_after_id:row.id};}
+  if(!r.has_more)break;
+ }
+ assert.equal(pendingSeen.size,62);
+ // The combined release preflight itself checks all four public/private function ACLs.
+ const noIndex=(await execute('docker',['exec','-i',container,'psql','-U','postgres','-d','postgres','-tA','-v','ON_ERROR_STOP=1','-c',"select to_regclass('smartbridge_private.yoco_money_request_page_candidate') is null"])).stdout.trim();assert.equal(noIndex,'t');
+
  ok(await reviewer.client.rpc('set_staff_account',{p_email:staff.email,p_permissions:['study_moderation'],p_enabled:true,p_expected_version:0}));
  assert.equal((await staff.client.rpc('yoco_execution_review_page_v1',args)).error?.code,'42501');
  const pageAll=async(view,count)=>{const seen=new Set(),byRef=new Map();let cursor={p_after_at:null,p_after_id:null};for(let i=0;i<10;i++){const res=ok(await reviewer.client.rpc('yoco_execution_review_page_v1',{...args,p_view:view,...cursor}));assert.equal(res.view,view);assert.ok(res.requests.length<=25);for(const row of res.requests){assert.ok(!seen.has(row.request_ref));seen.add(row.request_ref);assert.equal(typeof row.request_amount_cents,'string');assert.equal(row.bank_settlement_independently_verified,false);assert.deepEqual(Object.keys(row).sort(),['bank_settlement_independently_verified','booking_id','booking_reference','evidence_state','request_amount_cents','request_kind','request_ref','requested_at'].sort());byRef.set(row.booking_reference,row);cursor={p_after_at:row.requested_at,p_after_id:row.request_ref};}if(!res.has_more)break;}assert.equal(seen.size,count);return byRef;};
@@ -68,5 +84,5 @@ let attempted=false;
  const counts=(await execute('docker',['exec','-i',container,'psql','-U','postgres','-d','postgres','-tA','-v','ON_ERROR_STOP=1','-c',"select (select count(*) from smartbridge_private.yoco_money_requests where status='approved'),(select count(*) from smartbridge_private.yoco_payout_execution_receipts)"])).stdout.trim();assert.equal(counts,'125|2','Read proof must not change requests or receipts');
  const revoked=ok(await reviewer.client.auth.getSession()).session.access_token;ok(await reviewer.client.auth.signOut({scope:'local'}));
  const stale=createClient(url,key,{...options,global:{...options.global,headers:{Authorization:'Bearer '+revoked}}});assert.ok((await stale.rpc('yoco_execution_review_page_v1',args)).error,'Revoked AAL2 denied');
- console.log('PASS: actual disposable Auth/MFA, 123 approved execution exceptions including paid/refunded status mismatch, two recorded references not independently bank-settled; bounded exact pages, ACL and revoked denial; no financial action.');
+ console.log('PASS: combined guarded read-only release, all 62 pending, actual disposable Auth/MFA, 123 approved execution exceptions including paid/refunded status mismatch, two recorded references not independently bank-settled; bounded exact pages, ACL and revoked denial; no financial action.');
 }finally{if(attempted)try{assert.ok(/^sb-ye-[a-f0-9]{10}$/.test(fixtureId)&&path.basename(root).startsWith('smartbridge-yoco-execution-native-'));await cmd(['stop','--project-id',fixtureId,'--no-backup']);}catch{console.error('Disposable cleanup failed');process.exitCode=1;}fs.rmSync(root,{recursive:true,force:true});}})().catch(e=>{console.error(clean(e.message));process.exitCode=1;});
