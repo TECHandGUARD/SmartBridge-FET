@@ -1,3 +1,5 @@
+import {ADMIN_SNAPSHOT_FIELDS} from '@/lib/admin-resource-review';
+import StaffResourceReview from '@/components/admin/StaffResourceReview';
 import FinanceApprovalInbox, {useAdminMoneyQueue} from '@/components/finance/FinanceApprovalInbox';
 import MarketingPanel from '@/components/admin/MarketingPanel';
 import StaffAccountsPanel from '@/components/admin/StaffAccountsPanel';
@@ -27,7 +29,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Users, FileText, DollarSign, Shield, TrendingUp,
-  BookOpen, Send, Loader2, RefreshCw, Star, Cpu, CheckCircle, XCircle, Clock
+  BookOpen, Send, Loader2, RefreshCw, Star, Cpu, CheckCircle
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -191,7 +193,7 @@ function PaginatedUsersTable({ users, totalCount, loading, onLoadMore, hasMore }
                 <th className="text-left py-2 pr-4">Name</th>
                 <th className="text-left py-2 pr-4">Email</th>
                 <th className="text-left py-2 pr-4">Role</th>
-                <th className="text-left py-2">Subscription</th>
+                <th className="text-left py-2">Account premium flag</th>
               </tr>
             </thead>
             <tbody>
@@ -205,10 +207,10 @@ function PaginatedUsersTable({ users, totalCount, loading, onLoadMore, hasMore }
                   <td className="py-2.5">
                     {u.is_premium ? (
                       <Badge className="bg-amber-100 text-amber-700 text-xs gap-1">
-                        <Star className="w-2.5 h-2.5 fill-current" /> Premium
+                        <Star className="w-2.5 h-2.5 fill-current" /> Premium flag
                       </Badge>
                     ) : (
-                      <Badge variant="secondary" className="text-xs">Free</Badge>
+                      <Badge variant="secondary" className="text-xs">Not flagged</Badge>
                     )}
                   </td>
                 </tr>
@@ -339,12 +341,12 @@ function AdminWorkspace({user,isAdmin}) {
     try{
       const result=await Promise.all([
         bounded(supabase.from('users').select('id',{count:'exact',head:true})),
-        bounded(supabase.from('users').select('*').order('created_at',{ascending:false}).order('id').range(0,CONFIG.PAGINATION.DEFAULT_PAGE_SIZE-1)),
-        bounded(supabase.from('tutor_profiles').select('*').order('created_at',{ascending:false}).limit(200)),
-        bounded(supabase.from('resources').select('*').order('created_at',{ascending:false}).limit(200)),
-        bounded(supabase.from('subscriptions').select('*').eq('status','active').limit(200)),
-        bounded(supabase.from('tutor_bookings').select('*').order('created_at',{ascending:false}).limit(200)),
-        bounded(supabase.from('activity_log').select('*').order('created_at',{ascending:false}).limit(100)),
+        bounded(supabase.from('users').select(ADMIN_SNAPSHOT_FIELDS.users).order('created_at',{ascending:false}).order('id').range(0,CONFIG.PAGINATION.DEFAULT_PAGE_SIZE-1)),
+        bounded(supabase.from('tutor_profiles').select(ADMIN_SNAPSHOT_FIELDS.tutors).order('created_at',{ascending:false}).limit(200)),
+        bounded(supabase.from('resources').select(ADMIN_SNAPSHOT_FIELDS.resources).order('created_at',{ascending:false}).limit(200)),
+        bounded(supabase.from('subscriptions').select(ADMIN_SNAPSHOT_FIELDS.subscriptions).eq('status','active').limit(200)),
+        bounded(supabase.from('tutor_bookings').select(ADMIN_SNAPSHOT_FIELDS.bookings).order('created_at',{ascending:false}).limit(200)),
+        bounded(supabase.from('activity_log').select(ADMIN_SNAPSHOT_FIELDS.activity).order('created_at',{ascending:false}).limit(100)),
         bounded(supabase.from('banner_clicks').select('id').order('click_timestamp',{ascending:false}).limit(1000)),
         withTimeout(loadPaymentOrders(supabase,signal)).then(data=>({data,error:null})).catch(error=>({data:null,error}))
       ]);
@@ -375,7 +377,7 @@ function AdminWorkspace({user,isAdmin}) {
     const end = start + PAGE_SIZE - 1;
 
     try {
-      const {data,error}=await withTimeout(supabase.from('users').select('*').order('created_at',{ascending:false}).order('id').range(start,end));
+      const {data,error}=await withTimeout(supabase.from('users').select(ADMIN_SNAPSHOT_FIELDS.users).order('created_at',{ascending:false}).order('id').range(start,end));
 
       if (error) throw error;
 
@@ -406,53 +408,16 @@ function AdminWorkspace({user,isAdmin}) {
     // Initial load
     loadDashboardData(false);
 
-    const handleRealtimeUpdate = () => {
-      if (!CONFIG.FEATURES.ENABLE_REAL_TIME) return;
-
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
-
-      debounceTimerRef.current = setTimeout(() => {
-        if (isMountedRef.current && !isFetchingRef.current) {
-          loadDashboardData(false);
-        }
-        debounceTimerRef.current = null;
-      }, CONFIG.REALTIME.DEBOUNCE_DELAY);
-    };
-
-    const channels = [
-      supabase
-        .channel('admin-resources')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'resources' }, handleRealtimeUpdate)
-        .subscribe(),
-
-      supabase
-        .channel('admin-bookings')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'tutor_bookings' }, handleRealtimeUpdate)
-        .subscribe(),
-
-      supabase
-        .channel('admin-payments')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_orders' }, handleRealtimeUpdate)
-        .subscribe(),
-
-      supabase
-        .channel('admin-users')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, handleRealtimeUpdate)
-        .subscribe()
-    ];
-
+    // A broad realtime subscription transmits complete changed rows, including
+    // fields that the summary does not need. Keep explicit/visible polling only.
     let fallbackInterval = null;
     if (CONFIG.FEATURES.ENABLE_POLLING) {
       fallbackInterval = setInterval(() => {
-        if (isMountedRef.current && !isFetchingRef.current) {
-          loadDashboardData(false);
-        }
+        if (document.visibilityState==='visible' && isMountedRef.current && !isFetchingRef.current) loadDashboardData(false);
       }, CONFIG.REALTIME.POLLING_INTERVAL);
     }
-
+    const onVisible=()=>{if(document.visibilityState==='visible'&&!isFetchingRef.current)loadDashboardData(false);};
+    document.addEventListener('visibilitychange',onVisible);
     return () => {
       isMountedRef.current = false;
       ++datasetVersion.current;
@@ -472,84 +437,9 @@ function AdminWorkspace({user,isAdmin}) {
         abortControllerRef.current = null;
       }
 
-      channels.forEach(channel => {
-        try {
-          supabase.removeChannel(channel);
-        } catch (e) {}
-      });
+      document.removeEventListener('visibilitychange',onVisible);
     };
   }, [user?.id,isAdmin,loadDashboardData]);
-
-  // ---------- Resource Approval/Rejection ----------
-  const handleApproveResource = async (resource) => {
-    try {
-      const { error } = await supabase
-        .from('resources')
-        .update({
-          is_approved: true,
-          is_rejected: false,
-          approved_at: new Date().toISOString(),
-          approved_by: user?.email
-        })
-        .eq('id', resource.id);
-
-      if (error) throw error;
-
-      await supabase
-        .from('activity_log')
-        .insert({
-          event_type: 'resource_approved',
-          user_email: user?.email,
-          description: `Approved: "${resource.title}" by ${user?.email}`
-        });
-
-      setResources(prev =>
-        prev.map(r => r.id === resource.id ? { ...r, is_approved: true, is_rejected: false } : r)
-      );
-
-      toast.success(`✅ "${resource.title}" approved`);
-    } catch (err) {
-      console.error('Error approving resource:', err);
-      toast.error('Failed to approve resource');
-    }
-  };
-
-  const handleRejectResource = async (resource) => {
-    const reason = prompt('Please provide a reason for rejection:');
-    if (reason === null) return;
-
-    try {
-      const { error } = await supabase
-        .from('resources')
-        .update({
-          is_approved: false,
-          is_rejected: true,
-          rejected_at: new Date().toISOString(),
-          rejected_by: user?.email,
-          rejection_reason: reason || 'Not specified'
-        })
-        .eq('id', resource.id);
-
-      if (error) throw error;
-
-      await supabase
-        .from('activity_log')
-        .insert({
-          event_type: 'resource_rejected',
-          user_email: user?.email,
-          description: `Rejected: "${resource.title}" by ${user?.email}`
-        });
-
-      setResources(prev =>
-        prev.map(r => r.id === resource.id ? { ...r, is_approved: false, is_rejected: true } : r)
-      );
-
-      toast.warning(`❌ "${resource.title}" rejected`);
-    } catch (err) {
-      console.error('Error rejecting resource:', err);
-      toast.error('Failed to reject resource');
-    }
-  };
 
   // ---------- Email Test ----------
   const sendTestEmail = async () => {
@@ -717,7 +607,7 @@ function AdminWorkspace({user,isAdmin}) {
           {[
             { label: 'Total Users', value: totalUserCount===null?'Unavailable':totalUserCount.toLocaleString(), icon: Users, color: 'bg-blue-100 text-blue-700' },
             { label: 'Active subscriptions (≤200 loaded)', value: dataFailures.includes('subscriptions')?'Unavailable':subscriptions.length, icon: TrendingUp, color: 'bg-amber-100 text-amber-700' },
-            { label: 'Recent resources (≤200)', value: dataFailures.includes('resources')?'Unavailable':resources.length, icon: BookOpen, color: 'bg-primary/10 text-primary' },
+            { label: 'Visible resources (≤200)', value: dataFailures.includes('resources')?'Unavailable':resources.length, icon: BookOpen, color: 'bg-primary/10 text-primary' },
             { label: `Live payment receipts (${CONFIG.CURRENCY})`, value: paymentError ? 'Unavailable' : `${CONFIG.CURRENCY}${totalRevenue.toFixed(2)}`, icon: DollarSign, color: 'bg-green-100 text-green-700' },
             { label: 'Recent banner clicks (≤1,000)', value: dataFailures.includes('banner clicks')?'Unavailable':bannerClicks.length, icon: TrendingUp, color: 'bg-purple-100 text-purple-700' }
           ].map(({ label, value, icon: Icon, color }) => (
@@ -884,65 +774,7 @@ function AdminWorkspace({user,isAdmin}) {
           </TabsContent>
 
           <TabsContent value="content">
-            <SafeSubComponent>
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="font-playfair">Study Materials ({dataFailures.includes('resources')?'unavailable':resources.length+' recent'})</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2">
-                    {resources.map(r => (
-                      <div key={r.id} className="flex items-center gap-3 p-3 rounded-xl border border-border hover:bg-muted/30 transition-colors">
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium text-sm truncate">{r.title}</p>
-                          <p className="text-xs text-muted-foreground">{r.subject} • {r.grade} • {r.type}</p>
-                        </div>
-                        <div className="flex-shrink-0">
-                          {r.is_approved && !r.is_rejected && (
-                            <Badge className="bg-green-100 text-green-700 text-xs gap-1">
-                              <CheckCircle className="w-3 h-3" /> Approved
-                            </Badge>
-                          )}
-                          {r.is_rejected && (
-                            <Badge className="bg-red-100 text-red-700 text-xs gap-1">
-                              <XCircle className="w-3 h-3" /> Rejected
-                            </Badge>
-                          )}
-                          {!r.is_approved && !r.is_rejected && (
-                            <Badge variant="outline" className="text-xs gap-1">
-                              <Clock className="w-3 h-3" /> Pending
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="flex gap-1.5 flex-shrink-0">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 px-2 gap-1 text-xs text-green-700 border-green-200 hover:bg-green-50"
-                            onClick={() => handleApproveResource(r)}
-                            disabled={r.is_approved}
-                          >
-                            <CheckCircle className="w-3 h-3" /> Approve
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 px-2 gap-1 text-xs text-red-700 border-red-200 hover:bg-red-50"
-                            onClick={() => handleRejectResource(r)}
-                            disabled={r.is_rejected}
-                          >
-                            <XCircle className="w-3 h-3" /> Reject
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                    {dataFailures.includes('resources') ? <p role="alert">Study materials could not be loaded. Retry dashboard data.</p> : resources.length === 0 && (
-                      <p className="text-center text-muted-foreground py-8 text-sm">{CONFIG.MESSAGES.NO_DATA}</p>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            </SafeSubComponent>
+            <SafeSubComponent><StaffResourceReview/></SafeSubComponent>
           </TabsContent>
 
           <TabsContent value="marketing"><SafeSubComponent><MarketingPanel /></SafeSubComponent></TabsContent>
@@ -971,7 +803,7 @@ function AdminWorkspace({user,isAdmin}) {
                       {subscriptions.filter(s => s.status === 'active').slice(0, 8).map(s => (
                         <div key={s.id} className="flex items-center justify-between text-sm">
                           <span className="text-muted-foreground text-xs truncate">{s.user_email}</span>
-                          <span className="font-medium text-xs">{CONFIG.CURRENCY}{s.amount_paid || '?'} • {s.end_date}</span>
+                          <span className="font-medium text-xs">{CONFIG.CURRENCY}{s.amount_paid ?? '?'} • {s.end_date}</span>
                         </div>
                       ))}
                     </div>
