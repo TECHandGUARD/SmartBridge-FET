@@ -1,6 +1,7 @@
 import { createContext, useState, useContext, useEffect, useCallback, useRef } from 'react';
 import { supabase,clearQueryCache } from '@/lib/supabaseClient';
 import {queryClientInstance} from '@/lib/query-client';
+import {abortPremiumRequests} from '@/lib/premium-entitlement';
 import { toast } from 'sonner';
 import { mergeProfile, editableProfile, withTimeout } from './auth-utils.js';
 
@@ -20,7 +21,7 @@ export const AuthProvider = ({ children }) => {
   const alive = useRef(true);
   const authIdentity=useRef(undefined);
   const previousScope=useRef(null);
-  const purgeAccountCaches=useCallback(()=>{clearQueryCache();queryClientInstance.clear();},[]);
+  const purgeAccountCaches=useCallback(()=>{abortPremiumRequests();clearQueryCache();queryClientInstance.clear();},[]);
   const transitionIdentity=useCallback(id=>{
     if(authIdentity.current===id)return;
     authIdentity.current=id;previousScope.current=null;++generation.current;

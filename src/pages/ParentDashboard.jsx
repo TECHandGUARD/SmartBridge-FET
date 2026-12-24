@@ -25,7 +25,7 @@ export default function ParentDashboard() {
   const prices = useSubscriptionPrices();
   const amount = prices.data?.find(row => row.product === 'parent')?.amount_cents;
   const subscriptionLabel = Number.isInteger(amount) ? `R${(amount/100).toFixed(2)}/month` : 'View current price';
-  const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading } = usePremiumAccess(user);
+  const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading,error:premError,refresh:retryPremium } = usePremiumAccess(user);
   const [directory, setDirectory] = useState({ owner: null, status: 'loading', tutors: [] });
   const requestVersion = useRef(0);
   const owner = user?.id;
@@ -79,7 +79,7 @@ export default function ParentDashboard() {
           title="Parent Dashboard"
           description="Follow your learner’s progress and connect with tutors."
           actions={<>
-            {isPremium && !isOnTrial ? (
+            {premLoading?<Badge variant="outline">Checking premium access…</Badge>:premError?<Button variant="outline" size="sm" onClick={retryPremium}>Retry premium access</Button>:isPremium && !isOnTrial ? (
               <Badge className="bg-secondary/20 text-amber-700 border-amber-200 gap-1.5 px-3 py-1.5">
                 <Star className="w-4 h-4 fill-current" /> Premium Member
               </Badge>
@@ -116,7 +116,7 @@ export default function ParentDashboard() {
         {/* Progress */}
         {activeSection === 'progress' && (
           <div className="mb-6">
-            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="Child Progress Dashboard">
+            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="Child Progress Dashboard">
               <ParentProgressDashboard user={user} />
             </DashboardPremiumGate>
           </div>
@@ -193,7 +193,7 @@ export default function ParentDashboard() {
         {/* Reports */}
         {activeSection === 'reports' && (
           <div className="mb-6">
-            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="Summary Report & Weekly Email">
+            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="Summary Report & Weekly Email">
               <div className="grid sm:grid-cols-2 gap-4">
                 <ParentSummaryReport />
                 <WeeklyEmailReport parentUser={user} />

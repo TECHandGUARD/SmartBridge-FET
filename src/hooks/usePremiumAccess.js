@@ -1,42 +1,37 @@
-import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '@/lib/supabaseClient';
-import { withTimeout } from '@/lib/auth-utils';
-
-// Interface state only: database policies must enforce access independently.
-export default function usePremiumAccess(user) {
-  const [access, setAccess] = useState({ isPremium: false, isOnTrial: false, trialDaysLeft: 0 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [revision, setRevision] = useState(0);
-  const refresh = useCallback(() => setRevision(value => value + 1), []);
-  useEffect(() => {
-    let active = true;
-    setAccess({ isPremium: false, isOnTrial: false, trialDaysLeft: 0 });
-    setError(null);
-    if (!user?.id) { setLoading(false); return; }
-    if (user.is_super_admin === true || user.role === 'admin') {
-      setAccess({ isPremium: true, isOnTrial: false, trialDaysLeft: 0 });
-      setLoading(false); return;
-    }
-    setLoading(true);
-    const verify = async () => {
-      try {
-        const { data, error: queryError } = await withTimeout(supabase.from('subscriptions')
-          .select('id,status,start_date,end_date').eq('user_id', user.id).eq('plan', 'premium').eq('status', 'active')
-          .lte('start_date', new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()))
-          .gte('end_date', new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())).limit(1));
-        if (queryError) throw queryError;
-        const started=new Date(user.trial_started_at||'').getTime(),now=Date.now();
-        const trialEnd=started+3*86400000;
-        const days=Number.isFinite(started)&&started<=now?Math.max(0,Math.ceil((trialEnd-now)/86400000)):0;
-        if(!Array.isArray(data))throw new Error('Entitlement response unavailable');
-        const paid = data.length > 0;
-        if (active) setAccess({ isPremium: paid || days > 0, isOnTrial: !paid && days > 0, trialDaysLeft: paid ? 0 : days });
-      } catch (failure) { if (active) setError(failure); }
-      finally { if (active) setLoading(false); }
-    };
-    verify();
-    return () => { active = false; };
-  }, [user?.id, user?.role, user?.is_super_admin, user?.is_premium, user?.trial_started_at, revision]);
-  return { ...access, loading, error, refresh, checkAccess: refresh };
+import {useCallback,useEffect,useSyncExternalStore} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {paidEntitlement} from '@/lib/premium-entitlement';
+const subscribers=new Set();let timer,clockRevision=0;
+const getMinute=()=>Math.floor(Date.now()/60000);
+const snapshot=()=>getMinute()+':'+clockRevision;
+const notify=()=>{clockRevision++;for(const cb of subscribers)cb();};
+function schedule(){clearTimeout(timer);if(subscribers.size)timer=setTimeout(()=>{notify();schedule();},60000-Date.now()%60000+20);}
+function subscribe(cb){
+ subscribers.add(cb);
+ if(subscribers.size===1){schedule();window.addEventListener('focus',notify);document.addEventListener('visibilitychange',notify);}
+ return()=>{subscribers.delete(cb);if(!subscribers.size){clearTimeout(timer);window.removeEventListener('focus',notify);document.removeEventListener('visibilitychange',notify);}};
+}
+export const premiumAccessQueryKey=['premium-entitlement'];
+const dayInSast=now=>new Date(now+2*3600000).toISOString().slice(0,10);
+function trialDays(startValue,now){
+ const start=new Date(startValue||'').getTime();if(!Number.isFinite(start)||start>now)return 0;
+ return Math.max(0,Math.ceil((start+3*86400000-now)/86400000));
+}
+// All consumers share one current-account read. Database policies remain the access boundary.
+export default function usePremiumAccess(user){
+ useSyncExternalStore(subscribe,snapshot,snapshot);
+ const now=Date.now(),day=dayInSast(now),active=Boolean(user?.id&&user?.is_active!==false);
+ const admin=active&&(user?.is_super_admin===true||user?.role==='admin');
+ const enabled=active&&!admin;
+ const query=useQuery({queryKey:[...premiumAccessQueryKey,user?.id||null,user?.role||null,user?.is_premium===true,day],
+  enabled,queryFn:()=>paidEntitlement(user.id,day),
+  staleTime:30000,gcTime:60000,retry:false,refetchOnMount:true,refetchOnWindowFocus:true,refetchOnReconnect:true
+ });
+ const started=new Date(user?.trial_started_at||'').getTime();
+ useEffect(()=>{const remaining=started+3*86400000-Date.now();if(!enabled||!Number.isFinite(remaining)||remaining<=0||remaining>3*86400000)return;const timeout=setTimeout(notify,remaining+20);return()=>clearTimeout(timeout);},[enabled,started]);
+ const refresh=useCallback(()=>enabled?query.refetch({cancelRefetch:false}):Promise.resolve(null),[enabled,query.refetch]);
+ if(!active)return {isPremium:false,isOnTrial:false,trialDaysLeft:0,loading:false,error:null,refresh,checkAccess:refresh};
+ if(admin)return {isPremium:true,isOnTrial:false,trialDaysLeft:0,loading:false,error:null,refresh,checkAccess:refresh};
+ const verified=!!query.data&&!query.error,paid=verified&&query.data.paid===true,days=verified&&!paid?trialDays(user.trial_started_at,now):0;
+ return {isPremium:paid||days>0,isOnTrial:!paid&&days>0,trialDaysLeft:days,loading:query.isPending||query.isFetching,error:query.error,refresh,checkAccess:refresh};
 }

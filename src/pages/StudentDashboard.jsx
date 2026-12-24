@@ -47,7 +47,7 @@ function StudentWorkspace({user}) {
   const subscriptionPrices = useSubscriptionPrices();
   const studentPrice = subscriptionPrices.data?.find(item => item.product === 'student')?.amount_cents / 100;
   const priceLabel = Number.isFinite(studentPrice) ? `R${studentPrice}/month` : 'View current price';
-  const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading } = usePremiumAccess(user);
+  const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading,error:premError,refresh:retryPremium } = usePremiumAccess(user);
   const [resources,setResources]=useState([]);
   const [resourceLoading,setResourceLoading]=useState(true);
   const [resourceError,setResourceError]=useState(false);
@@ -108,7 +108,7 @@ function StudentWorkspace({user}) {
           title={<>Welcome back, {user.full_name?.split(' ')[0] || 'Student'}!</>}
           description="Track your progress, plan your study time, and find learning resources."
           actions={<>
-            {isPremium && !isOnTrial ? (
+            {premLoading?<Badge variant="outline">Checking premium access…</Badge>:premError?<Button variant="outline" size="sm" onClick={retryPremium}>Retry premium access</Button>:isPremium && !isOnTrial ? (
               <Badge className="bg-secondary/20 text-amber-700 border-amber-200 gap-1.5 px-3 py-1.5">
                 <Star className="w-4 h-4 fill-current" /> Premium Member
               </Badge>
@@ -187,13 +187,13 @@ function StudentWorkspace({user}) {
         {/* AI Tools */}
         {activeSection === 'ai' && (
           <div className="mb-6 space-y-4">
-            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="Personal Study Planner">
+            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="Personal Study Planner">
               <AIStudyPlanner user={user} />
             </DashboardPremiumGate>
-            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="AI Study Assistant">
+            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="AI Study Assistant">
               <AIStudyAssistant user={user} />
             </DashboardPremiumGate>
-            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="Interactive Flashcards">
+            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="Interactive Flashcards">
               <InteractiveFlashcards user={user} />
             </DashboardPremiumGate>
           </div>
@@ -205,7 +205,7 @@ function StudentWorkspace({user}) {
             <WeeklyGoals user={user} />
             <div className="grid sm:grid-cols-2 gap-4">
               <MilestoneBadges user={user} />
-              <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="Study Gamification">
+              <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="Study Gamification">
                 <StudyGamification user={user} />
               </DashboardPremiumGate>
             </div>
@@ -237,7 +237,7 @@ function StudentWorkspace({user}) {
         {/* University Applications */}
         {activeSection === 'applications' && (
           <div className="mb-6">
-            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} featureName="University Application Tracker">
+            <DashboardPremiumGate isPremium={isPremium} isLoading={premLoading} error={premError} onRetry={retryPremium} featureName="University Application Tracker">
               <ApplicationTracker userEmail={user?.email} />
             </DashboardPremiumGate>
           </div>

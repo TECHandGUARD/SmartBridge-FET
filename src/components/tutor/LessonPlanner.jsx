@@ -29,7 +29,7 @@ function LessonPlannerImplementation({
 }) {
   const {
     isPremium,
-    loading: premLoading
+    loading: premLoading,error:premError,refresh:retryPremium
   } = usePremiumAccess(user);
   const [plans, setPlans] = useState([]);
   const [students, setStudents] = useState([]);
@@ -190,6 +190,7 @@ function LessonPlannerImplementation({
     return result;
   }, [plans, filter, searchTerm]);
   const completionRate = getCompletionRate(stats);
+  if(premError)return <div role="alert" className="rounded border p-4 space-y-2"><p>Premium access could not be verified.</p><Button variant="outline" onClick={retryPremium}>Retry premium access</Button></div>;
   if (!premLoading && !isPremium) {
     return <Card className="border-border">
         <CardContent className="py-10 text-center">
