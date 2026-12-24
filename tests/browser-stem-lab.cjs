@@ -42,11 +42,12 @@ const assert = require('node:assert/strict');
     await page.getByRole('heading', { name: 'Virtual STEM Lab', exact: true }).waitFor({ timeout: 15000 }).catch(error => { console.error('STEM route:', page.url()); throw error; });
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
+      if(width===320&&process.env.STEM_WIDE_FONT_TEST==='1')await page.addStyleTag({content:'body, button, select { font-family: Arial, sans-serif !important; letter-spacing: 0.025em !important; }'});
       await page.getByRole('checkbox', { name: 'Classroom mode (teacher-led)' }).check();
       await page.getByText('One screen, a whole class', { exact: true }).waitFor();
       for (const grade of ['10', '11', '12']) {
         await page.getByLabel('Grade', { exact: true }).selectOption(grade);
-        await page.getByRole('status').filter({ hasText: '1 activity available' }).waitFor();
+        await page.getByRole('status').filter({ hasText: grade==='12'?'1 activity available':'2 activities available' }).waitFor();
         const link = page.getByRole('link', { name: 'Open PhET simulation' });
         assert.match(await link.getAttribute('href'), /^https:\/\/phet\.colorado\.edu\/en\/simulations\//);
         assert.equal(await link.getAttribute('target'), '_blank');
@@ -57,7 +58,7 @@ const assert = require('node:assert/strict');
           await page.getByLabel('Frequency (Hz)',{exact:true}).selectOption('4');await page.getByRole('button',{name:'Reveal wavelength and period'}).click();assert.match(await page.getByText('Wavelength:',{exact:false}).innerText(),/0.75 m/);
           await page.getByRole('button',{name:'Advance ¼ period'}).click();await page.getByText('t = 0.0625 s',{exact:true}).waitFor();
           await page.getByRole('button',{name:'Record model trial'}).click();assert.equal(await page.locator('table tbody tr').count(),2);
-          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Wave model fits '+width);
+          const waveFit=await page.evaluate(()=>({fit:document.documentElement.scrollWidth<=innerWidth,viewport:innerWidth,scroll:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&!e.closest('div.overflow-x-auto')).slice(0,8).map(e=>({tag:e.tagName,classes:String(e.className).slice(0,160),right:Math.round(e.getBoundingClientRect().right)}))}));assert.ok(waveFit.fit,'Wave model fits '+width+' '+JSON.stringify(waveFit));
         }
         if(grade==='11'){
           await page.getByRole('heading',{name:'Interactive circuit investigation'}).waitFor();
@@ -106,6 +107,32 @@ const assert = require('node:assert/strict');
       await page.getByText('No activities match these filters.', { exact: true }).waitFor();
       await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
       await page.getByRole('button', { name: 'Grade 10: Explore transverse waves', exact: true }).waitFor();
+      await page.getByLabel('Lab subject',{exact:true}).selectOption('Life Sciences');
+      await page.getByRole('heading',{name:'Interactive diffusion investigation',exact:true}).waitFor();
+      assert.equal(await page.getByRole('link',{name:'Open PhET simulation'}).count(),0);
+      const diffusion=page.getByRole('region',{name:'Interactive diffusion model'});
+      await diffusion.getByRole('radio',{name:'Net movement from left to right',exact:true}).check();
+      await diffusion.getByRole('button',{name:'Reveal diffusion model'}).click();
+      await diffusion.getByRole('img',{name:'Expected particle totals after 4 steps: left 55.184, right 44.816'}).waitFor();
+      await diffusion.getByRole('button',{name:'Record diffusion trial'}).click();
+      await diffusion.getByLabel('Initial particles on left').selectOption('50');await diffusion.getByRole('radio',{name:'No net movement',exact:true}).check();
+      await diffusion.getByRole('button',{name:'Reveal diffusion model'}).click();
+      await diffusion.getByText('At equal concentration, both directions still have expected movement but net movement is zero.',{exact:false}).waitFor();
+      await diffusion.getByRole('button',{name:'Record diffusion trial'}).click();await diffusion.getByText('Recorded model trials (2/12)',{exact:true}).waitFor();
+      const diffuseEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download text worksheet with my notes'}).click();
+      const diffuseFile=await diffuseEvent;const diffuseStream=await diffuseFile.createReadStream();const diffuseChunks=[];for await(const chunk of diffuseStream)diffuseChunks.push(chunk);
+      const diffuseText=Buffer.concat(diffuseChunks).toString('utf8');assert.match(diffuseText,/GENERATED MODEL VALUES, NOT PHYSICAL MEASUREMENTS/);assert.match(diffuseText,/LIFE%20SCIENCES/);assert.match(diffuseText,/#page=30/);assert.doesNotMatch(diffuseText,/PhET Interactive Simulations/);
+      await page.getByRole('button',{name:'Grade 11: Investigate population growth',exact:true}).click();
+      const population=page.getByRole('region',{name:'Interactive population growth model'});
+      await population.getByRole('radio',{name:'Growth slows toward carrying capacity',exact:true}).check();await population.getByRole('button',{name:'Reveal population curves'}).click();
+      await population.getByText('Your prediction matches the model.',{exact:true}).waitFor();
+      await population.getByRole('button',{name:'Record population trial'}).click();await population.getByText('Recorded model trials (1/12)',{exact:true}).waitFor();
+      const popEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download text worksheet with my notes'}).click();
+      const popFile=await popEvent;const popStream=await popFile.createReadStream(),popChunks=[];for await(const chunk of popStream)popChunks.push(chunk);
+      const popText=Buffer.concat(popChunks).toString('utf8');assert.match(popText,/GENERATED POPULATION EXPECTATIONS, NOT FIELD MEASUREMENTS/);assert.match(popText,/#page=54/);
+      await page.getByLabel('Lab subject',{exact:true}).selectOption('all');
+      await page.getByRole('button',{name:'Grade 10: Explore transverse waves',exact:true}).click();
+
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal overflow at ' + width);
       await page.screenshot({ path: '/tmp/smartbridge-stem-' + width + '.png', fullPage: true });
     }

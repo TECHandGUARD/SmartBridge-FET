@@ -1,406 +1,63 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import PropTypes from 'prop-types';
-import { supabase } from '@/lib/supabase';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Progress } from '@/components/ui/progress';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { CheckCircle2, Circle, Loader2, AlertCircle, BookOpen, ChevronDown, ChevronUp, Shield } from 'lucide-react';
-import { toast } from 'sonner';
-
-// ============================================================
-// Configuration (Soft-coded for admin control)
-// ============================================================
-
-const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
-
-// ============================================================
-// PropTypes
-// ============================================================
-
-const UserProps = {
-  email: PropTypes.string.isRequired,
-  id: PropTypes.string,
-};
-
-const propTypes = {
-  user: PropTypes.shape(UserProps).isRequired,
-};
-
-// ============================================================
-// Fallback Topics (Used only if database is empty)
-// ============================================================
-
-const FALLBACK_TOPICS = {
-  'Mathematics': [
-    { id: 'math_algebra', label: 'Algebra' },
-    { id: 'math_calculus', label: 'Calculus' },
-    { id: 'math_geometry', label: 'Geometry' },
-    { id: 'math_trigonometry', label: 'Trigonometry' },
-    { id: 'math_statistics', label: 'Statistics' },
-  ],
-  'Physical Sciences': [
-    { id: 'phys_mechanics', label: 'Mechanics' },
-    { id: 'phys_thermodynamics', label: 'Thermodynamics' },
-    { id: 'phys_electricity', label: 'Electricity & Magnetism' },
-    { id: 'phys_optics', label: 'Optics' },
-    { id: 'phys_quantum', label: 'Quantum Physics' },
-  ],
-  'Life Sciences': [
-    { id: 'bio_cell', label: 'Cell Biology' },
-    { id: 'bio_genetics', label: 'Genetics' },
-    { id: 'bio_ecology', label: 'Ecology' },
-    { id: 'bio_evolution', label: 'Evolution' },
-    { id: 'bio_human', label: 'Human Biology' },
-  ],
-  'Accounting': [
-    { id: 'acc_financial', label: 'Financial Accounting' },
-    { id: 'acc_management', label: 'Management Accounting' },
-    { id: 'acc_taxation', label: 'Taxation' },
-    { id: 'acc_auditing', label: 'Auditing' },
-    { id: 'acc_costing', label: 'Costing' },
-  ],
-  'Economics': [
-    { id: 'econ_micro', label: 'Microeconomics' },
-    { id: 'econ_macro', label: 'Macroeconomics' },
-    { id: 'econ_development', label: 'Development Economics' },
-    { id: 'econ_international', label: 'International Economics' },
-    { id: 'econ_behavioral', label: 'Behavioral Economics' },
-  ],
-  'History': [
-    { id: 'hist_ancient', label: 'Ancient History' },
-    { id: 'hist_medieval', label: 'Medieval History' },
-    { id: 'hist_modern', label: 'Modern History' },
-    { id: 'hist_south_africa', label: 'South African History' },
-    { id: 'hist_world', label: 'World History' },
-  ],
-  'Geography': [
-    { id: 'geo_physical', label: 'Physical Geography' },
-    { id: 'geo_human', label: 'Human Geography' },
-    { id: 'geo_climate', label: 'Climate & Weather' },
-    { id: 'geo_population', label: 'Population Geography' },
-    { id: 'geo_urban', label: 'Urban Geography' },
-  ],
-  'Business Studies': [
-    { id: 'bus_management', label: 'Business Management' },
-    { id: 'bus_marketing', label: 'Marketing' },
-    { id: 'bus_finance', label: 'Business Finance' },
-    { id: 'bus_entrepreneurship', label: 'Entrepreneurship' },
-    { id: 'bus_operations', label: 'Operations Management' },
-  ],
-};
-
-const SUBJECT_LIST = Object.keys(FALLBACK_TOPICS);
-
-// ============================================================
-// Main Component
-// ============================================================
-
-export default function SyllabusTopicTracker({ user }) {
-  const [selectedSubject, setSelectedSubject] = useState('Mathematics');
-  const [completedTopics, setCompletedTopics] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
-  const [expanded, setExpanded] = useState({});
-
-  // Get topics - ideally from database, fallback to hardcoded
-  const getTopics = useCallback(() => {
-    // TODO: Fetch from syllabus_topics table when available
-    // For now, use fallback
-    return FALLBACK_TOPICS[selectedSubject] || [];
-  }, [selectedSubject]);
-
-  // ============================================================
-  // Fetch Completed Topics
-  // ============================================================
-
-  const fetchCompletedTopics = useCallback(async () => {
-    if (!user?.id) {
-      setLoading(false);
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-
-      // ✅ Fixed: student_email
-      const { data, error: fetchError } = await supabase
-        .from('syllabus_progress')
-        .select('topic_id')
-        .eq('student_id', user.id)
-        .eq('subject', selectedSubject)
-        .eq('completed', true);
-
-      if (fetchError) throw fetchError;
-
-      setCompletedTopics(data?.map(item => item.topic_id) || []);
-    } catch (err) {
-      console.error('Error fetching syllabus progress:', err);
-      setError(err.message || 'Failed to load syllabus progress');
-      toast.error('Failed to load syllabus progress');
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.id, selectedSubject]);
-
-  useEffect(() => {
-    fetchCompletedTopics();
-  }, [fetchCompletedTopics]);
-
-  // ============================================================
-  // Toggle Topic Completion
-  // ============================================================
-
-  const toggleTopic = async (topicId) => {
-    if (!user?.id || saving) {
-      toast.error('You must be logged in to track progress');
-      return;
-    }
-
-    const isCompleted = completedTopics.includes(topicId);
-    setSaving(true);
-
-    try {
-      if (isCompleted) {
-        // Remove completion
-        const { error: deleteError } = await supabase
-          .from('syllabus_progress')
-          .delete()
-          .eq('student_id', user.id)
-          .eq('subject', selectedSubject)
-          .eq('topic_id', topicId);
-
-        if (deleteError) throw deleteError;
-
-        setCompletedTopics(prev => prev.filter(id => id !== topicId));
-        toast.success('Topic marked as incomplete');
-      } else {
-        // Add completion
-        const { error: insertError } = await supabase
-          .from('syllabus_progress')
-          .upsert([
-            {
-              student_id: user.id,
-              student_email: user.email,
-              subject: selectedSubject,
-              topic_id: topicId,
-              completed: true,
-              completed_at: new Date().toISOString()
-            }
-          ], { onConflict: 'student_id,subject,topic_id' });
-
-        if (insertError) throw insertError;
-
-        setCompletedTopics(prev => [...prev, topicId]);
-        toast.success('Topic marked as complete! 🎉');
-
-        // Log activity for POPIA compliance
-        await Promise.resolve(supabase
-          .from('activity_log')
-          .insert({
-            event_type: 'syllabus_topic_completed',
-            user_email: user.email,
-            user_id: user.id || null,
-            description: `Completed topic: ${topicId} in ${selectedSubject}`,
-            metadata: {
-              subject: selectedSubject,
-              topic_id: topicId
-            }
-          }))
-          .catch(() => {});
-      }
-    } catch (err) {
-      console.error('Error toggling topic:', err);
-      setError(err.message || 'Failed to update topic status');
-      toast.error(err.message || 'Failed to update topic status');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const toggleExpand = (topicId) => {
-    setExpanded(prev => ({
-      ...prev,
-      [topicId]: !prev[topicId]
-    }));
-  };
-
-  const currentTopics = getTopics();
-  const completionCount = completedTopics.length;
-  const totalTopics = currentTopics.length;
-  const progressPercentage = totalTopics > 0 ? Math.round((completionCount / totalTopics) * 100) : 0;
-
-  // ============================================================
-  // Loading State
-  // ============================================================
-
-  if (loading) {
-    return (
-      <Card className="border-border shadow-md bg-card">
-        <CardContent className="flex flex-col items-center justify-center py-12 gap-2">
-          <Loader2 className="w-6 h-6 animate-spin text-primary" />
-          <span className="text-xs text-muted-foreground">Loading syllabus topics...</span>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  // ============================================================
-  // Render
-  // ============================================================
-
-  return (
-    <Card className="border-border shadow-md bg-card">
-      <CardHeader className="border-b bg-muted/30">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-bold text-foreground flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-primary shrink-0" /> Study Topic Tracker
-            <Badge variant="outline" className="text-[9px] text-muted-foreground flex items-center gap-1">
-              <Shield className="w-3 h-3 text-green-500" /> Personal checklist
-            </Badge>
-          </CardTitle>
-          <Badge variant="outline" className="text-xs font-bold">
-            {completionCount}/{totalTopics} Topics
-          </Badge>
-        </div>
-        <p className="text-[10px] text-muted-foreground mt-0.5">
-          Use this checklist alongside your teacher's syllabus.
-        </p>
-      </CardHeader>
-
-      <CardContent className="space-y-4 pt-4">
-        {/* Error Display */}
-        {error && (
-          <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-red-700 text-[11px] font-medium flex items-center gap-2 dark:bg-red-950/20 dark:border-red-800 dark:text-red-300">
-            <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-            <span>{error}</span>
-            <button
-              onClick={fetchCompletedTopics}
-              className="ml-auto text-primary hover:underline font-medium text-xs"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {/* Subject Selector */}
-        <div className="flex flex-wrap gap-1.5">
-          {SUBJECT_LIST.map(subject => (
-            <Button
-              key={subject}
-              variant={selectedSubject === subject ? 'default' : 'outline'}
-              size="sm"
-              className="text-xs h-8"
-              onClick={() => setSelectedSubject(subject)}
-              disabled={saving}
-            >
-              {subject}
-            </Button>
-          ))}
-        </div>
-
-        {/* Progress Bar */}
-        <div className="bg-muted/30 rounded-lg p-3">
-          <div className="flex justify-between text-xs text-muted-foreground mb-1">
-            <span>Progress</span>
-            <span className="font-bold">{progressPercentage}%</span>
-          </div>
-          <Progress value={progressPercentage} className="h-2" />
-        </div>
-
-        {/* Topics List */}
-        <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1">
-          {currentTopics.length === 0 ? (
-            <p className="text-xs text-muted-foreground text-center py-4">
-              No topics available for {selectedSubject}
-            </p>
-          ) : (
-            currentTopics.map(topic => {
-              const isCompleted = completedTopics.includes(topic.id);
-
-              return (
-                <div
-                  key={topic.id}
-                  role="checkbox"
-                  aria-label={topic.label}
-                  aria-checked={isCompleted}
-                  aria-disabled={saving}
-                  tabIndex={0}
-                  onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); if (!saving) toggleTopic(topic.id); } }}
-                  className={`rounded-lg border p-3 transition-all cursor-pointer hover:shadow-sm ${
-                    isCompleted
-                      ? 'bg-green-50 border-green-200 dark:bg-green-950/20 dark:border-green-800'
-                      : 'bg-card border-border hover:border-primary/30'
-                  }`}
-                  onClick={() => toggleTopic(topic.id)}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3 min-w-0">
-                      {isCompleted ? (
-                        <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0" />
-                      ) : (
-                        <Circle className="w-4 h-4 text-muted-foreground shrink-0" />
-                      )}
-                      <span className={`text-sm ${isCompleted ? 'font-medium text-green-700 dark:text-green-400' : 'text-foreground'}`}>
-                        {topic.label}
-                      </span>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleExpand(topic.id);
-                      }}
-                      disabled={saving}
-                    >
-                      {expanded[topic.id] ? (
-                        <ChevronUp className="w-3 h-3" />
-                      ) : (
-                        <ChevronDown className="w-3 h-3" />
-                      )}
-                    </Button>
-                  </div>
-
-                  {expanded[topic.id] && (
-                    <div className="mt-2 pt-2 border-t border-border text-xs text-muted-foreground">
-                      <p>Click to {isCompleted ? 'mark as incomplete' : 'mark as complete'}</p>
-                      <p className="text-[10px] mt-1">
-                        {isCompleted ? '✅ Completed' : '⏳ Not started'}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        {/* Summary */}
-        <div className="bg-muted/30 rounded-lg p-3 text-center">
-          <p className="text-xs text-muted-foreground">
-            {progressPercentage === 100 ? (
-              <span className="text-green-600 font-bold dark:text-green-400">
-                🎉 All topics completed! Great job!
-              </span>
-            ) : (
-              `${completionCount} of ${totalTopics} topics completed (${progressPercentage}%)`
-            )}
-          </p>
-          {saving && (
-            <div className="flex items-center justify-center gap-1 mt-1">
-              <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />
-              <span className="text-[10px] text-muted-foreground">Saving...</span>
-            </div>
-          )}
-        </div>
-      </CardContent>
-    </Card>
-  );
+import {useState,useEffect,useCallback,useRef} from 'react';
+import {supabase} from '@/lib/supabaseClient';
+import {withTimeout} from '@/lib/auth-utils';
+import {SUBJECTS} from '@/lib/subjects';
+import {curriculumCheckpoints,exactCheckpoint} from '@/lib/curriculum-checkpoints';
+import {Card,CardHeader,CardTitle,CardContent} from '@/components/ui/card';
+import {Button} from '@/components/ui/button';
+import {Progress} from '@/components/ui/progress';
+import {BookOpen,CheckCircle2,Circle,ExternalLink} from 'lucide-react';
+const FIELDS='id,student_id,subject,topic_id,completed';
+const scoped=(data,actor,subject)=>Array.isArray(data)&&data.length<=500&&data.every(r=>r?.student_id===actor&&r.subject===subject&&typeof r.topic_id==='string'&&typeof r.completed==='boolean')&&new Set(data.map(r=>r.topic_id)).size===data.length;
+export default function SyllabusTopicTracker({user,profile}){
+ if(!user?.id)return null;
+ const subjects=SUBJECTS.filter(s=>profile?.grade&&s.grades.includes(profile.grade)&&profile.subjects?.includes(s.code));
+ if(profile?.track==='postschool')return <Card><CardHeader><CardTitle>Study Topic Tracker</CardTitle></CardHeader><CardContent><p className="text-sm">This school curriculum planner covers Grades 10–12. Use the study planner for your college or university work.</p></CardContent></Card>;
+ if(!profile?.grade||!subjects.length)return <Card><CardHeader><CardTitle>Study Topic Tracker</CardTitle></CardHeader><CardContent><p className="text-sm">Choose your grade and subjects in your study profile before using the school curriculum checklist.</p></CardContent></Card>;
+ return <Tracker key={user.id+':'+profile.grade+':'+subjects.map(s=>s.code).join(',')} user={user} grade={profile.grade} subjects={subjects}/>;
 }
-
-// Add PropTypes to the component
-SyllabusTopicTracker.propTypes = propTypes;
+function Tracker({user,grade,subjects}){
+ const [code,setCode]=useState(subjects[0].code),[term,setTerm]=useState(1),[snapshot,setSnapshot]=useState({key:'',rows:[],state:'loading'}),[message,setMessage]=useState(''),[saving,setSaving]=useState(false);
+ const generation=useRef(0),lock=useRef(false);
+ const plan=curriculumCheckpoints(code,grade,term),subject=subjects.find(s=>s.code===code),key=user.id+':'+subject.name;
+ const scope=snapshot.key===key&&snapshot.state==='verified',checklist=scope?snapshot.rows:[];
+ const completed=plan?.topics.filter(t=>checklist.some(r=>exactCheckpoint(r,user.id,subject.name,t.id))).length||0;
+ const earlier=scope?checklist.filter(r=>r.completed&&!r.topic_id.startsWith('atp1-')).length:0;
+ const read=useCallback(async()=>{
+  const {data,error}=await withTimeout(supabase.from('syllabus_progress').select(FIELDS).eq('student_id',user.id).eq('subject',subject.name).limit(501).retry(false));
+  if(error||!scoped(data,user.id,subject.name))throw Error('Study records unavailable.');return data;
+ },[user.id,subject.name]);
+ const load=useCallback(async()=>{const run=++generation.current;setSnapshot({key,rows:[],state:'loading'});setMessage('');
+  try{const rows=await read();if(run===generation.current)setSnapshot({key,rows,state:'verified'});}catch{if(run===generation.current)setSnapshot({key,rows:[],state:'error'});}
+ },[read,key]);
+ useEffect(()=>{load();return()=>{++generation.current;};},[load]);
+ const toggle=async topic=>{
+  if(!scope||lock.current||!plan?.topics.some(x=>x.id===topic))return;
+  lock.current=true;setSaving(true);setMessage('');const run=generation.current;const wasChecked=checklist.some(r=>exactCheckpoint(r,user.id,subject.name,topic));
+  try{
+   const {data:identity,error:authError}=await supabase.auth.getUser();if(authError||identity?.user?.id!==user.id||!identity.user.email)throw Error('Sign in again to save your checklist.');
+   if(wasChecked){
+    await withTimeout(supabase.from('syllabus_progress').delete().eq('student_id',user.id).eq('subject',subject.name).eq('topic_id',topic).select('id').retry(false)).catch(()=>null);
+   }else{
+    await withTimeout(supabase.from('syllabus_progress').upsert({student_id:user.id,student_email:identity.user.email,subject:subject.name,topic_id:topic,completed:true,completed_at:new Date().toISOString()},{onConflict:'student_id,subject,topic_id'}).select(FIELDS).retry(false)).catch(()=>null);
+   }
+   // Exact own persisted result, not an optimistic toast or an unrelated activity log.
+   const rows=await read();if(rows.some(r=>exactCheckpoint(r,user.id,subject.name,topic))===wasChecked)throw Error('Change not confirmed. Refresh your study checklist.');
+   if(run===generation.current){setSnapshot({key,rows,state:'verified'});setMessage(wasChecked?'Study checkpoint reopened.':'Study checkpoint saved.');}
+  }catch(e){if(run===generation.current){setSnapshot({key,rows:[],state:'error'});setMessage(e.message||'Change not confirmed.');}}
+  finally{lock.current=false;setSaving(false);}
+ };
+ return <Card className="min-w-0" role="region" aria-label="Personal curriculum study checkpoints"><CardHeader className="space-y-2">
+ <CardTitle className="text-base flex items-center gap-2"><BookOpen className="w-5 h-5 text-primary shrink-0"/> Study Topic Tracker</CardTitle><p className="text-sm text-muted-foreground">Personal study checkpoints for your selected {grade} subjects. They are not official assessment marks, teacher verification, or a complete syllabus.</p>
+ </CardHeader><CardContent className="space-y-4">
+ <div className="grid sm:grid-cols-2 gap-3">
+ <label className="block text-sm">Study subject<select aria-label="Checklist subject" className="w-full min-h-11 border rounded-md bg-background p-2" value={code} disabled={saving} onChange={e=>{setCode(e.target.value);setMessage('');}}>{subjects.map(s=><option key={s.code} value={s.code}>{s.name}</option>)}</select></label>
+ <label className="block text-sm">Study term<select aria-label="Checklist term" className="w-full min-h-11 border rounded-md bg-background p-2" value={term} disabled={saving} onChange={e=>{setTerm(Number(e.target.value));setMessage('');}}>{[1,2,3,4].map(t=><option key={t} value={t}>Term {t}</option>)}</select></label>
+ </div>
+ {plan?<><div className="bg-muted/50 rounded-lg p-3 space-y-2 text-sm"><p>{plan.note}</p><a className="inline-flex items-center gap-2 underline break-words" href={plan.sourceURL} target="_blank" rel="noopener noreferrer">Official DBE annual teaching plan · PDF page {plan.page}<ExternalLink className="w-4 h-4 shrink-0"/></a><p className="text-xs text-muted-foreground">Compare with your teacher’s current plan and any school-specific adjustments. Select the term you want to study.</p></div>
+ {scope?<div className="space-y-2"><div className="flex justify-between gap-2 text-sm"><span>Self-recorded study checkpoints</span><strong>{completed} of {plan.topics.length}</strong></div><Progress value={100*completed/plan.topics.length} aria-label="Study checklist completion"/></div>:<div role={snapshot.state==='error'?'alert':'status'} className="border rounded-lg p-3 text-sm">{snapshot.state==='error'?<>Study checklist could not be verified. <Button variant="outline" size="sm" onClick={load}>Retry checklist</Button></>:'Checking your saved study checkpoints…'}</div>}
+ <div className="space-y-2">{plan.topics.map(t=>{const checked=scope&&checklist.some(r=>exactCheckpoint(r,user.id,subject.name,t.id));return <button type="button" key={t.id} role="checkbox" aria-label={t.label} aria-checked={checked} disabled={!scope||saving} onClick={()=>toggle(t.id)} className="w-full flex items-center gap-3 rounded-lg border p-3 text-left text-sm min-h-11 disabled:opacity-60 disabled:cursor-not-allowed">{checked?<CheckCircle2 className="w-5 h-5 text-green-600 shrink-0"/>:<Circle className="w-5 h-5 text-muted-foreground shrink-0"/>}<span className="break-words">{t.label}</span></button>;})}</div>
+ {earlier>0&&<p className="text-xs text-muted-foreground">{earlier} earlier unscoped checklist record{earlier===1?' is':'s are'} preserved; not counted as grade-specific study completion.</p>}</>:<p role="status">A verified term reference is not available for this subject.</p>}
+ {saving&&<p role="status">Checking saved result…</p>}{message&&<p role="status" className="text-sm">{message}</p>}
+ </CardContent></Card>;
+}

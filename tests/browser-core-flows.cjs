@@ -384,13 +384,13 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('region',{name:'My Progress Dashboard',exact:true}).getByText('Study activity by subject',{exact:true}).waitFor();
  await page.getByRole('region',{name:'Study time heatmap by hour',exact:true}).locator('[title="1 session(s) on '+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(new Date().toLocaleString('en-US',{timeZone:'Africa/Johannesburg'})).getDay()]+' at 23:00"]').waitFor();
  console.log('PASS: progress tracker uses existing study-session records through one RPC');
- await page.getByRole('checkbox',{name:'Algebra',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('[role="checkbox"][aria-label="Algebra"]')?.getAttribute('aria-checked')==='true');
+ await page.getByRole('checkbox',{name:'Work with sequences and series',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('[role="checkbox"][aria-label="Work with sequences and series"]')?.getAttribute('aria-checked')==='true');
  assert.equal(topicRows.length,1);
  await page.reload();
- await page.waitForFunction(()=>document.querySelector('[role="checkbox"][aria-label="Algebra"]')?.getAttribute('aria-checked')==='true');
- await page.getByRole('checkbox',{name:'Algebra',exact:true}).press('Space');
- await page.waitForFunction(()=>document.querySelector('[role="checkbox"][aria-label="Algebra"]')?.getAttribute('aria-checked')==='false');
+ await page.waitForFunction(()=>document.querySelector('[role="checkbox"][aria-label="Work with sequences and series"]')?.getAttribute('aria-checked')==='true');
+ await page.getByRole('checkbox',{name:'Work with sequences and series',exact:true}).press('Space');
+ await page.waitForFunction(()=>document.querySelector('[role="checkbox"][aria-label="Work with sequences and series"]')?.getAttribute('aria-checked')==='false');
  assert.equal(topicRows.length,0);
  console.log('PASS: topic completion persists across reload and can be undone with account ownership');
  await page.getByRole('button',{name:'Add',exact:true}).click();

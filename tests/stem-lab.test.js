@@ -14,13 +14,13 @@ test('topic and grade filters combine without broadening results', () => {
   assert.deepEqual(filterStemActivities('all', 'nonexistent'), []);
 });
 test('external launch accepts only exact curated HTTPS links', () => {
-  for (const activity of STEM_ACTIVITIES) assert.equal(isPilotSimulationUrl(activity.url), true);
+  for (const activity of STEM_ACTIVITIES) assert.equal(isPilotSimulationUrl(activity.url), !!activity.url);
   for (const url of ['javascript:alert(1)', 'http://phet.colorado.edu/en/simulations/ohms-law', 'https://phet.colorado.edu.evil.test/en/simulations/ohms-law', 'https://evil.test@phet.colorado.edu/en/simulations/ohms-law', 'https://phet.colorado.edu:443/en/simulations/ohms-law?redirect=evil', '/simulations/ohms-law']) assert.equal(isPilotSimulationUrl(url), false, url);
 });
 test('downloaded activity remains useful without a simulation and includes learner notes, provenance and practical limitations', () => {
   for (const activity of STEM_ACTIVITIES) {
     const worksheet = buildLabWorksheet(activity, 'My measured observation', true);
-    for (const expected of [activity.title, activity.goal, activity.record, activity.paper, activity.url, 'My measured observation', 'Classroom mode', LAB_LIMITATION, ...activity.steps, ...activity.questions]) assert.ok(worksheet.includes(expected));
+    for (const expected of [activity.title, activity.goal, activity.record, activity.paper, ...(activity.url?[activity.url]:[activity.sourceURL]), 'My measured observation', 'Classroom mode', LAB_LIMITATION, ...activity.steps, ...activity.questions]) assert.ok(worksheet.includes(expected));
     // Answer key stays out of a handout intended for learners.
     for (const answer of activity.answers) assert.equal(worksheet.includes(answer), false);
   }
