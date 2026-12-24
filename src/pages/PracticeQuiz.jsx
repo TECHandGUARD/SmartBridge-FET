@@ -1,3 +1,4 @@
+import {safeLessonReference,safeAtpReference} from '@/lib/learning-reference-safety';
 import { useAuth } from '@/lib/AuthContext';
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
@@ -391,8 +392,8 @@ function ResultStage({ answers, questions, quizTitle, metadata, subject, onReset
       <div className="rounded-xl bg-primary/5 p-4 mb-6 text-sm space-y-2">
         <p className="font-semibold">Your next revision step</p>
         <p>{score === questions.length ? 'Explain your reasoning without the options, then try a longer written problem.' : 'Rework the questions you missed before retrying. Write each step and compare your reasoning with the explanation.'}</p>
-        {metadata.lesson_path && <Link to={metadata.lesson_path} className="block text-primary underline">Review the illustrated {subject} lesson</Link>}
-        {metadata.atp_url && <a href={metadata.atp_url} target="_blank" rel="noopener noreferrer" className="block text-primary underline">View the official grade ATP</a>}
+        {safeLessonReference(metadata.lesson_path) && <Link to={safeLessonReference(metadata.lesson_path)} className="block text-primary underline">Review the illustrated {subject} lesson</Link>}
+        {safeAtpReference(metadata.atp_url) && <a href={safeAtpReference(metadata.atp_url)} target="_blank" rel="noopener noreferrer" className="block text-primary underline">View the official grade ATP</a>}
         <p className="text-xs text-muted-foreground">Curriculum mapping checked against DBE sources. Independent teacher and language moderation is pending.</p>
       </div>
       <h3 className="font-semibold mb-3">Answer Review</h3>
