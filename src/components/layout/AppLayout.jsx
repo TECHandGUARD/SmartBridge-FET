@@ -49,9 +49,8 @@ export default function AppLayout() {
     <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-primary focus:p-3 focus:text-primary-foreground">Skip to content</a>
     <div className="hidden lg:block"><Navbar user={user} /></div>
     <div className="lg:hidden"><MobileHeader user={user} /></div>
-    {user?.id && <NotificationInbox userId={user.id} />}
-    {user?.id && <GuidedTour role={user.role} pathname={location.pathname} />}
     <main id="main-content" ref={main} tabIndex={-1} className="app-main min-w-0 flex-1 outline-none">
+      {user?.id && <NotificationInbox userId={user.id} trailingAction={<GuidedTour role={user.role} pathname={location.pathname} />} />}
       <motion.div className="min-w-0" key={location.pathname} initial={{ opacity: reducedMotion ? 1 : 0 }} animate={{ opacity: 1 }} transition={{ duration: reducedMotion ? 0 : 0.15 }}><Outlet context={{ user }} /></motion.div>
     </main>
     <nav aria-label="Mobile legal and company information" className="lg:hidden mx-auto flex w-full max-w-7xl flex-wrap items-center justify-center gap-x-5 gap-y-2 px-4 pt-6 text-xs text-muted-foreground">
