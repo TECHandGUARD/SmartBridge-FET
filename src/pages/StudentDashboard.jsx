@@ -37,6 +37,9 @@ import { AnnouncementBanner } from '@/components/admin/AnnouncementManager';
 
 export default function StudentDashboard() {
   const { user } = useAuth() || {};
+  return <StudentWorkspace key={(user?.id||'signed-out')+':'+(user?.role||'')} user={user}/>;
+}
+function StudentWorkspace({user}) {
   const storedProfile = user?.user_metadata?.learner_study_profile;
   const profile = useMemo(() => readStudyProfile(storedProfile), [storedProfile]);
   const mySubjects = useMemo(() => SUBJECTS.filter(s => profile.subjects.includes(s.code)), [profile]);
@@ -169,7 +172,7 @@ export default function StudentDashboard() {
         {/* My Progress */}
         {activeSection === 'progress' && (
           <div className="mb-6 space-y-4">
-            <div className="grid sm:grid-cols-3 gap-4">
+            <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
               <ProgressCharts user={user} />
               <GradeProgressTracker user={user} />
               <StudyReminderManager user={user} />
