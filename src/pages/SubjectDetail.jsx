@@ -1,3 +1,5 @@
+import useResourceBookmarks from '@/hooks/useResourceBookmarks';
+import {RESOURCE_CARD_FIELDS,verifiedResourceRows} from '@/lib/catalogue-privacy';
 import usePremiumAccess from '@/hooks/usePremiumAccess';
 import {StudyPackLinks} from './StudyPacks';
 // src/pages/SubjectDetail.jsx
@@ -29,7 +31,7 @@ const CONFIG = {
 // ============================================================
 import FileLink from '@/components/operations/FileLink';
 import { useAuth } from '@/lib/AuthContext';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
 import { getSubjectByCode } from '@/lib/subjects';
@@ -129,13 +131,8 @@ function EmptyState({
         </Button>}
     </div>;
 }
-export default function SubjectDetail() {
-  const {
-    code
-  } = useParams();
-  const {
-    user
-  } = useAuth() || {};
+export default function SubjectDetail(){const {code}=useParams();const {user}=useAuth();return user?.id?<ScopedSubjectDetail key={user.id+':'+code} user={user} code={code}/>:null;}
+function ScopedSubjectDetail({user,code}){
   const subject = getSubjectByCode(code);
   const [resources, setResources] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -153,80 +150,20 @@ export default function SubjectDetail() {
   }
   const [type, setType] = useState('All');
   const [search, setSearch] = useState('');
-  const [bookmarked, setBookmarked] = useState(new Set());
+  const {bookmarked,bookmarkStatus,bookmarkBusy,toggleBookmark,reloadBookmarks}=useResourceBookmarks(user,resources.map(r=>r.id),CONFIG.ENABLE_BOOKMARKS);
+  const generation=useRef(0);const [limited,setLimited]=useState(false);
   const [viewMode, setViewMode] = useState('list');
   const loadResources = useCallback(async () => {
-    if (!subject) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const {
-        data,
-        error: resourcesError
-      } = await supabase.from('resources').select('*').eq('subject', subject.name).eq('is_approved', true).order('created_at', {
-        ascending: false
-      });
-      if (resourcesError) throw resourcesError;
-      setResources(data || []);
-      if (CONFIG.ENABLE_BOOKMARKS && user?.id) {
-        const {
-          data: bookmarkData,
-          error: bookmarkError
-        } = await supabase.from('resource_bookmarks').select('resource_id').eq('user_id', user.id);
-        if (!bookmarkError && bookmarkData) {
-          setBookmarked(new Set(bookmarkData.map(b => b.resource_id)));
-        }
-      }
-    } catch (err) {
-      console.error('Error loading resources:', err);
-      setError(CONFIG.MESSAGES.LOAD_FAILED);
-      toast.error(CONFIG.MESSAGES.LOAD_FAILED);
-    } finally {
-      setLoading(false);
-    }
-  }, [subject, user?.id]);
-  useEffect(() => {
-    loadResources();
-  }, [loadResources]);
-  const toggleBookmark = async resource => {
-    if (!user?.id) {
-      toast.error(CONFIG.MESSAGES.SIGN_IN_REQUIRED);
-      return;
-    }
-    try {
-      if (bookmarked.has(resource.id)) {
-        const {
-          error
-        } = await supabase.from('resource_bookmarks').delete().eq('user_email', user.email).eq('resource_id', resource.id);
-        if (error) throw error;
-        setBookmarked(prev => {
-          const n = new Set(prev);
-          n.delete(resource.id);
-          return n;
-        });
-        toast.success(CONFIG.MESSAGES.BOOKMARK_REMOVED);
-      } else {
-        const {
-          error
-        } = await supabase.from('resource_bookmarks').insert({
-          user_email: user.email,
-          user_id: user.id,
-          resource_uuid: resource.id,
-          resource_id: resource.id,
-          resource_title: resource.title,
-          subject: resource.subject,
-          grade: resource.grade,
-          created_at: new Date().toISOString()
-        });
-        if (error) throw error;
-        setBookmarked(prev => new Set([...prev, resource.id]));
-        toast.success(CONFIG.MESSAGES.BOOKMARK_ADDED);
-      }
-    } catch (err) {
-      console.error('Error toggling bookmark:', err);
-      toast.error(CONFIG.MESSAGES.BOOKMARK_ERROR);
-    }
-  };
+    if(!subject)return;
+    const run=++generation.current;setLoading(true);setError(null);setResources([]);setLimited(false);
+    try{
+      const {data,error}=await supabase.from('resources').select(RESOURCE_CARD_FIELDS).eq('subject',subject.name).eq('is_approved',true).or('is_archived.is.null,is_archived.eq.false').order('created_at',{ascending:false}).order('id').limit(201).abortSignal(AbortSignal.timeout(15000));
+      if(error)throw error;const rows=verifiedResourceRows(data,201);if(rows.some(r=>r.subject!==subject.name))throw Error('Subject mismatch');
+      if(run!==generation.current)return;setResources(rows.slice(0,200));setLimited(rows.length>200);
+    }catch{if(run===generation.current){setError(CONFIG.MESSAGES.LOAD_FAILED);toast.error(CONFIG.MESSAGES.LOAD_FAILED);}}
+    finally{if(run===generation.current)setLoading(false);}
+  },[subject]);
+  useEffect(()=>{void loadResources();return()=>{generation.current++;};},[loadResources]);
   const clearFilters = () => {
     setSearch('');
     setGrade('All');
@@ -299,7 +236,7 @@ export default function SubjectDetail() {
               {filtered.length} resource{filtered.length !== 1 ? 's' : ''} found
             </p>
             {totalDownloads > 0 && <span className="text-xs text-muted-foreground flex items-center gap-0.5">
-                <Download className="w-3 h-3" /> {totalDownloads} downloads
+                <Download className="w-3 h-3" /> {totalDownloads} downloads in shown results
               </span>}
             {hasFilters && <Button variant="ghost" size="sm" onClick={clearFilters} className="h-7 text-xs gap-1">
                 <Filter className="w-3 h-3" /> Clear
@@ -330,7 +267,7 @@ export default function SubjectDetail() {
             <p className="text-lg font-semibold mb-1">No resources yet</p>
             <p className="text-muted-foreground text-sm">Tutors will upload resources here soon. Check back later!</p>
           </div> : <div className="space-y-3">
-            {filtered.map(resource => {
+            {limited&&<p className="text-xs text-muted-foreground">Showing up to 200 recent resources for this subject. Search for other material in Resource Search.</p>}{bookmarkStatus==='error'&&<div role="alert" className="p-2">Bookmark status unavailable. <Button variant="outline" onClick={reloadBookmarks}>Retry bookmarks</Button></div>}{filtered.map(resource => {
           const Icon = typeIcons[resource.type] || FileText;
           return <div key={resource.id} className="bg-card border border-border rounded-xl p-4 flex items-center gap-4 hover:shadow-sm transition-shadow">
                   <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
@@ -353,7 +290,7 @@ export default function SubjectDetail() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <Button size="icon" variant="ghost" className={`h-8 w-8 ${bookmarked.has(resource.id) ? 'text-primary' : 'text-muted-foreground hover:text-primary'}`} onClick={() => toggleBookmark(resource)}>
+                    <Button size="icon" variant="ghost" className={`h-8 w-8 ${bookmarked.has(resource.id) ? 'text-primary' : 'text-muted-foreground hover:text-primary'}`} disabled={bookmarkStatus!=='ready'||bookmarkBusy.has(resource.id)} aria-label={bookmarked.has(resource.id)?'Remove bookmark':'Add bookmark'} onClick={() => toggleBookmark(resource)}>
                       <Bookmark className={`w-4 h-4 ${bookmarked.has(resource.id) ? 'fill-current' : ''}`} />
                     </Button>
                     {resource.file_url ? resource.is_premium ? <Link to="/premium">

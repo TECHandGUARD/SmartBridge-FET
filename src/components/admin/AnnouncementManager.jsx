@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import {useAuth} from '@/lib/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,34 +27,30 @@ const AUDIENCE_OPTIONS = [
 
 const EMPTY_FORM = { title: '', message: '', type: 'info', audience: ['all'], expires_at: '' };
 
-export default function AnnouncementManager() {
+const ADMIN_FIELDS='id,title,message,type,audience,is_active,expires_at,created_at,updated_at';
+const timeout=()=>AbortSignal.timeout(15000);
+export default function AnnouncementManager(){const {user}=useAuth();return user?.id&&(user.role==='admin'||user.is_super_admin)?<ScopedManager key={user.id} user={user}/>:<p>Administrator access required.</p>;}
+function ScopedManager({user}) {
   const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { load(); }, []);
-
-  const load = async () => {
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('platform_announcements')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(50);
-
-      if (error) throw error;
-      setAnnouncements(data || []);
-    } catch (error) {
-      console.error('Error loading announcements:', error);
-      toast.error('Failed to load announcements.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const [loadError,setLoadError]=useState(false),[limited,setLimited]=useState(false);
+  const generation=useRef(0),lock=useRef(false),request=useRef(null),mounted=useRef(true);
+  const load=useCallback(async()=>{
+    const run=++generation.current;setLoading(true);setLoadError(false);setAnnouncements([]);
+    try{
+      const {data,error}=await supabase.from('platform_announcements').select(ADMIN_FIELDS).order('created_at',{ascending:false}).order('id').limit(51).abortSignal(timeout());
+      if(error||!Array.isArray(data)||data.length>51||data.some(a=>typeof a?.id!=='string'||typeof a.title!=='string'||typeof a.message!=='string'||!Array.isArray(a.audience)))throw Error('Unverified');
+      if(run===generation.current){setAnnouncements(data.slice(0,50));setLimited(data.length>50);}
+    }catch{if(run===generation.current)setLoadError(true);}
+    finally{if(run===generation.current)setLoading(false);}
+  },[]);
+  useEffect(()=>{mounted.current=true;void load();return()=>{mounted.current=false;generation.current++;};},[load]);
+  const read=async id=>{const {data,error}=await supabase.from('platform_announcements').select(ADMIN_FIELDS).eq('id',id).abortSignal(timeout()).maybeSingle();if(error)throw Error('Unverified');return data;};
+  const mutate=async fn=>{if(lock.current)return;lock.current=true;setSaving(true);try{await fn();}catch{if(mounted.current)toast.error('Announcement change not confirmed. Refresh before retrying.');}finally{lock.current=false;if(mounted.current)setSaving(false);}};
   const handleAudienceToggle = (val) => {
     setForm(p => {
       if (val === 'all') return { ...p, audience: ['all'] };
@@ -63,85 +60,45 @@ export default function AnnouncementManager() {
     });
   };
 
-  const handleSave = async () => {
-    if (!form.title.trim() || !form.message.trim()) {
-      toast.error('Title and message are required.');
-      return;
-    }
-    setSaving(true);
-    try {
-      const { error } = await supabase
-        .from('platform_announcements')
-        .insert({
-          title: form.title,
-          message: form.message,
-          type: form.type,
-          audience: form.audience,
-          expires_at: form.expires_at || null,
-          is_active: true,
-          created_at: new Date().toISOString(),
-        });
-
-      if (error) throw error;
-
-      toast.success('Announcement published!');
-      setForm(EMPTY_FORM);
-      setShowForm(false);
-      await load();
-    } catch (error) {
-      console.error('Error saving announcement:', error);
-      toast.error('Failed to publish announcement.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleToggle = async (a) => {
-    try {
-      const { error } = await supabase
-        .from('platform_announcements')
-        .update({ is_active: !a.is_active })
-        .eq('id', a.id);
-
-      if (error) throw error;
-
-      setAnnouncements(prev => prev.map(x => x.id === a.id ? { ...x, is_active: !x.is_active } : x));
-      toast.success(`Announcement ${a.is_active ? 'deactivated' : 'activated'}.`);
-    } catch (error) {
-      console.error('Error toggling announcement:', error);
-      toast.error('Failed to update announcement.');
-    }
-  };
-
-  const handleDelete = async (id) => {
-    if (!confirm('Delete this announcement permanently?')) return;
-    try {
-      const { error } = await supabase
-        .from('platform_announcements')
-        .delete()
-        .eq('id', id);
-
-      if (error) throw error;
-
-      setAnnouncements(prev => prev.filter(x => x.id !== id));
-      toast.success('Announcement deleted.');
-    } catch (error) {
-      console.error('Error deleting announcement:', error);
-      toast.error('Failed to delete announcement.');
-    }
-  };
-
+  const handleSave=()=>mutate(async()=>{
+    if(!form.title.trim()||!form.message.trim()||!form.audience.length||form.title.trim().length>160||form.message.trim().length>5000)return toast.error('Enter a title (up to 160 characters), message (up to 5,000 characters) and audience.');
+    if(form.expires_at&&form.expires_at<new Date(Date.now()+7200000).toISOString().slice(0,10))return toast.error('Choose an expiry date today or later in South African time.');
+    const payload={title:form.title.trim(),message:form.message.trim(),type:form.type,audience:form.audience,expires_at:form.expires_at||null,is_active:true,created_by:user.id};
+    const key=JSON.stringify(payload);if(request.current?.key!==key)request.current={key,id:crypto.randomUUID()};
+    const id=request.current.id;
+    const matches=row=>row?.id===id&&row.title===payload.title&&row.message===payload.message&&row.type===payload.type&&row.is_active===true&&row.expires_at===payload.expires_at&&Array.isArray(row.audience)&&row.audience.slice().sort().join(',')===payload.audience.slice().sort().join(',');
+    try{const {data,error}=await supabase.from('platform_announcements').insert({...payload,id}).select(ADMIN_FIELDS).abortSignal(timeout()).maybeSingle();if(error||!matches(data))throw Error('Unconfirmed');}
+    catch{if(!matches(await read(id)))throw Error('Unconfirmed');}
+    if(mounted.current){request.current=null;toast.success('Announcement published.');setForm(EMPTY_FORM);setShowForm(false);await load();}
+  });
+  const handleToggle=a=>mutate(async()=>{
+    const desired=!a.is_active;
+    let query=supabase.from('platform_announcements').update({is_active:desired}).eq('id',a.id).eq('is_active',a.is_active);
+    query=a.updated_at==null?query.is('updated_at',null):query.eq('updated_at',a.updated_at);
+    try{const {data,error}=await query.select('id,is_active').abortSignal(timeout()).maybeSingle();if(error||data?.id!==a.id||data.is_active!==desired)throw Error('Unconfirmed');}
+    catch{const record=await read(a.id);if(record?.id!==a.id||record.is_active!==desired){await load();throw Error('Unconfirmed');}}
+    if(mounted.current){toast.success(desired?'Announcement activated.':'Announcement deactivated.');await load();}
+  });
+  const handleDelete=a=>{if(!confirm('Delete this announcement permanently?'))return;void mutate(async()=>{
+    let query=supabase.from('platform_announcements').delete().eq('id',a.id);
+    query=a.updated_at==null?query.is('updated_at',null):query.eq('updated_at',a.updated_at);
+    try{const {data,error}=await query.select('id').abortSignal(timeout()).maybeSingle();if(error||data?.id!==a.id)throw Error('Unconfirmed');}
+    catch{if(await read(a.id)!==null){await load();throw Error('Unconfirmed');}}
+    if(mounted.current){toast.success('Announcement deleted.');await load();}
+  });};
   if (loading) return <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
 
+  if(loadError)return <div role="alert" className="space-y-2"><p>Announcement records could not be verified.</p><Button variant="outline" onClick={load}>Retry announcements</Button></div>;
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">{announcements.filter(a => a.is_active).length} active announcement{announcements.filter(a => a.is_active).length !== 1 ? 's' : ''} showing on dashboards.</p>
-        <Button size="sm" className="bg-primary gap-1.5" onClick={() => setShowForm(s => !s)}>
+        <p className="text-sm text-muted-foreground">{announcements.filter(a => a.is_active).length} announcement{announcements.filter(a => a.is_active).length !== 1 ? 's' : ''} flagged active in the verified sample.</p>
+        <Button size="sm" className="bg-primary gap-1.5" disabled={saving} onClick={() => setShowForm(s => !s)}>
           <Plus className="w-3.5 h-3.5" /> New Announcement
         </Button>
       </div>
 
+      {limited&&<p className="text-xs text-muted-foreground">Showing the 50 most recent announcement records.</p>}
       {/* Create form */}
       {showForm && (
         <Card className="border-primary/30 bg-primary/5">
@@ -151,11 +108,11 @@ export default function AnnouncementManager() {
             <div className="grid sm:grid-cols-2 gap-3">
               <div className="sm:col-span-2 space-y-1">
                 <Label className="text-xs">Title *</Label>
-                <Input placeholder="e.g. Platform maintenance on Saturday" value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} />
+                <Input disabled={saving} maxLength={160} aria-label="Announcement title" placeholder="e.g. Platform maintenance on Saturday" value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} />
               </div>
               <div className="sm:col-span-2 space-y-1">
                 <Label className="text-xs">Message *</Label>
-                <Textarea placeholder="Full announcement text..." value={form.message} onChange={e => setForm(p => ({ ...p, message: e.target.value }))} className="resize-none h-24" />
+                <Textarea disabled={saving} maxLength={5000} aria-label="Announcement message" placeholder="Full announcement text..." value={form.message} onChange={e => setForm(p => ({ ...p, message: e.target.value }))} className="resize-none h-24" />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Type</Label>
@@ -239,10 +196,10 @@ export default function AnnouncementManager() {
                       <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{a.message}</p>
                     </div>
                     <div className="flex gap-1.5 flex-shrink-0 items-center">
-                      <button onClick={() => handleToggle(a)} title={a.is_active ? 'Deactivate' : 'Activate'} className="text-muted-foreground hover:text-primary transition-colors">
+                      <button disabled={saving} aria-label={a.is_active?'Deactivate announcement':'Activate announcement'} onClick={() => handleToggle(a)} title={a.is_active ? 'Deactivate' : 'Activate'} className="text-muted-foreground hover:text-primary transition-colors">
                         {a.is_active ? <ToggleRight className="w-5 h-5 text-primary" /> : <ToggleLeft className="w-5 h-5" />}
                       </button>
-                      <button onClick={() => handleDelete(a.id)} className="text-muted-foreground hover:text-destructive transition-colors">
+                      <button disabled={saving} aria-label="Delete announcement" onClick={() => handleDelete(a)} className="text-muted-foreground hover:text-destructive transition-colors">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>

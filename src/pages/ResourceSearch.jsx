@@ -1,3 +1,5 @@
+import useResourceBookmarks from '@/hooks/useResourceBookmarks';
+import {RESOURCE_CARD_FIELDS,verifiedResourceRows} from '@/lib/catalogue-privacy';
 import KnowledgeBookShelf from '@/components/resources/KnowledgeBookShelf';
 import packs from '@/data/study-packs.json';
 import TopicVisual from '@/components/resources/TopicVisual';
@@ -7,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Lock, Star, X, ChevronDown, ChevronUp, AlertCircle, RefreshCw, Sparkles, Eye } from 'lucide-react';
 import FileLink from '@/components/operations/FileLink';
 import { useAuth } from '@/lib/AuthContext';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -46,6 +48,7 @@ const typeIcons = {
 function ResourceCard({
   resource,
   isBookmarked,
+  bookmarkDisabled,
   onToggleBookmark,
   isPremium,
   icon: Icon
@@ -81,7 +84,7 @@ function ResourceCard({
               </div>
             </div>
             <div className="flex items-center gap-1 flex-shrink-0">
-              {CONFIG.ENABLE_BOOKMARKS && <Button size="icon" variant="ghost" className={`h-8 w-8 ${isBookmarked ? 'text-primary' : 'text-muted-foreground hover:text-primary'}`} onClick={() => onToggleBookmark(resource)} aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}>
+              {CONFIG.ENABLE_BOOKMARKS && <Button size="icon" variant="ghost" className={`h-8 w-8 ${isBookmarked ? 'text-primary' : 'text-muted-foreground hover:text-primary'}`} disabled={bookmarkDisabled} onClick={() => onToggleBookmark(resource)} aria-label={isBookmarked ? 'Remove bookmark' : 'Add bookmark'}>
                   <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-current' : ''}`} />
                 </Button>}
               {resource.file_url ? resource.is_premium && !isPremium ? <Link to="/premium">
@@ -110,16 +113,15 @@ function ResourceCard({
       </div>
     </div>;
 }
-export default function ResourceSearch() {
-  const {
-    user
-  } = useAuth() || {};
+export default function ResourceSearch(){const {user}=useAuth();return user?.id?<ScopedResourceSearch key={user.id} user={user}/>:null;}
+function ScopedResourceSearch({user}){
   const [params,setParams]=useSearchParams();
   const resourceParam=params.get('resource');
   const savedResource=resourceParam&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resourceParam)?resourceParam:null;
   const [query, setQuery] = useState('');
   const [resources, setResources] = useState([]);
-  const [bookmarked, setBookmarked] = useState(new Set());
+  const {bookmarked,bookmarkStatus,bookmarkBusy,toggleBookmark,reloadBookmarks}=useResourceBookmarks(user,resources.map(r=>r.id),CONFIG.ENABLE_BOOKMARKS);
+  const generation=useRef(0);
   const [subject, setSubject] = useState('All');
   const [grade, setGrade] = useState('All');
   const [type, setType] = useState('All');
@@ -133,24 +135,13 @@ export default function ResourceSearch() {
     isOnTrial,
     trialDaysLeft
   } = usePremiumAccess(user);
-  useEffect(() => {
-    if (user?.id && CONFIG.ENABLE_BOOKMARKS) {
-      supabase.from('resource_bookmarks').select('resource_id').eq('user_id', user.id).then(({
-        data,
-        error
-      }) => {
-        if (!error && data) {
-          setBookmarked(new Set(data.map(b => b.resource_id)));
-        }
-      });
-    }
-  }, [user?.id]);
+  useEffect(()=>()=>{generation.current++;},[]);
   const search = useCallback(async () => {
-    setLoading(true);
+    const epoch=++generation.current;setLoading(true);
     setSearched(true);
     setError(null);setResources([]);
     try {
-      let supabaseQuery = supabase.from('resources').select('*').eq('is_approved', true);
+      let supabaseQuery = supabase.from('resources').select(RESOURCE_CARD_FIELDS).eq('is_approved', true).or('is_archived.is.null,is_archived.eq.false');
       if(savedResource) supabaseQuery=supabaseQuery.eq('id',savedResource);
       if (subject !== 'All') {
         supabaseQuery = supabaseQuery.eq('subject', subject);
@@ -174,61 +165,24 @@ export default function ResourceSearch() {
         error: searchError
       } = await supabaseQuery.order('created_at', {
         ascending: false
-      }).limit(CONFIG.RESULTS_PER_PAGE);
+      }).limit(Math.min(100,Math.max(1,CONFIG.RESULTS_PER_PAGE))).abortSignal(AbortSignal.timeout(15000));
+      if(epoch!==generation.current)return;
       if (searchError) throw searchError;
-      setResources(data || []);
+      setResources(verifiedResourceRows(data,Math.min(100,Math.max(1,CONFIG.RESULTS_PER_PAGE))));
       if (data?.length === 0) {
         toast.info(CONFIG.MESSAGES.NO_RESULTS);
       }
     } catch (err) {
-      console.error('Error searching resources:', err);
+      if(epoch!==generation.current)return;
       setError(CONFIG.MESSAGES.SEARCH_ERROR);
       toast.error(CONFIG.MESSAGES.SEARCH_ERROR);
     } finally {
-      setLoading(false);
+      if(epoch===generation.current)setLoading(false);
     }
   }, [query, subject, grade, type, premiumFilter,savedResource]);
   useEffect(()=>{if(savedResource)void search();},[savedResource,search]);
-  const toggleBookmark = async resource => {
-    if (!user?.id) {
-      toast.error(CONFIG.MESSAGES.SIGN_IN_REQUIRED);
-      return;
-    }
-    try {
-      if (bookmarked.has(resource.id)) {
-        const {
-          error
-        } = await supabase.from('resource_bookmarks').delete().eq('user_email', user.email).eq('resource_id', resource.id);
-        if (error) throw error;
-        setBookmarked(prev => {
-          const n = new Set(prev);
-          n.delete(resource.id);
-          return n;
-        });
-        toast.success(CONFIG.MESSAGES.BOOKMARK_REMOVED);
-      } else {
-        const {
-          error
-        } = await supabase.from('resource_bookmarks').insert({
-          user_email: user.email,
-          user_id: user.id,
-          resource_uuid: resource.id,
-          resource_id: resource.id,
-          resource_title: resource.title,
-          subject: resource.subject,
-          grade: resource.grade,
-          created_at: new Date().toISOString()
-        });
-        if (error) throw error;
-        setBookmarked(prev => new Set([...prev, resource.id]));
-        toast.success(CONFIG.MESSAGES.BOOKMARK_ADDED);
-      }
-    } catch (err) {
-      console.error('Error toggling bookmark:', err);
-      toast.error(CONFIG.MESSAGES.BOOKMARK_ERROR);
-    }
-  };
   const clearFilters = () => {
+    generation.current++;setLoading(false);setResources([]);setSearched(false);
     if(savedResource){setParams({}, {replace:true});setResources([]);setSearched(false);}
     setQuery('');
     setSubject('All');
@@ -322,10 +276,10 @@ export default function ResourceSearch() {
         {}
         {searched&&!loading&&!error&&<p className="text-sm text-muted-foreground mb-3" role="status">{resources.length} result{resources.length!==1?'s':''} found</p>}
         {searched && !error && <div className={viewMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : 'space-y-2'}>
-            {resources.map(r => {
+            {bookmarkStatus==='error'&&<div role="alert" className="p-3 border rounded-lg">Bookmark status unavailable. <Button variant="outline" onClick={reloadBookmarks}>Retry bookmarks</Button></div>}{resources.map(r => {
           const Icon = typeIcons[r.type] || FileText;
           const isBookmarked = bookmarked.has(r.id);
-          return <ResourceCard key={r.id} resource={r} isBookmarked={isBookmarked} onToggleBookmark={toggleBookmark} isPremium={isPremium} icon={Icon} />;
+          return <ResourceCard key={r.id} resource={r} isBookmarked={isBookmarked} bookmarkDisabled={bookmarkStatus!=='ready'||bookmarkBusy.has(r.id)} onToggleBookmark={toggleBookmark} isPremium={isPremium} icon={Icon} />;
         })}
             {resources.length === 0 && !loading && <div className="col-span-full text-center py-12 bg-card rounded-2xl border border-border">
                 <Search className="w-10 h-10 text-muted-foreground mx-auto mb-3 opacity-40" />
@@ -357,7 +311,7 @@ export default function ResourceSearch() {
             </span>
             <span className="flex items-center gap-1">
               <Download className="w-3 h-3" />
-              {resources.reduce((sum, r) => sum + (r.download_count || 0), 0)} total downloads
+              {resources.reduce((sum, r) => sum + (r.download_count || 0), 0)} downloads in shown results
             </span>
             {isPremium && <Badge className="bg-green-100 text-green-700 border-green-200 text-[10px]">
                 <Sparkles className="w-2.5 h-2.5 mr-0.5" /> Premium unlocked

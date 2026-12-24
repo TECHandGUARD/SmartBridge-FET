@@ -1,3 +1,4 @@
+import { ANNOUNCEMENT_CARD_FIELDS,visibleAnnouncements } from '@/lib/catalogue-privacy';
 import WorkspaceHeader from '@/components/dashboard/WorkspaceHeader';
 import MessagingInbox from '@/components/messaging/MessagingInbox';
 import { CounselorSharing } from '@/components/counselor/CounselorAccess';
@@ -77,9 +78,9 @@ function StudentWorkspace({user}) {
     setAnnouncements([]);setAnnouncementError(false);
     (async()=>{
       try{
-        const {data,error}=await supabase.from('platform_announcements').select('*').eq('is_active',true).order('created_at',{ascending:false}).limit(10).abortSignal(controller.signal);
+        const {data,error}=await supabase.from('platform_announcements').select(ANNOUNCEMENT_CARD_FIELDS).eq('is_active',true).order('created_at',{ascending:false}).limit(10).abortSignal(controller.signal);
         if(controller.signal.aborted)return;if(error)throw error;
-        setAnnouncements((data||[]).filter(a=>(a.audience||[]).includes('all')||(a.audience||[]).includes('student')));
+        setAnnouncements(visibleAnnouncements(data,'student'));
       }catch{if(!controller.signal.aborted)setAnnouncementError(true);}
     })();
     return ()=>controller.abort();

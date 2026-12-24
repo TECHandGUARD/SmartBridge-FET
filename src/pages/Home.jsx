@@ -16,7 +16,6 @@ import TechGuardBanner from '@/components/marketing/TechGuardBanner';
 import PersonalizedHome from '@/components/home/PersonalizedHome';
 
 // Import the new wrappers
-import { fetchApprovedResources, fetchTutors } from '@/lib/supabaseClient';
 
 // ============================================================
 // 🔧 SOFT-CODED CONFIGURATION
@@ -176,19 +175,10 @@ const Footer = React.memo(function Footer() {
 });
 
 // ============================================================
-// Main Public Landing Shell (now with pre-fetching)
+// Main Public Landing Shell
 // ============================================================
 function PublicLandingView() {
-  // Pre-fetch resources and tutors on mount – this fills the cache
-  // so that child components (like SubjectsPreview, RoleDashboardCards)
-  // can use the cached data if they call the same wrappers.
-  React.useEffect(() => {
-    // Fetch the first 6 approved resources (used by SubjectsPreview)
-    fetchApprovedResources(6, 0).catch(() => {});
-    // Fetch the first 5 tutors (used by RoleDashboardCards)
-    fetchTutors(5).catch(() => {});
-  }, []);
-
+  // Landing sections are static; do not fetch unused catalogue rows on public entry.
   return (
     <main className="min-h-screen bg-background animate-in fade-in duration-300">
       <HeroSection />
