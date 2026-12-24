@@ -8,7 +8,7 @@ const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
  for(const width of [320,390,1440]){
   const ctx=await browser.newContext({viewport:{width,height:900}}),person={id:uid(1),email:'admin-fixture@example.invalid',full_name:'Admin Fixture',role:'admin',is_active:true,is_super_admin:true,onboarding_complete:true},user={id:person.id,email:person.email,user_metadata:{},aud:'authenticated',role:'authenticated'},session={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:user.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'test-refresh',expires_at:4102444800,token_type:'bearer',expires_in:3600,user};
   const rows=Array.from({length:187},(_,i)=>({id:uid(100+i),booking_id:uid(1000+i),booking_reference:'SYNTHETIC-'+String(i+1).padStart(3,'0'),request_kind:i%2?'refund':'payout',amount_cents:10000,reason:'Synthetic fixture reasoning '+(i+1),status:i<62?'pending':'approved',requested_at:i<62?'2026-12-20T08:00:00Z':'2026-12-21T08:00:00Z',source_review_required:i===0}));
-  let verified=false,invalid=false,delayed=false,releaseDelay=null,delayedStarted=false;const errors=[],decisions=[],pageCalls=[],prohibited=[];
+  let verified=false,invalid=false,delayed=false,releaseDelay=null,delayedStarted=false,delayedRequest=null;const errors=[],decisions=[],pageCalls=[],prohibited=[];
   await ctx.routeWebSocket('**/realtime/**',ws=>ws.close());await ctx.route('**/*',r=>['127.0.0.1','smartbridge-test.supabase.co'].includes(new URL(r.request().url()).hostname)?r.continue():r.abort());
   await ctx.route(api+'/**',async route=>{const req=route.request(),url=new URL(req.url()),path=url.pathname;let status=200,data=[],headers={};
    if(path==='/auth/v1/user')data=user;if(path==='/auth/v1/token')data=session;if(path==='/rest/v1/users'){data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];if(req.method()==='HEAD')headers={'content-range':'0-0/1','access-control-expose-headers':'content-range'};}
@@ -22,7 +22,7 @@ const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
      const filter=rows.filter(r=>r.status===(p.p_view==='pending'?'pending':'approved')).filter(r=>p.p_after_at===null||r.requested_at>p.p_after_at||(r.requested_at===p.p_after_at&&r.id>p.p_after_id));
      data={view:p.p_view,requests:filter.slice(0,25),pending_count:rows.filter(r=>r.status==='pending').length,has_more:filter.length>25};
      if(invalid&&data.requests.length>1)data.requests=[data.requests[0],data.requests[0]];
-     if(delayed){delayedStarted=true;delayed=false;await new Promise(res=>{releaseDelay=res;});}
+     if(delayed){delayedRequest=req;delayedStarted=true;delayed=false;await new Promise(res=>{releaseDelay=res;});}
     }
    }
    if(path.endsWith('/rpc/decide_yoco_money_request')){const d=req.postDataJSON();const row=rows.find(r=>r.id===d.request_key);assert.ok(verified&&row&&row.status==='pending'&&!row.source_review_required);assert.equal(d.decision,'approved');assert.equal(d.decision_reason,'Synthetic decision reason');decisions.push(d);row.status='approved';data={request_id:row.id,status:'approved',money_sent:false};}
@@ -41,8 +41,8 @@ const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
   invalid=true;await panel.getByRole('button',{name:'Refresh requests'}).click();await panel.getByText(/Protected requests unavailable/).waitFor();assert.equal(await panel.locator('article').count(),0);
   invalid=false;await panel.getByRole('button',{name:'Pending decisions'}).click();await panel.getByText('Booking SYNTHETIC-001',{exact:true}).waitFor();
   delayed=true;delayedStarted=false;await panel.getByRole('button',{name:'Refresh requests'}).click();for(let i=0;i<100&&!delayedStarted;i++)await new Promise(r=>setTimeout(r,30));assert.ok(delayedStarted);
-  await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));});assert.equal(await panel.locator('article').count(),0);
-  releaseDelay();await page.waitForTimeout(250);assert.equal(await panel.locator('article').count(),0,'Late response must not restore protected rows');
+  await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));});await panel.locator('article').first().waitFor({state:'detached'});assert.equal(await panel.locator('article').count(),0);
+  const late=page.waitForResponse(response=>response.request()===delayedRequest);releaseDelay();await late;await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await panel.getByText('Checking protected requests…',{exact:true}).waitFor();assert.equal(await panel.locator('article').count(),0,'Late response must not restore protected rows');
   verified=false;await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'visible'});document.dispatchEvent(new Event('visibilitychange'));});await panel.getByText(/Protected requests unavailable/).waitFor();assert.equal(await panel.locator('article').count(),0);
   verified=true;await panel.getByRole('button',{name:'Refresh requests'}).click();await panel.getByText('Booking SYNTHETIC-001',{exact:true}).waitFor();
   const storageKey=await page.evaluate(()=>Object.keys(localStorage).find(k=>k.startsWith('sb-')&&k.endsWith('-auth-token')));assert.ok(storageKey);
