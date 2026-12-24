@@ -1,5 +1,5 @@
 import ReleaseGate from '@/components/operations/ReleaseGate';
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import usePremiumAccess from '@/hooks/usePremiumAccess';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,7 +12,8 @@ import { Link } from 'react-router-dom';
 import LessonPlanForm from './LessonPlanForm';
 import { format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
-const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
+const deadline=()=>AbortSignal.timeout(15000);
+const PLAN_FIELDS='id,tutor_id,student_id,student_email,student_name,session_date,session_title,subject,grade,objectives,resources_used,homework_assigned,status,booking_id,updated_at';
 const STATUS_COLORS = {
   draft: 'bg-muted text-muted-foreground dark:bg-muted/50',
   planned: 'bg-blue-100 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300',
@@ -40,6 +41,11 @@ function LessonPlannerImplementation({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [generating, setGenerating] = useState(false);
+  const [sampleLimited,setSampleLimited]=useState(false);
+  const [mutationBusy,setMutationBusy]=useState(false);
+  const mutationLock=useRef(false);
+  const shareLock=useRef(false);
+  const [sharing,setSharing]=useState(false);
   const [selectedPlans, setSelectedPlans] = useState(new Set());
   const [batchMode, setBatchMode] = useState(false);
   const [stats, setStats] = useState({
@@ -58,21 +64,21 @@ function LessonPlannerImplementation({
     try {
       const { data: plansData, error: plansError } = await supabase
         .from('lesson_plans')
-        .select('*')
+        .select(PLAN_FIELDS)
         .eq('tutor_id', user.id)
-        .order('session_date', { ascending: false });
-      if (plansError) throw plansError;
+        .order('session_date', { ascending: false }).order('id').limit(201).abortSignal(deadline());
+      if(plansError||!Array.isArray(plansData)||plansData.some(p=>p.tutor_id!==user.id))throw Error('Unavailable');
 
       const { data: bookingsData, error: bookingsError } = await supabase
         .from('tutor_bookings')
         .select('student_id, student_email, student_name, id, date, subject, status')
         .eq('tutor_id', user.id)
         .in('status', ['confirmed', 'completed'])
-        .order('date', { ascending: true });
-      if (bookingsError) throw bookingsError;
+        .order('date', { ascending: false }).order('id').limit(501).abortSignal(deadline());
+      if(bookingsError||!Array.isArray(bookingsData))throw Error('Unavailable');
 
       const studentMap = {};
-      (bookingsData || []).forEach((booking) => {
+      bookingsData.slice(0,500).forEach((booking) => {
         if (!booking.student_id) return;
         if (!studentMap[booking.student_id]) {
           studentMap[booking.student_id] = {
@@ -82,28 +88,21 @@ function LessonPlannerImplementation({
           };
         }
       });
-      (plansData || []).forEach((plan) => {
-        if (!plan.student_id || studentMap[plan.student_id]) return;
-        studentMap[plan.student_id] = {
-          id: plan.student_id,
-          email: plan.student_email || '',
-          name: plan.student_name || plan.student_email || 'Learner'
-        };
-      });
-
-      setPlans(plansData || []);
+      setSampleLimited(plansData.length>200||bookingsData.length>500);
+      setPlans(plansData.slice(0,200));
       setStudents(Object.values(studentMap));
-      const today = new Date().toISOString().split('T')[0];
-      setUpcomingBookings((bookingsData || []).filter((booking) =>
+      const today = new Date(Date.now()+2*3600000).toISOString().slice(0,10);
+      setUpcomingBookings(bookingsData.slice(0,500).filter((booking) =>
         booking.status === 'confirmed' && booking.date >= today
       ));
-      const total = plansData?.length || 0;
-      const completed = plansData?.filter(plan => plan.status === 'completed').length || 0;
-      const planned = plansData?.filter(plan => plan.status === 'planned').length || 0;
-      const draft = plansData?.filter(plan => plan.status === 'draft').length || 0;
+      const sample=plansData.slice(0,200);
+      const total = sample.length;
+      const completed = sample.filter(plan => plan.status === 'completed').length || 0;
+      const planned = sample.filter(plan => plan.status === 'planned').length || 0;
+      const draft = sample.filter(plan => plan.status === 'draft').length || 0;
       setStats({ total, completed, planned, draft });
     } catch (err) {
-      console.error('Error loading lesson plans:', err);
+      setPlans([]);setStudents([]);setUpcomingBookings([]);setSelectedPlans(new Set());
       setError('Failed to load lesson plans');
       toast.error('Failed to load lesson plans');
     } finally {
@@ -113,27 +112,7 @@ function LessonPlannerImplementation({
   useEffect(() => {
     loadData();
   }, [loadData]);
-  useEffect(() => {
-    if (!user?.id) return;
-    const channel = supabase.channel('tutor_lesson_plans').on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'lesson_plans',
-      filter: `tutor_id=eq.${user.id}`
-    }, payload => {
-      if (payload.eventType === 'INSERT') {
-        setPlans(prev => [payload.new, ...prev]);
-        toast.success('New lesson plan created');
-      } else if (payload.eventType === 'UPDATE') {
-        setPlans(prev => prev.map(p => p.id === payload.new.id ? payload.new : p));
-      } else if (payload.eventType === 'DELETE') {
-        setPlans(prev => prev.filter(p => p.id !== payload.old.id));
-      }
-    }).subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user?.id]);
+  // Revalidate through the narrow owner query rather than raw realtime payloads.
   const toggleSelect = id => {
     const newSet = new Set(selectedPlans);
     if (newSet.has(id)) newSet.delete(id);else newSet.add(id);
@@ -146,96 +125,39 @@ function LessonPlannerImplementation({
       setSelectedPlans(new Set(filtered.map(p => p.id)));
     }
   };
-  const batchComplete = async () => {
-    const pendingPlans = Array.from(selectedPlans).filter(id => {
-      const plan = plans.find(p => p.id === id);
-      return plan && plan.status !== 'completed';
-    });
-    if (pendingPlans.length === 0) {
-      toast.error('No incomplete plans selected');
-      return;
-    }
-    let completedCount = 0;
-    let failedCount = 0;
-    for (const id of pendingPlans) {
-      const plan = plans.find(p => p.id === id);
-      if (plan) {
-        const success = await markPlanCompleted(plan);
-        if (success) completedCount++;else failedCount++;
-      }
-    }
-    setSelectedPlans(new Set());
-    setBatchMode(false);
-    toast.success(`${completedCount} plans completed${failedCount > 0 ? `, ${failedCount} failed` : ''}`);
+  const mutatePlan=async (plan,kind)=>{
+    let query=kind==='delete'?supabase.from('lesson_plans').delete():supabase.from('lesson_plans').update({status:'completed',completed_at:new Date().toISOString(),updated_at:new Date().toISOString()});
+    query=query.eq('id',plan.id).eq('tutor_id',user.id);
+    query=plan.updated_at==null?query.is('updated_at',null):query.eq('updated_at',plan.updated_at);
+    const {data,error}=await query.select('id').abortSignal(deadline()).maybeSingle();
+    return !error&&data?.id===plan.id;
   };
-  const batchDelete = async () => {
-    if (selectedPlans.size === 0) return;
-    if (!confirm(`Delete ${selectedPlans.size} lesson plan${selectedPlans.size !== 1 ? 's' : ''}? This cannot be undone.`)) return;
-    let deletedCount = 0;
-    for (const id of selectedPlans) {
-      const {
-        error
-      } = await supabase.from('lesson_plans').delete().eq('id', id).eq('tutor_id', user.id);
-      if (!error) deletedCount++;
+  const runMutations=async(ids,kind)=>{
+    if(mutationLock.current||loading||error)return;
+    mutationLock.current=true;setMutationBusy(true);
+    let confirmed=0,unconfirmed=0;
+    for(const id of ids){
+      const plan=plans.find(row=>row.id===id);
+      try{if(plan&&await mutatePlan(plan,kind))confirmed++;else unconfirmed++;}catch{unconfirmed++;}
     }
-    setPlans(prev => prev.filter(p => !selectedPlans.has(p.id)));
-    setSelectedPlans(new Set());
-    setBatchMode(false);
-    toast.success(`${deletedCount} plan${deletedCount !== 1 ? 's' : ''} deleted`);
+    setSelectedPlans(new Set());setBatchMode(false);
+    if(unconfirmed)toast.warning(confirmed+' confirmed; '+unconfirmed+' not confirmed. Refreshing saved plans.');
+    else toast.success(confirmed+' lesson plan(s) '+(kind==='delete'?'deleted':'marked complete')+'.');
+    try{await loadData();if(onLessonUpdate)onLessonUpdate();}finally{mutationLock.current=false;setMutationBusy(false);}
   };
-  const markPlanCompleted = async plan => {
-    try {
-      const {
-        error: updateError
-      } = await supabase.from('lesson_plans').update({
-        status: 'completed',
-        completed_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      }).eq('id', plan.id).eq('tutor_id', user.id);
-      if (updateError) throw updateError;
-      setPlans(prev => prev.map(p => p.id === plan.id ? {
-        ...p,
-        status: 'completed'
-      } : p));
-      toast.success('Plan marked complete.');
-      if (onLessonUpdate) onLessonUpdate();
-      return true;
-    } catch (err) {
-      console.error('Error completing plan:', err);
-      toast.error('Failed to mark plan as complete');
-      return false;
-    }
-  };
-  const shareWithStudent = async plan => {
-    if (!plan.student_id) {
-      toast.error('No student linked to this plan');
-      return;
-    }
-    try {
-      const {
-        error
-      } = await supabase.functions.invoke('send-email', {
-        body: {
-          kind: 'lesson-plan',
-          plan_id: plan.id
-        }
-      });
-      if (error) throw error;
-      await Promise.resolve(supabase.from('activity_log').insert({
-        event_type: 'lesson_plan_shared',
-        user_email: user.email,
-        user_id: user.id || null,
-        description: `Shared lesson plan with ${plan.student_email}`,
-        metadata: {
-          plan_id: plan.id,
-          student: plan.student_email
-        }
-      })).catch(() => {});
-      toast.success('Lesson plan shared with student');
-    } catch (err) {
-      console.error('Error sharing plan:', err);
-      toast.error('Failed to share lesson plan');
-    }
+  const batchComplete=()=>{const ids=[...selectedPlans].filter(id=>plans.some(p=>p.id===id&&p.status!=='completed'));if(ids.length)void runMutations(ids,'complete');};
+  const batchDelete=()=>{const ids=[...selectedPlans];if(ids.length&&confirm('Delete the selected lesson plans and their linked private reflections? This action cannot be undone.'))void runMutations(ids,'delete');};
+  const markPlanCompleted=plan=>runMutations([plan.id],'complete');
+  const shareWithStudent=async plan=>{
+    if(shareLock.current||mutationBusy||!students.some(s=>s.id===plan.student_id)){toast.error('A currently linked booked learner is required.');return;}
+    shareLock.current=true;setSharing(true);
+    try{
+      // Existing explicit email action, no automatic retry or client-supplied address.
+      const {data,error}=await supabase.functions.invoke('send-email',{body:{kind:'lesson-plan',plan_id:plan.id}});
+      if(error||data?.success!==true||data?.status!=='accepted')throw Error('Unconfirmed');
+      toast.success('Lesson email accepted by the provider. Inbox delivery is not confirmed.');
+    }catch{toast.error('Lesson email acceptance could not be confirmed. Check before sending another copy.');}
+    finally{shareLock.current=false;setSharing(false);}
   };
   const generateAIPlan = async (subject, topic, grade) => {
     if (!subject || !topic) {
@@ -282,24 +204,10 @@ function LessonPlannerImplementation({
       setGenerating(false);
     }
   };
-  const handleDelete = async id => {
-    if (!confirm('Are you sure you want to delete this lesson plan? This action cannot be undone.')) return;
-    try {
-      const {
-        error
-      } = await supabase.from('lesson_plans').delete().eq('id', id).eq('tutor_id', user.id);
-      if (error) throw error;
-      setPlans(prev => prev.filter(p => p.id !== id));
-      toast.success('Lesson plan deleted');
-      if (onLessonUpdate) onLessonUpdate();
-    } catch (err) {
-      console.error('Error deleting lesson plan:', err);
-      toast.error('Failed to delete lesson plan');
-    }
-  };
+  const handleDelete=id=>{if(confirm('Delete this lesson plan and its linked private reflection? This action cannot be undone.'))void runMutations([id],'delete');};
   const exportPlans = () => {
     const headers = ['Title', 'Subject', 'Grade', 'Student', 'Status', 'Date', 'Objectives', 'Resources', 'Homework'];
-    const rows = filtered.map(p => [p.session_title || '', p.subject || '', p.grade || '', p.student_name || p.student_email || 'Not assigned', p.status || '', p.session_date || 'TBD', p.objectives?.join('; ') || '', p.resources_used?.join('; ') || '', p.homework_assigned || '']);
+    const rows = filtered.map(p => [p.session_title || '', p.subject || '', p.grade || '', p.student_name || 'Learner', p.status || '', p.session_date || 'TBD', p.objectives?.join('; ') || '', p.resources_used?.join('; ') || '', p.homework_assigned || '']);
     const csvContent = [headers, ...rows].map(row => row.map((cell) => {
       const value = String(cell ?? '');
       const safe = /^\s*[=+@\-\t\r]/.test(value) ? `'${value}` : value;
@@ -391,14 +299,15 @@ function LessonPlannerImplementation({
             </Badge>
           </CardTitle>
           <div className="flex gap-2 flex-wrap">
+            <Button size="sm" variant="outline" disabled={mutationBusy} onClick={loadData}>Refresh plans</Button>
             {selectedPlans.size > 0 && <>
                 <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => setBatchMode(true)}>
                   <Check className="w-3.5 h-3.5" /> {selectedPlans.size} selected
                 </Button>
-                <Button size="sm" variant="outline" className="gap-1.5 text-xs text-green-600" onClick={batchComplete}>
+                <Button size="sm" variant="outline" className="gap-1.5 text-xs text-green-600" disabled={mutationBusy} onClick={batchComplete}>
                   <CheckCircle className="w-3.5 h-3.5" /> Complete
                 </Button>
-                <Button size="sm" variant="outline" className="gap-1.5 text-xs text-red-600" onClick={batchDelete}>
+                <Button size="sm" variant="outline" className="gap-1.5 text-xs text-red-600" disabled={mutationBusy} onClick={batchDelete}>
                   <Trash2 className="w-3.5 h-3.5" /> Delete
                 </Button>
               </>}
@@ -412,7 +321,8 @@ function LessonPlannerImplementation({
         </div>
 
         {}
-        <div className="grid grid-cols-4 gap-2 mt-3">
+        {sampleLimited&&<p role="status" className="text-xs text-muted-foreground">Showing up to 200 recent plans and 500 bookings. Counts describe the loaded sample only.</p>}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
           <div className="bg-muted/40 rounded-lg p-2 text-center dark:bg-muted/20">
             <p className="text-xl font-bold">{stats.total}</p>
             <p className="text-[10px] text-muted-foreground">Total</p>
@@ -434,7 +344,7 @@ function LessonPlannerImplementation({
         {}
         <div className="mt-3">
           <div className="flex justify-between text-xs text-muted-foreground mb-1">
-            <span>Completion Rate</span>
+            <span>Plans marked complete (loaded sample)</span>
             <span>{completionRate}%</span>
           </div>
           <div className="h-2 bg-muted rounded-full overflow-hidden">
@@ -503,13 +413,14 @@ function LessonPlannerImplementation({
             {plans.length === 0 ? 'No lesson plans yet — create your first one!' : searchTerm ? 'No lesson plans match your search.' : `No ${filter} lesson plans found.`}
           </div> : <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
             {filtered.map(p => {
-          const isPast = p.session_date && new Date(p.session_date) < new Date();
-          const isToday = p.session_date && new Date(p.session_date).toDateString() === new Date().toDateString();
+          const today=new Date(Date.now()+2*3600000).toISOString().slice(0,10);
+          const isPast=p.session_date&&p.session_date<today;
+          const isToday=p.session_date===today;
           const student = students.find(s => s.id === p.student_id);
           const linkedBooking = Boolean(p.booking_id);
           const isSelected = selectedPlans.has(p.id);
-          return <div key={p.id} className={`flex items-start gap-3 p-3 rounded-xl transition-colors group ${isSelected ? 'bg-primary/10 border border-primary/30' : 'bg-muted/40 hover:bg-muted dark:bg-muted/20 dark:hover:bg-muted/30'}`}>
-                  <input type="checkbox" checked={isSelected} onChange={() => toggleSelect(p.id)} className="mt-1 w-4 h-4 rounded border-gray-300" />
+          return <div key={p.id} className={`flex flex-wrap sm:flex-nowrap items-start gap-3 p-3 rounded-xl transition-colors group ${isSelected ? 'bg-primary/10 border border-primary/30' : 'bg-muted/40 hover:bg-muted dark:bg-muted/20 dark:hover:bg-muted/30'}`}>
+                  <input aria-label={`Select ${p.session_title}`} type="checkbox" checked={isSelected} onChange={() => toggleSelect(p.id)} className="mt-1 w-4 h-4 rounded border-gray-300" />
                   <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0 mt-0.5">
                     <BookOpen className="w-5 h-5 text-primary" />
                   </div>
@@ -524,7 +435,7 @@ function LessonPlannerImplementation({
                         </Badge>}
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {student?.name || p.student_name || p.student_email || 'No student assigned'} · {p.subject} · {p.grade}
+                      {student?.name || p.student_name || 'Linked learner'} · {p.subject} · {p.grade}
                     </p>
                     <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
                       {p.session_date && <span className="flex items-center gap-1">
@@ -535,17 +446,17 @@ function LessonPlannerImplementation({
                       {p.resources_used?.length > 0 && <span>{p.resources_used.length} resource{p.resources_used.length !== 1 ? 's' : ''}</span>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    {p.status !== 'completed' && p.student_id && <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Share with student" onClick={() => shareWithStudent(p)}>
+                  <div className="flex flex-wrap items-center gap-1 w-full sm:w-auto justify-end">
+                    {p.status !== 'completed' && p.student_id && <Button size="sm" variant="ghost" className="h-8 w-8 p-0" title="Email lesson plan to linked learner" aria-label={`Email ${p.session_title} to linked learner`} disabled={sharing||mutationBusy||!student} onClick={() => shareWithStudent(p)}>
                         <Mail className="w-3.5 h-3.5" />
                       </Button>}
-                    {p.status !== 'completed' && <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-green-600" title="Mark complete" onClick={() => markPlanCompleted(p)}>
+                    {p.status !== 'completed' && <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-green-600" title="Mark complete" disabled={mutationBusy} aria-label={`Mark ${p.session_title} complete`} onClick={() => markPlanCompleted(p)}>
                         <CheckCircle className="w-3.5 h-3.5" />
                       </Button>}
-                    <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setEditing(p)}>
+                    <Button size="sm" variant="ghost" className="h-8 w-8 p-0" aria-label={`Edit ${p.session_title}`} disabled={mutationBusy} onClick={() => setEditing(p)}>
                       <Pencil className="w-3.5 h-3.5" />
                     </Button>
-                    <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-destructive" onClick={() => handleDelete(p.id)}>
+                    <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-destructive" disabled={mutationBusy} aria-label={`Delete ${p.session_title}`} onClick={() => handleDelete(p.id)}>
                       <Trash2 className="w-3.5 h-3.5" />
                     </Button>
                   </div>
@@ -565,5 +476,5 @@ function LessonPlannerImplementation({
 }
 
 export default function LessonPlanner(props) {
- return <ReleaseGate feature="lessonPlanning"><LessonPlannerImplementation {...props} /></ReleaseGate>;
+ return <ReleaseGate feature="lessonPlanning"><LessonPlannerImplementation key={props.user?.id||'signed-out'} {...props} /></ReleaseGate>;
 }

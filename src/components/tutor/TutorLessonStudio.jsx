@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {Link} from 'react-router-dom';
+import {useAuth} from '@/lib/AuthContext';
 import { Download, Printer, RotateCcw, Save, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import LessonDesignSheet, { LESSON_THEMES } from './LessonDesignSheet';
 
-const STORAGE_KEY = 'smartbridge:tutor-lesson-studio:v1';
+const draftKey = id => 'smartbridge:tutor-lesson-studio:v2:'+id;
 const METHODS = {
   'Worked example': { prompt: 'Model one example, think aloud, then ask the learner to complete a similar one.', visual: 'steps' },
   'Concept map': { prompt: 'Draw the main concept and connect key ideas with labelled arrows.', visual: 'map' },
@@ -45,6 +46,20 @@ const initial = () => ({
   assessment: 'One independent exit-ticket question, marked against the learning objective.',
   followup: '', stages: TEMPLATES['Explain → practise → check'].map(s => ({ ...s }))
 });
+export function validatedLocalPlan(value) {
+  if(!value||!Object.hasOwn(TEMPLATES,value.template)||!Object.hasOwn(METHODS,value.method)||!['Grade 10','Grade 11','Grade 12'].includes(value.grade)||!Number.isInteger(value.duration)||value.duration<15||value.duration>180||!Array.isArray(value.stages)||value.stages.length!==5)return null;
+  const stages=value.stages.map(stage=>{
+    if(!stage||typeof stage.title!=='string'||stage.title.length>120||typeof stage.detail!=='string'||stage.detail.length>1200||!Number.isInteger(stage.minutes)||stage.minutes<1||stage.minutes>180)return null;
+    return {title:stage.title,detail:stage.detail,minutes:stage.minutes};
+  });
+  if(stages.some(stage=>!stage))return null;
+  const result={...initial(),template:value.template,method:value.method,grade:value.grade,duration:value.duration,designTheme:Object.hasOwn(LESSON_THEMES,value.designTheme)?value.designTheme:'ocean',stages};
+  for(const [key,max] of Object.entries({subject:80,topic:160,objective:2000,misconception:2000,success:2000,resources:2000,support:2000,stretch:2000,assessment:2000,followup:2000})){
+    if(typeof value[key]!=='string'||value[key].length>max)return null;
+    result[key]=value[key];
+  }
+  return result;
+}
 export function lessonPlanText(plan) {
   const lines = [
     'SMARTBRIDGE FET — TUTOR LESSON PLAN',
@@ -81,21 +96,25 @@ function VisualPreview({ method }) {
   return <div className="grid grid-cols-3 gap-2"><div className={common}>1. I do</div><div className={common}>2. We do</div><div className={common}>3. You do</div></div>;
 }
 export default function TutorLessonStudio() {
+  const {user}=useAuth();
+  if(!user?.id)return null;
+  return <ScopedLessonStudio key={user.id} ownerId={user.id}/>;
+}
+function ScopedLessonStudio({ownerId}) {
   const [plan, setPlan] = useState(initial);
   const [saved, setSaved] = useState(false);
   const [preview, setPreview] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   useEffect(() => {
     try {
-      const data = localStorage.getItem(STORAGE_KEY);
-      if (!data) return;
-      const p = JSON.parse(data);
-      if (p && Array.isArray(p.stages) && TEMPLATES[p.template] && METHODS[p.method]) {
-        setPlan({ ...initial(), ...p, designTheme: LESSON_THEMES[p.designTheme] ? p.designTheme : 'ocean' });
-        setSaved(true);
-      }
-    } catch { /* corrupted local draft is ignored */ }
-  }, []);
+      // Do not automatically import pre-v2 device-wide drafts: ownership is unknown.
+      const data=localStorage.getItem(draftKey(ownerId));
+      if(!data)return;
+      const saved=JSON.parse(data);
+      const verified=saved?.version===2&&saved.ownerId===ownerId?validatedLocalPlan(saved.plan):null;
+      if(verified){setPlan(verified);setSaved(true);}
+    }catch{/* Unreadable browser storage must not leak another draft or crash. */}
+  },[ownerId]);
   const set = (key, value) => { setPlan(p => ({ ...p, [key]: value })); setSaved(false); };
   const minutes = useMemo(() => plan.stages.reduce((n, s) => n + (Number(s.minutes) || 0), 0), [plan.stages]);
   const updateStage = (index, key, value) => {
@@ -105,7 +124,9 @@ export default function TutorLessonStudio() {
   const applyTemplate = value => { setPlan(p => ({ ...p, template: value, stages: TEMPLATES[value].map(s => ({ ...s })), duration: 55 })); setSaved(false); };
   const saveDraft = () => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
+      const verified=validatedLocalPlan(plan);
+      if(!verified)throw Error('Invalid draft');
+      localStorage.setItem(draftKey(ownerId),JSON.stringify({version:2,ownerId,plan:verified}));
       setSaved(true);
       toast.success('Draft saved on this device');
     } catch { toast.error('Could not save on this device. Export a copy instead.'); }
@@ -121,19 +142,19 @@ export default function TutorLessonStudio() {
     link.remove();
     URL.revokeObjectURL(url);
   };
-  const reset = () => { localStorage.removeItem(STORAGE_KEY); setPlan(initial()); setSaved(false); setConfirmReset(false); };
+  const reset=()=>{try{localStorage.removeItem(draftKey(ownerId));setPlan(initial());setSaved(false);setConfirmReset(false);}catch{toast.error('Could not clear the saved device draft. Your plan is unchanged.');}};
   const field = (key, title, hint, rows = 2) => <label className="block space-y-1 text-sm font-medium">{title}<textarea rows={rows} value={plan[key]} onChange={e => set(key, e.target.value)} placeholder={hint} maxLength={2000} className="block w-full rounded-lg border bg-background p-3 text-sm font-normal" /></label>;
   return <section className="space-y-5 rounded-xl border bg-card p-4 sm:p-6" aria-label="Tutor Lesson Studio">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="text-xl font-bold flex items-center gap-2"><Sparkles className="h-5 w-5 text-primary"/>Tutor Lesson Studio</h2><p className="text-sm text-muted-foreground">Create, style and print a colorful lesson plan with editable activities and visual teaching ideas — no AI credits required.</p></div>
       <div className="flex flex-wrap gap-2">
-        <Link to="/presentations" state={{lessonPlan:plan}} className="rounded-lg border px-3 py-2 text-sm">Make slides from this lesson</Link>
+        <Link to="/presentations" state={{lessonPlan:validatedLocalPlan(plan),lessonOwnerId:ownerId}} className="rounded-lg border px-3 py-2 text-sm">Make slides from this lesson</Link>
         <button type="button" onClick={saveDraft} className="rounded-lg border px-3 py-2 text-sm inline-flex items-center gap-1"><Save size={15}/> {saved ? 'Saved locally' : 'Save draft'}</button>
         <button type="button" onClick={exportText} className="rounded-lg border px-3 py-2 text-sm inline-flex items-center gap-1"><Download size={15}/> Export</button>
         <button type="button" onClick={() => setPreview(v => !v)} className="rounded-lg border px-3 py-2 text-sm">{preview ? 'Edit' : 'Preview'}</button>
       </div>
     </div>
-    <p className="text-xs text-muted-foreground">Privacy: This studio does not collect learner names. Saved drafts remain in this browser, not in your SmartBridge account. Avoid entering personal learner information on shared devices.</p>
+    <p className="text-xs text-muted-foreground">Privacy: This studio does not collect learner names. Saved drafts remain in this browser, scoped to your SmartBridge account ID; they are not encrypted or synced. Older unscoped drafts are not loaded automatically. Do not enter personal learner information on shared devices.</p>
     <div className="space-y-3 rounded-2xl border bg-muted/20 p-4 sm:p-5">
       <div><h3 className="font-bold text-base">Choose your lesson plan design</h3><p className="text-xs text-muted-foreground">Four original colorful layouts. Switch designs without losing lesson content. Your selection is saved with your draft.</p></div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="group" aria-label="Lesson plan color theme">
@@ -154,7 +175,7 @@ export default function TutorLessonStudio() {
         <label className="text-sm font-medium">Subject<input className="mt-1 w-full rounded-lg border bg-background p-2" maxLength={80} value={plan.subject} onChange={e => set('subject',e.target.value)}/></label>
         <label className="text-sm font-medium">Grade<select className="mt-1 w-full rounded-lg border bg-background p-2" value={plan.grade} onChange={e => set('grade',e.target.value)}>{[10,11,12].map(n=><option key={n}>Grade {n}</option>)}</select></label>
         <label className="text-sm font-medium">Topic<input className="mt-1 w-full rounded-lg border bg-background p-2" maxLength={160} value={plan.topic} onChange={e => set('topic',e.target.value)} placeholder="e.g. Linear equations"/></label>
-        <label className="text-sm font-medium">Session length (minutes)<input type="number" min="15" max="180" className="mt-1 w-full rounded-lg border bg-background p-2" value={plan.duration} onChange={e => set('duration',Math.min(180,Math.max(15,Number(e.target.value)||15)))}/></label>
+        <label className="text-sm font-medium">Session length (minutes)<input type="number" min="15" max="180" className="mt-1 w-full rounded-lg border bg-background p-2" value={plan.duration} onChange={e => set('duration',Math.min(180,Math.max(15,Math.round(Number(e.target.value)||15))))}/></label>
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         {field('objective','Learning objective','By the end, the learner should be able to…')}
@@ -174,7 +195,7 @@ export default function TutorLessonStudio() {
       <div className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3"><h3 className="font-semibold">Lesson sequence</h3><label className="text-sm">Teaching structure<select className="ml-2 rounded-lg border bg-background p-2" value={plan.template} onChange={e => applyTemplate(e.target.value)}>{Object.keys(TEMPLATES).map(k=><option key={k}>{k}</option>)}</select></label></div>
         <p className={`text-sm ${minutes > plan.duration ? 'text-destructive font-semibold' : 'text-muted-foreground'}`} role="status">Planned: {minutes} / {plan.duration} minutes {minutes > plan.duration ? '— reduce activities or increase session length.' : ''}</p>
-        {plan.stages.map((stage,i)=><div key={i} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_90px]"><label className="text-sm font-medium">Step {i+1}<input className="mt-1 w-full rounded border bg-background p-2" maxLength={120} value={stage.title} onChange={e => updateStage(i,'title',e.target.value)}/></label><label className="text-sm font-medium">Minutes<input type="number" min="1" max="180" className="mt-1 w-full rounded border bg-background p-2" value={stage.minutes} onChange={e => updateStage(i,'minutes',Math.min(180,Math.max(1,Number(e.target.value)||1)))}/></label><label className="text-sm font-medium sm:col-span-2">Activity / tutor instructions<textarea rows={2} maxLength={1200} className="mt-1 w-full rounded border bg-background p-2" value={stage.detail} onChange={e => updateStage(i,'detail',e.target.value)}/></label></div>)}
+        {plan.stages.map((stage,i)=><div key={i} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_90px]"><label className="text-sm font-medium">Step {i+1}<input className="mt-1 w-full rounded border bg-background p-2" maxLength={120} value={stage.title} onChange={e => updateStage(i,'title',e.target.value)}/></label><label className="text-sm font-medium">Minutes<input type="number" min="1" max="180" className="mt-1 w-full rounded border bg-background p-2" value={stage.minutes} onChange={e => updateStage(i,'minutes',Math.min(180,Math.max(1,Math.round(Number(e.target.value)||1))))}/></label><label className="text-sm font-medium sm:col-span-2">Activity / tutor instructions<textarea rows={2} maxLength={1200} className="mt-1 w-full rounded border bg-background p-2" value={stage.detail} onChange={e => updateStage(i,'detail',e.target.value)}/></label></div>)}
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         {field('support','Support for a learner who is struggling','Simplify, model, provide a scaffold')}

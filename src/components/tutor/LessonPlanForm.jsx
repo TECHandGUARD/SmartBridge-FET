@@ -1,5 +1,5 @@
 import { AlertCircle, Shield } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { SUBJECTS } from '@/lib/subjects';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,10 @@ import { Badge } from '@/components/ui/badge';
 import { Plus, X, Loader2, Save, ArrowLeft, Sparkles, Copy, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
-const AUTO_SAVE_INTERVAL = 30000;
+const deadline=()=>AbortSignal.timeout(15000);
+const PLAN_FIELDS='id,tutor_id,tutor_email,student_id,student_email,student_name,session_title,session_date,subject,grade,objectives,resources_used,homework_assigned,status,booking_id,student_progress_id,notes,reflection_notes,updated_at';
+const REFLECTION_FIELDS='id,lesson_plan_id,tutor_id,preparation_notes,what_went_well,areas_for_improvement,next_session_goals,confidence_rating,updated_at';
+const matchesFields=(row,payload)=>!!row&&Object.keys(payload).filter(k=>k!=='updated_at').every(k=>JSON.stringify(row[k]??null)===JSON.stringify(payload[k]??null));
 const STATUS_OPTIONS = [{
   value: 'draft',
   label: 'Draft',
@@ -69,7 +72,7 @@ const QUICK_TEMPLATES = {
     }
   }
 };
-const getDraftKey = email => `lesson_plan_draft_${email}`;
+const blankReflection={what_went_well:'',areas_for_improvement:'',next_session_goals:[],confidence_rating:''};
 export default function LessonPlanForm({
   user,
   plan,
@@ -78,7 +81,12 @@ export default function LessonPlanForm({
   onSaved,
   onCancel
 }) {
-  const [savedPlanId, setSavedPlanId] = useState(plan?.id || null);
+  const [savedPlanId,setSavedPlanId]=useState(plan?.id||null);
+  const newPlanId=useRef(crypto.randomUUID());
+  const expectedUpdated=useRef(plan?.updated_at||null);
+  const reflectionExpected=useRef(null);
+  const writeBusy=useRef(false);
+  const dirtyRef=useRef(false);
   const isEditing = !!savedPlanId;
   const [saving, setSaving] = useState(false);
   const [generatingAI, setGeneratingAI] = useState(false);
@@ -87,13 +95,13 @@ export default function LessonPlanForm({
   const [resourceInput, setResourceInput] = useState('');
   const [selectedTemplate, setSelectedTemplate] = useState('');
   const [error, setError] = useState(null);
-  const [draftLoaded, setDraftLoaded] = useState(false);
+
   const [form, setForm] = useState({
     session_title: plan?.session_title || '',
     student_id: plan?.student_id || '',
     student_email: plan?.student_email || '',
     student_name: plan?.student_name || '',
-    session_date: plan?.session_date || new Date().toISOString().split('T')[0],
+    session_date: plan?.session_date || new Date(Date.now()+2*3600000).toISOString().slice(0,10),
     subject: plan?.subject || '',
     grade: plan?.grade || 'Grade 12',
     objectives: plan?.objectives || [],
@@ -111,11 +119,8 @@ export default function LessonPlanForm({
   });
   const [reflectionLoading, setReflectionLoading] = useState(!!plan?.id);
   const [reflectionLoadError, setReflectionLoadError] = useState(false);
-  const set = (key, val) => setForm(prev => ({
-    ...prev,
-    [key]: val
-  }));
-  const setReflectionField = (key, value) => setReflection(prev => ({ ...prev, [key]: value }));
+  const set=(key,val)=>{dirtyRef.current=true;setForm(prev=>({...prev,[key]:val}));};
+  const setReflectionField=(key,value)=>{dirtyRef.current=true;setReflection(prev=>({...prev,[key]:value}));};
 
   useEffect(() => {
     let active = true;
@@ -130,10 +135,10 @@ export default function LessonPlanForm({
       try {
         const { data, error: reflectionError } = await supabase
           .from('tutor_lesson_reflections')
-          .select('preparation_notes, what_went_well, areas_for_improvement, next_session_goals, confidence_rating')
+          .select(REFLECTION_FIELDS)
           .eq('lesson_plan_id', plan.id)
           .eq('tutor_id', user.id)
-          .maybeSingle();
+          .abortSignal(deadline()).maybeSingle();
         if (!active) return;
         if (reflectionError) {
           setReflectionLoadError(true);
@@ -141,35 +146,17 @@ export default function LessonPlanForm({
           return;
         }
         if (data) {
+          reflectionExpected.current={id:data.id,updated_at:data.updated_at};
           setReflection({
             what_went_well: data.what_went_well || '',
             areas_for_improvement: data.areas_for_improvement || '',
             next_session_goals: data.next_session_goals || [],
             confidence_rating: data.confidence_rating ? String(data.confidence_rating) : ''
           });
-          set('notes', data.preparation_notes || '');
+          setForm(prev=>({...prev,notes:data.preparation_notes||''}));
         } else {
-          // Recover a local draft if the previous save created the plan but the
-          // separate private-reflection write had to be retried.
-          try {
-            const draft = JSON.parse(localStorage.getItem(getDraftKey(user.email)) || 'null');
-            const matchesPlan = draft?.student_id === plan.student_id && draft?.session_title === plan.session_title;
-            if (matchesPlan && draft.privateReflection) {
-              setReflection({
-                what_went_well: draft.privateReflection.what_went_well || '',
-                areas_for_improvement: draft.privateReflection.areas_for_improvement || '',
-                next_session_goals: Array.isArray(draft.privateReflection.next_session_goals) ? draft.privateReflection.next_session_goals : [],
-                confidence_rating: draft.privateReflection.confidence_rating ? String(draft.privateReflection.confidence_rating) : ''
-              });
-              set('notes', draft.notes || '');
-            } else {
-              setReflection({ what_went_well: '', areas_for_improvement: '', next_session_goals: [], confidence_rating: '' });
-              set('notes', '');
-            }
-          } catch {
-            setReflection({ what_went_well: '', areas_for_improvement: '', next_session_goals: [], confidence_rating: '' });
-            set('notes', '');
-          }
+          // No learner-linked or private reflection contents are persisted to browser storage.
+          reflectionExpected.current=null;setReflection({...blankReflection});setForm(prev=>({...prev,notes:''}));
         }
       } catch (reflectionError) {
         if (!active) return;
@@ -184,43 +171,12 @@ export default function LessonPlanForm({
     loadPrivateReflection();
     return () => { active = false; };
   }, [plan?.id, plan?.student_id, plan?.session_title, user?.id, user?.email]);
-  useEffect(() => {
-    if (!isEditing && !draftLoaded) {
-      const draftKey = getDraftKey(user?.email);
-      const savedDraft = localStorage.getItem(draftKey);
-      if (savedDraft) {
-        try {
-          const draft = JSON.parse(savedDraft);
-          if (draft.session_title || draft.objectives?.length > 0) {
-            if (window.confirm('You have an unsaved draft from your last session. Load it?')) {
-              const { privateReflection, ...formDraft } = draft;
-              setForm({ ...formDraft, student_id: formDraft.student_id || '', booking_id: formDraft.booking_id || '', notes: formDraft.notes || '' });
-              if (privateReflection) setReflection({
-                what_went_well: privateReflection.what_went_well || '',
-                areas_for_improvement: privateReflection.areas_for_improvement || '',
-                next_session_goals: Array.isArray(privateReflection.next_session_goals) ? privateReflection.next_session_goals : [],
-                confidence_rating: privateReflection.confidence_rating ? String(privateReflection.confidence_rating) : ''
-              });
-              setDraftLoaded(true);
-              toast.info('Draft loaded');
-            }
-          }
-        } catch (e) {
-          console.warn('Failed to parse draft:', e);
-        }
-      }
-    }
-  }, [isEditing, user?.email, draftLoaded]);
-  useEffect(() => {
-    if (!form.session_title && form.objectives.length === 0) return;
-    if (saving) return;
-    const autoSaveInterval = setInterval(() => {
-      const draftKey = getDraftKey(user?.email);
-      localStorage.setItem(draftKey, JSON.stringify({ ...form, privateReflection: reflection }));
-      console.log('📝 Draft auto-saved');
-    }, AUTO_SAVE_INTERVAL);
-    return () => clearInterval(autoSaveInterval);
-  }, [form, reflection, saving, user?.email]);
+  // Learner-linked drafts and private reflection remain in memory until an explicit account save.
+  // Older email-keyed device drafts are deliberately not read, transferred or deleted.
+  useEffect(()=>{
+    const warn=event=>{if(!saving&&dirtyRef.current){event.preventDefault();event.returnValue='';}};
+    window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
+  },[form,reflection,saving]);
   const addObjective = () => {
     if (!objectiveInput.trim()) return;
     set('objectives', [...form.objectives, objectiveInput.trim()]);
@@ -315,28 +271,21 @@ export default function LessonPlanForm({
       setGeneratingAI(false);
     }
   };
-  const duplicatePlan = () => {
-    const duplicated = {
-      ...form,
-      session_title: `${form.session_title} (Copy)`,
-      status: 'draft',
-      booking_id: null
-    };
-    setForm(duplicated);
-    toast.info('Plan duplicated. Edit and save as new.');
-  };
-  const clearDraft = () => {
-    const draftKey = getDraftKey(user?.email);
-    localStorage.removeItem(draftKey);
-    toast.info('Draft cleared');
-    setDraftLoaded(true);
+  const duplicatePlan=()=>{
+    if(saving||reflectionLoading||reflectionLoadError)return;
+    setSavedPlanId(null);newPlanId.current=crypto.randomUUID();expectedUpdated.current=null;reflectionExpected.current=null;dirtyRef.current=true;
+    setForm({...form,session_title:form.session_title+' (Copy)',status:'draft',booking_id:'',notes:''});
+    setReflection({...blankReflection});
+    toast.info('New copy prepared. Private reflection was not copied.');
   };
   const handleSave = async () => {
+    if(writeBusy.current||reflectionLoading||reflectionLoadError)return;
     if (!form.session_title || !form.student_id || !form.student_email || !form.subject) {
       toast.error('Please fill in title, student, and subject.');
       return;
     }
-    setSaving(true);
+    if(!students.some(s=>s.id===form.student_id&&s.email===form.student_email)||!/^\d{4}-\d{2}-\d{2}$/.test(form.session_date||'')){toast.error('Choose a currently linked booked learner and a valid session date.');return;}
+    writeBusy.current=true;setSaving(true);
     setError(null);
     try {
       const payload = {
@@ -363,47 +312,28 @@ export default function LessonPlanForm({
         .select('id')
         .eq('student_id', form.student_id)
         .eq('subject', form.subject)
-        .maybeSingle();
-      if (progressError) throw progressError;
-      payload.student_progress_id = progressRecord?.id || null;
+        .eq('grade', form.grade).abortSignal(deadline()).maybeSingle();
+      if(!progressError&&progressRecord?.id)payload.student_progress_id=progressRecord.id;
 
-      let persistedPlanId = savedPlanId;
-      const wasNewPlan = !plan?.id;
-      if (isEditing) {
-        const { data: updatedPlan, error: updateError } = await supabase
-          .from('lesson_plans')
-          .update(payload)
-          .eq('id', savedPlanId)
-          .eq('tutor_id', user.id)
-          .select('id')
-          .single();
-        if (updateError) throw updateError;
-        persistedPlanId = updatedPlan.id;
-        toast.success('Lesson plan updated.');
-      } else {
-        const { data: createdPlan, error: insertError } = await supabase
-          .from('lesson_plans')
-          .insert({ ...payload, created_at: new Date().toISOString() })
-          .select('id')
-          .single();
-        if (insertError) throw insertError;
-        persistedPlanId = createdPlan.id;
-        setSavedPlanId(createdPlan.id);
-        toast.success('Lesson plan created!');
-        await Promise.resolve(supabase.from('activity_log').insert({
-          event_type: 'lesson_plan_created',
-          user_email: user.email,
-          user_id: user.id,
-          description: `Created lesson plan for ${form.subject} - ${form.student_email}`,
-          metadata: {
-            plan_id: persistedPlanId,
-            subject: form.subject,
-            student: form.student_email,
-            status: form.status
-          }
-        })).catch(() => {});
+      const requestedId=savedPlanId||newPlanId.current;
+      const readPlan=async()=>{
+        const {data,error}=await supabase.from('lesson_plans').select(PLAN_FIELDS).eq('id',requestedId).eq('tutor_id',user.id).abortSignal(deadline()).maybeSingle();
+        if(error)throw Error('Previous lesson save could not be verified. Keep this form open and retry.');
+        return data;
+      };
+      const current=await readPlan();
+      let result=current&&matchesFields(current,payload)?current:null;
+      if(!result&&current){
+        if(!savedPlanId||expectedUpdated.current!==current.updated_at)throw Error('The saved lesson changed or an earlier save has different contents. Review the saved copy before overwriting.');
+        const update=await supabase.from('lesson_plans').update(payload).eq('id',requestedId).eq('tutor_id',user.id).eq('updated_at',expectedUpdated.current).select(PLAN_FIELDS).abortSignal(deadline()).maybeSingle();
+        if(!update.error&&matchesFields(update.data,payload))result=update.data;
+      }else if(!result&&!current&&!savedPlanId){
+        const insert=await supabase.from('lesson_plans').insert({...payload,id:requestedId,created_at:new Date().toISOString()}).select(PLAN_FIELDS).abortSignal(deadline()).single();
+        if(!insert.error&&matchesFields(insert.data,payload))result=insert.data;
       }
-
+      if(!result){const verified=await readPlan();if(matchesFields(verified,payload))result=verified;}
+      if(!result||result.id!==requestedId)throw Error('Lesson plan save was not confirmed. Keep this form open and retry the same draft.');
+      const persistedPlanId=result.id;setSavedPlanId(persistedPlanId);expectedUpdated.current=result.updated_at||null;
       const reflectionPayload = {
         lesson_plan_id: persistedPlanId,
         tutor_id: user.id,
@@ -421,22 +351,31 @@ export default function LessonPlanForm({
         reflectionPayload.next_session_goals.length ||
         reflectionPayload.confidence_rating
       );
-      const reflectionResult = hasPrivateReflection
-        ? await supabase.from('tutor_lesson_reflections').upsert(reflectionPayload, { onConflict: 'lesson_plan_id,tutor_id' })
-        : await supabase.from('tutor_lesson_reflections').delete().eq('lesson_plan_id', persistedPlanId).eq('tutor_id', user.id);
-      if (reflectionResult.error) {
-        setError('The lesson plan is saved, but the private reflection did not save. Your notes remain in this form; try saving again.');
-        toast.error('Lesson plan saved, but the private reflection needs another save attempt.');
-        return;
+      const readReflection=async()=>{
+        const {data,error}=await supabase.from('tutor_lesson_reflections').select(REFLECTION_FIELDS).eq('lesson_plan_id',persistedPlanId).eq('tutor_id',user.id).abortSignal(deadline()).maybeSingle();
+        if(error)throw Error('Lesson plan is saved, but the private reflection could not be verified. Keep your notes in this open form and retry.');
+        return data;
+      };
+      const savedReflection=await readReflection();
+      let reflected=hasPrivateReflection?matchesFields(savedReflection,reflectionPayload):!savedReflection;
+      if(!reflected){
+        const expected=reflectionExpected.current;
+        if(savedReflection&&(!expected||savedReflection.id!==expected.id||savedReflection.updated_at!==expected.updated_at))throw Error('Lesson plan is saved; the separate private reflection changed. Your local notes are kept. Review the saved reflection before overwriting.');
+        if(hasPrivateReflection){
+          const change=savedReflection?supabase.from('tutor_lesson_reflections').update(reflectionPayload).eq('id',savedReflection.id).eq('lesson_plan_id',persistedPlanId).eq('tutor_id',user.id).eq('updated_at',expected.updated_at):supabase.from('tutor_lesson_reflections').insert(reflectionPayload);
+          await change.select(REFLECTION_FIELDS).abortSignal(deadline()).maybeSingle();
+        }else if(savedReflection)await supabase.from('tutor_lesson_reflections').delete().eq('id',savedReflection.id).eq('lesson_plan_id',persistedPlanId).eq('tutor_id',user.id).eq('updated_at',expected.updated_at).select('id').abortSignal(deadline()).maybeSingle();
+        const verified=await readReflection();reflected=hasPrivateReflection?matchesFields(verified,reflectionPayload):!verified;
+        if(reflected)reflectionExpected.current=verified?{id:verified.id,updated_at:verified.updated_at}:null;
       }
-      if (wasNewPlan) clearDraft();
+      if(!reflected)throw Error('Lesson plan is saved, but the private reflection was not confirmed. Keep your notes in this form; retry after checking the saved copy.');
+      dirtyRef.current=false;toast.success('Lesson plan saved to your account.');
       onSaved?.();
     } catch (err) {
-      console.error('Save error:', err);
-      setError(err.message || 'Failed to save');
-      toast.error(`Failed to save: ${err.message}`);
+      setError(err?.message||'Lesson plan could not be confirmed. Your edits remain in this form.');
+      toast.error('Lesson plan save not confirmed.');
     } finally {
-      setSaving(false);
+      writeBusy.current=false;setSaving(false);
     }
   };
   const validation = {
@@ -458,9 +397,7 @@ export default function LessonPlanForm({
               <CardTitle className="text-base font-playfair">Lesson Plan Preview</CardTitle>
             </div>
             <div className="flex gap-2">
-              {!isEditing && <Button size="sm" variant="outline" onClick={clearDraft} className="text-xs">
-                  Clear Draft
-                </Button>}
+
               <Badge variant="outline" className="text-[9px] text-muted-foreground flex items-center gap-1">
                 <Shield className="w-3 h-3 text-green-500" /> Tutor preview
               </Badge>
@@ -468,6 +405,7 @@ export default function LessonPlanForm({
           </div>
         </CardHeader>
         <CardContent className="space-y-4 max-h-[70vh] overflow-y-auto">
+        <p className="text-xs text-muted-foreground">Learner-linked drafts and private reflection are kept only in this open form until you save to your account. Older browser drafts are not loaded automatically. Save before leaving this page.</p>
           <div className="prose prose-sm max-w-none dark:prose-invert">
             <div className="bg-muted/30 rounded-lg p-4 mb-4 dark:bg-muted/10">
               <h2 className="text-lg font-semibold mb-2">{form.session_title || 'Untitled Lesson'}</h2>
@@ -518,10 +456,10 @@ export default function LessonPlanForm({
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onCancel}>
+            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Back to lesson plans" onClick={onCancel}>
               <ArrowLeft className="w-4 h-4" />
             </Button>
-            <CardTitle className="text-base font-playfair">
+            <CardTitle role="heading" aria-level={2} className="text-base font-playfair">
               {isEditing ? 'Edit Lesson Plan' : 'New Lesson Plan'}
             </CardTitle>
             <Badge variant="outline" className="text-[9px] text-muted-foreground flex items-center gap-1">
@@ -529,7 +467,7 @@ export default function LessonPlanForm({
             </Badge>
           </div>
           <div className="flex gap-2 flex-wrap">
-            <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={duplicatePlan}>
+            <Button size="sm" variant="outline" className="gap-1.5 text-xs" disabled={saving||reflectionLoading||reflectionLoadError} onClick={duplicatePlan}>
               <Copy className="w-3.5 h-3.5" /> Duplicate
             </Button>
             <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={() => setPreviewMode(true)}>
@@ -560,6 +498,7 @@ export default function LessonPlanForm({
       </CardHeader>
 
       <CardContent className="space-y-4 max-h-[70vh] overflow-y-auto">
+        <p className="text-xs text-muted-foreground">Learner-linked drafts and private reflection are kept only in this open form until you save to your account. Older browser drafts are not loaded automatically. Save before leaving this page.</p>
 
         {}
         {error && <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2 dark:bg-red-950/20 dark:border-red-800">
@@ -609,7 +548,7 @@ export default function LessonPlanForm({
           <div className="space-y-1.5">
             <Label>Student *</Label>
             <Select value={form.student_id} onValueChange={selectStudent}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Linked learner">
                 <SelectValue placeholder="Select student" />
               </SelectTrigger>
               <SelectContent>
@@ -624,7 +563,7 @@ export default function LessonPlanForm({
           <div className="space-y-1.5">
             <Label>Subject *</Label>
             <Select value={form.subject} onValueChange={v => set('subject', v)}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Lesson subject">
                 <SelectValue placeholder="Subject" />
               </SelectTrigger>
               <SelectContent>
@@ -645,7 +584,7 @@ export default function LessonPlanForm({
           </div>
           <div className="space-y-1.5">
             <Label>Session Date</Label>
-            <Input type="date" value={form.session_date} onChange={e => set('session_date', e.target.value)} />
+            <Input type="date" aria-label="Session date (SAST)" value={form.session_date} onChange={e => set('session_date', e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label>Status</Label>
@@ -662,7 +601,7 @@ export default function LessonPlanForm({
 
         {}
         <div className="rounded-lg border border-blue-200/70 bg-blue-50/40 p-3 text-xs text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/10 dark:text-blue-100">
-          When you share a plan, the learner receives its title, objectives, resources and homework. Your preparation notes and teaching reflection are stored separately and remain tutor-only.
+          Saved lesson-plan content, including draft title, objectives, resources and homework, may be visible to the linked learner in their account. Your preparation notes and teaching reflection are stored separately and remain tutor-only.
         </div>
 
         <div className="space-y-1.5">
