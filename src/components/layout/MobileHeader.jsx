@@ -21,12 +21,12 @@ export default function MobileHeader({ user }) {
     aria-current={isNavigationActive(location, link.path) ? 'page' : undefined}
     className={`flex min-h-12 items-center rounded-xl px-4 py-3 text-sm font-medium ${isNavigationActive(location, link.path) ? 'bg-primary/10 text-primary' : 'text-foreground hover:bg-muted'}`}>{link.label}</Link>);
   return <header className="fixed inset-x-0 top-0 z-40 border-b bg-card/95 backdrop-blur-sm" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-    <div className="flex h-14 items-center gap-2 px-3">
-      {location.pathname !== dashboard ? <Link to={dashboard} aria-label="Back to dashboard" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-muted"><ChevronLeft className="h-5 w-5" /></Link> : <span className="w-11 shrink-0" />}
-      <Link to="/" className="flex min-w-0 flex-1 items-center justify-center gap-2"><BookOpen className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span className="truncate font-playfair font-bold">SmartBridge FET</span></Link>
+    <div className="flex h-[56px] min-w-0 items-center gap-[8px] px-[12px]">
+      {location.pathname !== dashboard ? <Link to={dashboard} aria-label="Back to dashboard" className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl hover:bg-muted"><ChevronLeft className="h-[20px] w-[20px]" /></Link> : <span className="w-[44px] shrink-0" />}
+      <Link to="/" aria-label="SmartBridge FET home" className="flex min-w-0 flex-1 items-center justify-center gap-2"><BookOpen className="h-[20px] w-[20px] shrink-0 text-primary" aria-hidden="true" /><span className="truncate font-playfair font-bold">SmartBridge FET</span></Link>
       {isAdmin&&<AdminAlertBell compact/>}
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetTrigger asChild><Button variant="ghost" className="h-11 w-11 shrink-0 p-0" aria-label="Open navigation menu"><Menu className="h-5 w-5" /></Button></SheetTrigger>
+        <SheetTrigger asChild><Button variant="ghost" className="h-[44px] w-[44px] shrink-0 p-0" aria-label="Open navigation menu"><Menu className="h-[20px] w-[20px]" /></Button></SheetTrigger>
         <SheetContent side="right" className="flex h-full w-[min(92vw,380px)] flex-col p-0">
           <SheetHeader className="shrink-0 border-b px-5 pb-4 pt-7 text-left">
             <SheetTitle className="flex items-center gap-2"><BookOpen className="h-5 w-5 text-primary" /> SmartBridge FET</SheetTitle>

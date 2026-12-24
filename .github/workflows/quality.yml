@@ -61,10 +61,12 @@ jobs:
       - run: node tests/browser-forum-community-navigation.cjs
       - run: node tests/browser-tutor-credential-copy.cjs
       - run: node tests/browser-mobile-nav-labels.cjs
+      - run: node tests/browser-role-accessibility-audit.cjs
       - run: node tests/browser-personal-study-planner.cjs
       - run: node tests/browser-admin-security-status.cjs
       - run: node tests/browser-account-deletion-reliability.cjs
       - run: node tests/browser-privacy-request-review-prototype.cjs
+      - run: node tests/browser-privacy-review-ux-audit.cjs
       - run: node tests/browser-admin-announcement-integrity.cjs
       - run: node tests/browser-admin-snapshot.cjs
       - run: node tests/browser-admin-config-governance.cjs
