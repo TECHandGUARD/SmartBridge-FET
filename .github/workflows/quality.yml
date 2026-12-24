@@ -103,6 +103,8 @@ jobs:
       - run: npm ci --include=dev
       - run: node tests/local-supabase-services.cjs
   private-video-disposable:
+    # Local Supabase stacks use fixed default host ports; run after baseline to avoid overlap.
+    needs: supabase-services
     if: github.event_name == 'pull_request' && github.base_ref == 'qa-only/community-identity-base-20261224'
     runs-on: ubuntu-latest
     timeout-minutes: 15
