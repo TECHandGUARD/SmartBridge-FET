@@ -37,8 +37,8 @@ const {randomUUID}=require('node:crypto');
     if(url.pathname==='/rest/v1/rpc/mark_direct_read'){messages.filter(m=>m.sender_id===args.other_user&&m.recipient_id===user.id).forEach(m=>m.read_at=new Date().toISOString());data=1;}
     if(url.pathname==='/rest/v1/rpc/send_direct_message'){
      attempts.push(args);data=messages.find(m=>m.sender_id===user.id&&m.request_id===args.client_request_id);
-     if(!data){data={id:randomUUID(),sender_id:user.id,recipient_id:args.to_user,body:args.message_text,request_id:args.client_request_id,created_at:new Date().toISOString(),read_at:null};messages.push(data);}
-     if(loseAcknowledgement){loseAcknowledgement=false;status=503;data={message:'Temporary connection failure. Retry safely.'};}
+     if(loseAcknowledgement){loseAcknowledgement=false;status=503;data={message:'Temporary connection failure.'};}
+     else if(!data){data={id:randomUUID(),sender_id:user.id,recipient_id:args.to_user,body:args.message_text,request_id:args.client_request_id,created_at:new Date().toISOString(),read_at:null};messages.push(data);}
     }
     if(url.pathname.startsWith('/functions/'))throw new Error('Free messaging must not call AI or paid Edge functions: '+url.pathname);
     await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
@@ -52,8 +52,8 @@ const {randomUUID}=require('node:crypto');
   const learner=await open(people[0],375),tutor=await open(people[1],1280),parent=await open(people[2],375);
   await learner.getByLabel('Conversation',{exact:true}).selectOption(people[1].id);
   await learner.getByLabel('Your message',{exact:true}).fill('Learner needs algebra help');await learner.getByRole('button',{name:'Send message',exact:true}).click();
-  await learner.getByText('Temporary connection failure. Retry safely.',{exact:true}).waitFor();assert.equal(await learner.getByLabel('Your message',{exact:true}).inputValue(),'Learner needs algebra help');
-  await learner.getByRole('button',{name:'Send message',exact:true}).click();
+  await learner.getByRole('alert').filter({hasText:'Message was not confirmed. Refresh to check before retrying the same message.'}).waitFor();assert.equal(await learner.getByLabel('Your message',{exact:true}).inputValue(),'Learner needs algebra help');
+  await learner.getByRole('button',{name:'Retry messages',exact:true}).click();await learner.getByRole('button',{name:'Retry same message',exact:true}).click();
   await learner.waitForFunction(()=>document.querySelector('textarea')?.value==='');assert.equal(attempts[0].client_request_id,attempts[1].client_request_id);assert.equal(messages.length,1);
   await tutor.getByLabel('Conversation',{exact:true}).selectOption(people[0].id);await tutor.getByText('Learner needs algebra help',{exact:true}).waitFor();
   await tutor.getByLabel('Your message',{exact:true}).fill('Tutor can help with algebra');await tutor.getByRole('button',{name:'Send message',exact:true}).click();

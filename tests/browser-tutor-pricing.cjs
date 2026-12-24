@@ -39,7 +39,7 @@ const assert=require('node:assert/strict');
     data=[{feature_key:'opportunities',is_enabled:opportunitiesEnabled,locked_message:'Opportunities access is disabled for this account.'}];
   }
   if(url.pathname==='/rest/v1/rpc/messaging_contacts') {
-    data=[{user_id:learnerId,full_name:'Demo Learner',role:'student',can_send:true}];
+    data=[{user_id:learnerId,full_name:'Demo Learner',role:'student',can_send:true,unread_count:0}];
   }
   if(url.pathname==='/rest/v1/tutor_directory') data=[tutorProfile];
   if(url.pathname==='/rest/v1/tutor_bookings') data=bookingRows;
