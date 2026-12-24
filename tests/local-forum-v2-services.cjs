@@ -35,14 +35,15 @@ let attemptedStart=false,worker;
  const mirror=`revoke select on table public.forum_posts, public.forum_comments from anon;
  do $$declare relation_name text;begin
   if not exists(select 1 from pg_publication where pubname='supabase_realtime') then raise exception 'Local Realtime publication unavailable';end if;
-  foreach relation_name in array array['forum_posts','forum_comments'] loop
+  foreach relation_name in array array['forum_posts','forum_comments','study_room_posts','study_room_replies'] loop
    if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename=relation_name) then execute format('alter publication supabase_realtime add table public.%I',relation_name);end if;
   end loop;
  end$$;`;
  const identity=f=>fs.readFileSync(path.join('db','prototypes','community-identity',f),'utf8');
  const prototype=[identity('live-assurance-helper-test-only.sql'),identity('core.sql'),identity('forum-moderation-permission.sql'),...['projection.sql','posting.sql','pagination.sql'].map(f=>fs.readFileSync(path.join('db','prototypes','forum-v2',f),'utf8')),identity('forum-identity-reveal.sql')].join('\n');
  const forumCutover=fs.readFileSync(path.join('db','prototypes','forum-v2','deny-legacy-test-only.sql'),'utf8');
- const studyFixture=additiveOnly?'':['01-live-with-shared-username.sql','02-private-images-shared-username.sql','03-member-projection.sql','04-raw-cutover-test-only.sql'].map(f=>fs.readFileSync(path.join('db','prototypes','study-username',f),'utf8')).join('\n');
+ const studySql=['01-live-with-shared-username.sql','02-private-images-shared-username.sql','03-member-projection.sql','04-raw-cutover-test-only.sql'].map(f=>fs.readFileSync(path.join('db','prototypes','study-username',f),'utf8')).join('\n');
+ const studyFixture=additiveOnly?'':studySql;
  const cutover=additiveOnly?'':forumCutover;
  const phaseAssertion=additiveOnly?`do $$begin if not has_table_privilege('authenticated','public.forum_posts','SELECT') or not has_table_privilege('authenticated','public.forum_posts','INSERT') or not has_table_privilege('authenticated','public.forum_comments','SELECT') then raise exception 'Additive compatibility raw baseline grants missing';end if;end$$;`:'';
  fs.writeFileSync(path.join(dir,fixture),[mirror,prototype,cutover,studyFixture,phaseAssertion].join('\n'),{flag:'wx'});
@@ -83,6 +84,21 @@ let attemptedStart=false,worker;
    ch.subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){clearTimeout(readyTimer);readyReject(Error('Additive Realtime subscription '+status));}});await ready;
    const sent=ok(await learner.client.rpc('forum_create_v2',{p_title:'Synthetic realtime compatibility topic',p_body:'Synthetic publication control',p_category:'General',p_university:null,p_request:randomUUID()}));
    await Promise.race([event,new Promise((_,reject)=>{eventTimer=setTimeout(()=>reject(Error('Expected local pre-cutover raw event did not arrive')),20000);})]);assert.equal(observed,sent.id);
+   // Mirror the live Study Room publication and preserve membership in the old-client control.
+   ok(await learner.client.rpc('join_study_room',{chosen_room:'math'}));ok(await other.client.rpc('join_study_room',{chosen_room:'math'}));
+   await other.client.realtime.setAuth(ok(await other.client.auth.getSession()).session.access_token);
+   const studyEvents=[];let studyReady,studyResolve,studyReject;
+   const studyReadyPromise=new Promise((resolve,reject)=>{studyReady=resolve;studyReject=reject;});
+   const studyEventPromise=new Promise(resolve=>{studyResolve=resolve;});
+   const studyChannel=other.client.channel('study-old-'+randomUUID()).on('system',{},payload=>{if(payload.extension==='postgres_changes'&&payload.status==='ok')studyReady();}).on('postgres_changes',{event:'INSERT',schema:'public',table:'study_room_posts'},payload=>{if(payload.new?.title==='Legacy study publication control')studyResolve(payload.new.id);if(payload.new?.title==='Synthetic study after cutover')studyEvents.push(payload.new.id);});
+   const studyTimeout=setTimeout(()=>studyReject(Error('Study Realtime readiness unavailable')),20000);
+   let studyEventTimer;
+   try{
+    studyChannel.subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')studyReject(Error('Study Realtime '+status));});
+    await studyReadyPromise;clearTimeout(studyTimeout);
+    const oldStudy=ok(await admin.from('study_room_posts').insert({room_id:'math',subject:'Mathematics',room_name:'Mathematics',author_id:learner.id,author_name:'Learner A',author_email:learner.email,type:'Note',title:'Legacy study publication control',body:'Disposable fixture',moderation_status:'approved',is_hidden:false,is_archived:false,request_id:randomUUID()}).select('id').single());
+    assert.equal(await Promise.race([studyEventPromise,new Promise((_,reject)=>{studyEventTimer=setTimeout(()=>reject(Error('Expected old Study Realtime event did not arrive')),20000);})]),oldStudy.id);
+    clearTimeout(studyEventTimer);
    // Keep the old browser tab and real subscription active across the local-only cutover.
    const {chromium}=require('playwright');const oldBrowser=await chromium.launch({headless:true});
    try{
@@ -92,15 +108,29 @@ let attemptedStart=false,worker;
     const bearer=(await parent.client.auth.getSession()).data.session.access_token;
     const oldRead=()=>oldTab.evaluate(async ({token,anonKey,legacyId})=>{const response=await fetch('/rest/v1/forum_posts?select=id,author_id,author_name,author_email&id=eq.'+legacyId,{headers:{Authorization:'Bearer '+token,apikey:anonKey}});const data=await response.json();return {status:response.status,containsIdentity:Array.isArray(data)&&data.some(x=>x.author_id&&x.author_email)};},{token:bearer,anonKey:status.ANON_KEY,legacyId:legacy.id});
     assert.deepEqual(await oldRead(),{status:200,containsIdentity:true},'Local legacy control confirmed');
+    const oldStudyTab=await oldBrowser.newPage({viewport:{width:320,height:900}});
+    await oldStudyTab.route(url+'/__legacy_study_test',route=>route.fulfill({status:200,contentType:'text/html',body:'<html><body>Disposable old study client</body></html>'}));
+    await oldStudyTab.goto(url+'/__legacy_study_test');
+    const studyBearer=ok(await other.client.auth.getSession()).session.access_token;
+    const oldStudyRead=()=>oldStudyTab.evaluate(async ({token,anonKey,id})=>{const response=await fetch('/rest/v1/study_room_posts?select=id,author_id,author_name,body&id=eq.'+id,{headers:{Authorization:'Bearer '+token,apikey:anonKey}});const data=await response.json();return {status:response.status,containsIdentity:Array.isArray(data)&&data.some(x=>x.author_id&&x.author_name==='Learner A')};},{token:studyBearer,anonKey:status.ANON_KEY,id:oldStudy.id});
+    assert.deepEqual(await oldStudyRead(),{status:200,containsIdentity:true},'Old joined Study member control confirmed');
     assert.ok(/^sb-community-[a-f0-9]{16}$/.test(fixtureId));assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(url).hostname));
     const container='supabase_db_'+fixtureId;const inspect=await execute('docker',['inspect','--format','{{.Name}}',container]);assert.equal(inspect.stdout.trim(),'/'+container);
-    await execute('docker',['exec','-i',container,'psql','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-c',forumCutover],{timeout:30000,maxBuffer:1048576});
+    await execute('docker',['exec','-i',container,'psql','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-c','begin;\n'+forumCutover+'\n'+studySql+"\nnotify pgrst, 'reload schema';\ncommit;"],{timeout:30000,maxBuffer:1048576});
     const after=await oldRead();assert.ok([401,403].includes(after.status));assert.equal(after.containsIdentity,false);
+    const studyAfter=await oldStudyRead();assert.ok([401,403].includes(studyAfter.status));assert.equal(studyAfter.containsIdentity,false);
+    const pub=await execute('docker',['exec','-i',container,'psql','-U','postgres','-d','postgres','-tA','-c',"select count(*) from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename in ('forum_posts','forum_comments','study_room_posts','study_room_replies')"]);assert.equal(pub.stdout.trim(),'0');
+    let readyStudy;for(let attempt=0;attempt<20;attempt++){readyStudy=await other.client.rpc('study_post_page_v1',{p_room:'math'});if(!readyStudy.error)break;if(readyStudy.error.code!=='PGRST202')throw Error('Study safe projection unavailable: '+readyStudy.error.message);await new Promise(resolve=>setTimeout(resolve,500));}ok(readyStudy);
+    const published=ok(await admin.rpc('submit_study_content',{actor_id:learner.id,action_name:'posts',payload:{room_id:'math',type:'Note',title:'Synthetic study after cutover',body:'Safe new study post',request_id:randomUUID()}}));assert.equal(published.status,'approved');
+    const safeStudy=ok(await other.client.rpc('study_post_page_v1',{p_room:'math'}));
+    for(const id of [oldStudy.id,published.id]){const row=safeStudy.find(x=>x.id===id);assert.equal(row.author_name,'learner_owl');assert.ok(!('author_id' in row)&&!('author_email' in row));}
+    assert.equal(ok(await admin.from('study_room_posts').select('author_name').eq('id',oldStudy.id).single()).author_name,'Learner A');
     const newAfter=ok(await learner.client.rpc('forum_create_v2',{p_title:'Synthetic post-cutover control',p_body:'Safe new post',p_category:'General',p_university:null,p_request:randomUUID()}));
-    await new Promise(resolve=>setTimeout(resolve,2500));assert.deepEqual(postCutoverEvents,[]);
+    await new Promise(resolve=>setTimeout(resolve,2500));assert.deepEqual(postCutoverEvents,[]);assert.deepEqual(studyEvents,[]);
     const projected=ok(await parent.client.rpc('forum_page_v2',{p_post:newAfter.id}));assert.equal(projected[0].author_name,'learner_owl');assert.ok(!('author_email' in projected[0])&&!('author_id' in projected[0]));
-    console.log('PASS: same old mobile tab and raw subscription denied new identity after local cutover; new API remains operational.');
+    console.log('PASS: old Forum and Study mobile tabs and actual raw subscriptions denied new identity after coordinated local cutover; all four raw publications removed, safe APIs operational, legacy names untouched.');
    }finally{await oldBrowser.close();}
+   }finally{clearTimeout(studyTimeout);clearTimeout(studyEventTimer);await other.client.removeChannel(studyChannel);}
   }finally{clearTimeout(readyTimer);clearTimeout(eventTimer);await parent.client.removeChannel(ch);}
   console.log('PASS: actual disposable additive phase preserves old signed-in reads/post/comments and raw subscription, new username APIs and no anonymous SELECT. No production data or provider calls.');return;
  }
