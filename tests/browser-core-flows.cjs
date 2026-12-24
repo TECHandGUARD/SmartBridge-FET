@@ -87,7 +87,16 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/rest/v1/rpc/my_feature_access') data=[{feature_key:'opportunities',is_enabled:opportunitiesEnabled,locked_message:'Opportunities are currently locked.'}];
   if(url.pathname==='/auth/v1/token') data=session;
   if(url.pathname==='/rest/v1/rpc/admin_assurance_status')data={required:false,verified:false};
-  if(url.pathname==='/rest/v1/users') data=req.headers().accept?.includes('vnd.pgrst.object')?profile:[profile];
+  if(url.pathname==='/rest/v1/users') {
+    if(req.method()==='PATCH'&&Object.hasOwn(req.postDataJSON(),'communication_preferences')){
+      const pref=req.postDataJSON().communication_preferences;
+      assert.ok(pref===null||['email','sms','whatsapp','all'].includes(pref),'Live nullable communication preference constraint');
+      assert.equal(url.searchParams.get('id'),'eq.'+profile.id);
+      profile={...profile,communication_preferences:pref};
+    }
+    const object={...profile,communication_preferences:profile.communication_preferences??null};
+    data=req.headers().accept?.includes('vnd.pgrst.object')?object:[object];
+  }
   if(url.pathname==='/rest/v1/rpc/complete_onboarding') {if(failOnboarding){failOnboarding=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Setup temporarily unavailable. Please retry.'})});return;}writes.push(req.postDataJSON());const chosen=req.postDataJSON().requested_role;profile={...profile,role:chosen.includes('tutor')?'tutor_pending':chosen,onboarding_complete:true};data=profile;}
   if(url.pathname==='/rest/v1/quizzes') data=[{id:'quiz-1',title:'Test Quiz',subject:'Mathematics',grade:'Grade 12',questions:[{question:'Test question?',options:['A','B','C','D'],correct_index:0,explanation:'Test explanation'}]}];
   if(url.pathname==='/rest/v1/quiz_results' && req.method()==='POST') { const body=req.postDataJSON();writes.push(body); if(failResult){failResult=false;status=403;data={message:'Test save failure',code:'42501'};}else data={...body,id:'result-1'}; }
@@ -470,7 +479,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  console.log('PASS: completed accounts skip setup');
 
  for (const role of ['parent','sace_tutor','student_tutor']) {
-  profile={...profile,role:'user',onboarding_complete:false};
+  profile={...profile,role:'user',onboarding_complete:false,communication_preferences:role==='sace_tutor'?'email':null};
   await page.setViewportSize({width:390,height:844});
   await page.goto('http://127.0.0.1:5173/onboarding');
   await page.getByRole('radio',{name:role==='parent'?'Parent / Guardian':role==='sace_tutor'?'SACE Registered Tutor':'Student Tutor',exact:true}).check();
@@ -493,6 +502,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   await page.locator('#policy-consent').check();
+  if(role==='student_tutor')await page.getByRole('checkbox',{name:/Email me profile setup reminders/}).check();
   await page.screenshot({path:'/tmp/smartbridge-'+role+'-review.png',fullPage:true});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Setup must fit phone width');
   if(role==='parent') {
@@ -512,6 +522,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
    await page.getByRole('button',{name:'Sign out',exact:true}).waitFor();
    await page.keyboard.press('Escape');
   } else {
+   assert.equal(profile.communication_preferences,role==='sace_tutor'?null:'email');
    await page.getByRole('heading',{name:'Tutor verification pending',exact:true}).waitFor();
    await page.getByRole('navigation',{name:'Legal information'}).getByRole('link',{name:'Legal documents'}).waitFor();
   }
