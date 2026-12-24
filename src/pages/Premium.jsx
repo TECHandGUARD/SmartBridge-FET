@@ -54,7 +54,7 @@ const PLAN_TEMPLATES = [
   icon: Briefcase,
   color: 'from-primary to-green-dark',
   badge: 'bg-primary/10 text-primary',
-  desc: 'For verified tutors. Zero commission.',
+  desc: 'For verified tutors. Review the booking-fee terms.',
   features: [
     'Review published Tutor Pro commission terms',
     'Tutor directory listing',
@@ -64,12 +64,17 @@ const PLAN_TEMPLATES = [
   ]
 }];
 
-export default function Premium() {
-  const { user } = useAuth() || {};
+const dayInSast=()=>new Date(Date.now()+2*3600000).toISOString().slice(0,10);
+const validDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T12:00:00Z'))&&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value;
+export default function Premium(){const {user}=useAuth()||{};return <PremiumWorkspace key={(user?.id||'signed-out')+':'+(user?.role||'')} user={user}/>;}
+function PremiumWorkspace({user}){
   const prices = useSubscriptionPrices();
   const PLANS = PLAN_TEMPLATES.map(plan=>({...plan,price:(prices.data?.find(row=>row.product===plan.id)?.amount_cents||0)/100}));
   const [subscription, setSubscription] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [membershipStatus,setMembershipStatus]=useState('loading');
+  const membershipGeneration=useRef(0),checkoutLock=useRef(false),mounted=useRef(false);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [checkingOut, setCheckingOut] = useState(false);
   const paymentIntent = useRef(null);
@@ -101,9 +106,10 @@ export default function Premium() {
 
   const beginCheckout = async (plan) => {
     if(!user?.id) { toast.error('Please sign in first.'); return; }
+    if(checkoutLock.current||membershipStatus!=='ready'||isPremium){toast.error('Verify your current membership before making another payment.');return;}
     if(!checkoutActive || !gateways.some(item=>item.provider===gateway)) { toast.error('Online checkout is unavailable. Refresh payment options.'); return; }
     if(!canBuyPlan(plan.id)) { toast.error('This plan is not available for your account.'); return; }
-    setCheckingOut(true);
+    checkoutLock.current=true;setCheckingOut(true);
     const storageKey = `smartbridge-checkout:${appConfig.supabaseUrl}:${user.id}:${plan.id}:${gateway}:${plan.price}`;
     if(!paymentIntent.current) {
       try { const saved=sessionStorage.getItem(storageKey); if(saved && /^[0-9a-f-]{36}$/i.test(saved)) paymentIntent.current={product:plan.id,userId:user.id,gateway,price:plan.price,id:saved}; } catch { /* In-memory retry remains available. */ }
@@ -115,13 +121,15 @@ export default function Premium() {
     try {
       const {data,error} = await invokePayment(supabase,'create-checkout',{product: plan.id, request_id: paymentIntent.current.id, gateway},{timeout:30000});
       if(error) throw error;
+      const current=(await supabase.auth.getSession()).data.session;
+      if(!mounted.current||current?.user?.id!==user.id)return;
       if(data?.status === 'paid') { paymentIntent.current=null; try { sessionStorage.removeItem(storageKey); } catch { /* No stored intent. */ } toast.info('Payment already received. Refresh your account status.'); await loadSubscription(); return; }
       if(data?.amount_cents !== Math.round(plan.price * 100)) { await prices.refetch(); throw new Error('The plan price changed. Review the updated price before paying.'); }
       const redirect = new URL(data.redirect_url);
       if(redirect.protocol !== 'https:' || !(gateway==='paystack'?['checkout.paystack.com']:['c.yoco.com','pay.yoco.com']).includes(redirect.hostname) || redirect.username || redirect.password) throw new Error('Invalid payment redirect.');
       window.location.assign(redirect.href);
-    } catch(error) { await prices.refetch(); toast.error(error.message || 'Checkout unavailable. Please retry.'); }
-    finally { setCheckingOut(false); }
+    } catch(error) { if(mounted.current){await prices.refetch();toast.error(error.message || 'Checkout unavailable. Please retry.');} }
+    finally { checkoutLock.current=false;if(mounted.current)setCheckingOut(false); }
   };
 
   useEffect(() => {
@@ -133,36 +141,27 @@ export default function Premium() {
     } else {
       setSelectedPlan('student');
     }
-  }, [user]);
+  }, [user?.role]);
 
-  const loadSubscription = useCallback(async () => {
-    if (!user?.email) {
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const { data, error } = await supabase
-        .from('subscriptions')
-        .select('*')
-        .eq('user_email', user.email)
-        .eq('status', 'active')
-        .maybeSingle();
-
-      if (error) throw error;
-      setSubscription(data || null);
-    } catch (err) {
-      console.error('Error loading subscription:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.email]);
-
-  useEffect(() => {
-    loadSubscription();
-  }, [loadSubscription]);
-
-  const isPremium = subscription?.plan === 'premium' && subscription?.status === 'active' && subscription.end_date >= new Date().toISOString().slice(0, 10);
+  const loadSubscription=useCallback(async()=>{
+    const run=++membershipGeneration.current;
+    setSubscription(null);setMembershipStatus('loading');setLoading(true);
+    if(!user?.id){setMembershipStatus('ready');setLoading(false);return;}
+    try{
+      const {data,error}=await supabase.from('subscriptions').select('id,user_id,plan,status,start_date,end_date')
+        .eq('user_id',user.id).eq('plan','premium').eq('status','active')
+        .order('end_date',{ascending:false}).order('id').limit(2).abortSignal(AbortSignal.timeout(12000)).retry(false);
+      if(run!==membershipGeneration.current)return;
+      if(error||!Array.isArray(data)||data.length>2||data.some(r=>!r?.id||r.user_id!==user.id||r.plan!=='premium'||r.status!=='active'||!validDay(r.start_date)||!validDay(r.end_date)||r.start_date>r.end_date)||new Set(data.map(r=>r.id)).size!==data.length)throw Error('Membership status unavailable');
+      if(data.length>1){setMembershipStatus('hold');return;}
+      const row=data[0]||null;setSubscription(row);
+      if(row&&row.start_date>dayInSast()){setMembershipStatus('future');return;}
+      setMembershipStatus('ready');
+    }catch{if(run===membershipGeneration.current)setMembershipStatus('error');}
+    finally{if(run===membershipGeneration.current)setLoading(false);}
+  },[user?.id]);
+  useEffect(()=>{void loadSubscription();return()=>{membershipGeneration.current++;};},[loadSubscription]);
+  const isPremium=membershipStatus==='ready'&&subscription?.start_date<=dayInSast()&&subscription?.end_date>=dayInSast();
   const plan = PLANS.find((p) => p.id === selectedPlan) || PLANS[0];
   const canBuyPlan = product => product==='student' ? user?.role==='student'
     : product==='parent' ? user?.role==='parent'
@@ -194,14 +193,14 @@ export default function Premium() {
           <p className="text-lg text-muted-foreground max-w-xl mx-auto">Compare account plans and available features before making a payment.</p>
         </div>
 
-        {isPremium ? (
+        {membershipStatus!=='ready'?<Card role="alert" className="max-w-lg mx-auto border-amber-200"><CardContent className="pt-6 space-y-3"><h2 className="text-lg font-semibold">Verify your membership before paying</h2><p className="text-sm">{membershipStatus==='future'?'A future-dated premium record exists. Do not make another payment until the start date is confirmed.':membershipStatus==='hold'?'More than one active membership record was found. Do not make another payment until support checks your account.':'Your current membership could not be verified. No checkout is available until this check succeeds.'}</p><Button variant="outline" onClick={loadSubscription}>Retry membership status</Button><p className="text-xs text-muted-foreground">For payment support, contact <a href={'mailto:'+appConfig.company.supportEmail} className="underline break-all">{appConfig.company.supportEmail}</a>.</p></CardContent></Card>:isPremium ? (
           <div className="max-w-lg mx-auto">
             <Card className="border-green-200 bg-green-50">
               <CardContent className="pt-8 pb-8 text-center">
                 <CheckCircle className="w-16 h-16 text-green-600 mx-auto mb-4" />
                 <h2 className="font-playfair text-2xl font-bold text-foreground mb-2">You're Premium! 🎉</h2>
                 <p className="text-muted-foreground mb-4">
-                  Your premium membership is active until{' '}
+                  Your premium membership is active through this South African date:{' '}
                   <strong>{subscription?.end_date}</strong>.
                 </p>
                 <Badge className="bg-green-100 text-green-700 border-green-200 gap-1.5 px-4 py-1.5 text-sm">
@@ -240,9 +239,9 @@ export default function Premium() {
             </div>
 
             {/* Selected plan details + payment */}
-            <div className="grid lg:grid-cols-2 gap-8">
-              <div>
-                <div className={`bg-gradient-to-br ${plan.color} rounded-3xl p-8 text-primary-foreground`}>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 min-w-0">
+              <div className="min-w-0">
+                <div className={`bg-gradient-to-br ${plan.color} rounded-3xl p-5 sm:p-8 text-primary-foreground`}>
                   <p className="font-playfair text-sm font-semibold mb-1 opacity-70">{plan.label}</p>
                   <div className="flex items-baseline gap-1 mb-4">
                     <span className="font-playfair text-5xl font-bold">R{plan.price}</span>
@@ -261,12 +260,12 @@ export default function Premium() {
                 {plan.id === 'tutor_pro' && (
                   <div className="mt-4 bg-muted rounded-xl p-4 text-xs text-muted-foreground">
                     <p className="font-semibold text-foreground mb-1">Standard Plan (Free)</p>
-                    <p>No monthly fee. A <strong>10% commission + R20 flat fee</strong> is deducted from each confirmed booking. Switch to Pro anytime to eliminate commissions.</p>
+                    <p>No monthly fee. The current standard booking-fee formula is <strong>10% of the session price + R20</strong>, capped at the session price. The platform records the fee and tutor net for each booking. Eligible Tutor Pro accounts may have a zero platform booking fee; this does not establish bank settlement or personal tax treatment.</p>
                   </div>
                 )}
               </div>
 
-              <div className="space-y-4">
+              <div className="space-y-4 min-w-0">
                 {!user && (
                   <div className="bg-primary/5 border border-primary/20 rounded-xl p-4 text-sm">
                     <p className="font-medium text-primary mb-1">Sign in required</p>
@@ -301,7 +300,7 @@ export default function Premium() {
                       <Shield className="w-5 h-5 text-amber-600" />
                       <p className="font-playfair text-lg font-bold">Pay via EFT</p>
                     </div>
-                    <p className="text-xs text-muted-foreground">Transfer directly to our bank account. Use your email address as the payment reference.</p>
+                    <p className="text-xs text-muted-foreground">{appConfig.bank?'Use only the published account details and reference below.':'Do not transfer money using previously saved or unofficial account details.'}</p>
                     {appConfig.bank ? <div className="space-y-2 bg-white rounded-lg border border-amber-200 p-3 text-xs">
                       {[
                         ['Bank', appConfig.bank?.name],
@@ -324,20 +323,18 @@ export default function Premium() {
                         </div>
                       ))}
                     </div> : <p role="status" className="text-sm text-muted-foreground">EFT is currently unavailable. Please contact support.</p>}
-                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800">
-                      ⏱ EFT payments are verified by Admin during business hours (Mon–Fri, 8am–5pm SAST).
-                    </div>
+                    {appConfig.bank&&<div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800">Manual EFT payments require separate verification. A transfer receipt alone does not confirm access.</div>}
                   </CardContent>
                 </Card>
 
                 <Card className="border-green-200"><CardContent className="pt-5 pb-5 space-y-3">
                   <p className="font-semibold text-sm">After payment</p>
-                  <p className="text-xs text-muted-foreground">Keep your payment reference. Premium access becomes active after an administrator confirms payment. Refresh this page after confirmation.</p>
+                  <p className="text-xs text-muted-foreground">Keep your payment reference. Online membership updates after verified live payment; returning from checkout alone does not confirm it. Check your membership here before paying again.</p>
                   <Button onClick={loadSubscription} variant="outline">Check membership status</Button>
                 </CardContent></Card>
 
                 <p className="text-xs text-center text-muted-foreground">
-                  🔒 Payments processed by Tech &amp; GUARD Pty Ltd on behalf of SmartBridge FET. POPIA compliant.
+                  Payments are received by Tech &amp; Guard (Pty) Ltd on behalf of SmartBridge FET. Review our privacy policy for data handling.
                 </p>
               </div>
             </div>
@@ -347,7 +344,7 @@ export default function Premium() {
         {/* Legal / IP Ownership footer */}
         <div className="mt-12 pt-6 border-t border-border text-center">
           <p className="text-xs text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-            SmartBridge FET is a digital platform owned and operated by <strong>Tech &amp; GUARD Pty Ltd</strong>. All payments are received by Tech &amp; GUARD Pty Ltd on behalf of the SmartBridge FET platform. Payouts to tutors are processed every Thursday. By subscribing, you agree to the platform's terms and POPIA data handling policy.
+            SmartBridge FET is a digital platform owned and operated by <strong>Tech &amp; GUARD Pty Ltd</strong>. Payments for SmartBridge FET are received by Tech &amp; Guard (Pty) Ltd. Review the platform terms and privacy policy before making a payment. Tutor payouts follow a separate approval and settlement process.
           </p>
         </div>
       </div>
