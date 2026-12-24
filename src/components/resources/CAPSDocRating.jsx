@@ -1,5 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
+import {withTimeout} from '@/lib/auth-utils';
+import {Link} from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Star, MessageSquare, ChevronDown, ChevronUp, Loader2, AlertCircle } from 'lucide-react';
@@ -30,6 +32,8 @@ function PrivateRatingForm({ docId, user, onRatingUpdate = undefined }) {
   const [ready, setReady] = useState(false);
 
   const userId = user?.id;
+  const mounted=useRef(false);
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
 
   const fetchRatings = useCallback(async () => {
     if (!docId || !userId) return;
@@ -41,16 +45,14 @@ function PrivateRatingForm({ docId, user, onRatingUpdate = undefined }) {
     setSelected(0); setComment('');
 
     try {
-      const { data, error: queryError } = await supabase.rpc('resource_rating_summary', { p_resource_id: docId });
-      if (queryError) throw queryError;
-      setSummary(data || { count: 0, average: 0, mine: null });
+      const { data, error: queryError } = await withTimeout(supabase.rpc('resource_rating_summary', { p_resource_id: docId }),10000);
+      if(queryError||!data||!Number.isSafeInteger(Number(data.count))||Number(data.count)<0||data.count===null||!Number.isFinite(Number(data.average))||data.average===null||Number(data.average)<0||Number(data.average)>5||(Number(data.count)===0?Number(data.average)!==0:Number(data.average)<1))throw new Error('Feedback unavailable');
+      setSummary(data);
       setSelected(Number(data?.mine?.rating || 0));
       setComment(data?.mine?.comment || '');
       setReady(true);
     } catch (err) {
-      console.error('Error fetching ratings:', err);
-      setError('Failed to load ratings');
-      toast.error('Failed to load ratings');
+      setError('Feedback could not be loaded.');
     } finally {
       setLoading(false);
     }
@@ -79,10 +81,11 @@ function PrivateRatingForm({ docId, user, onRatingUpdate = undefined }) {
     setError(null);
 
     try {
-      const { error: saveError } = await supabase.rpc('save_resource_feedback', {
+      const {data,error:saveError}=await withTimeout(supabase.rpc('save_resource_feedback', {
         p_resource_id: docId, p_rating: selected, p_comment: comment.trim() || null, p_update_comment: true
-      });
-      if (saveError) throw saveError;
+      }),10000);
+      if(saveError||data!==true)throw new Error('Feedback confirmation unavailable');
+      if(!mounted.current)return;
       toast.success('Feedback saved — thank you!');
       // Refresh ratings
       await fetchRatings();
@@ -91,9 +94,7 @@ function PrivateRatingForm({ docId, user, onRatingUpdate = undefined }) {
       if (onRatingUpdate) onRatingUpdate();
 
     } catch (err) {
-      console.error('Error saving rating:', err);
-      setError(err.message);
-      toast.error(`Failed to save: ${err.message}`);
+      if(mounted.current)setError('Feedback could not be confirmed. Retry when connected.');
     } finally {
       setSubmitting(false);
     }
@@ -107,14 +108,14 @@ function PrivateRatingForm({ docId, user, onRatingUpdate = undefined }) {
         onClick={() => setShowPanel(v => !v)}
         aria-expanded={showPanel}
       >
-        {avgDisplay ? (
+        {ready&&avgDisplay ? (
           <span className="flex items-center gap-1 font-medium text-amber-500">
             <Star className="w-3.5 h-3.5 fill-amber-400 stroke-amber-500" />
             {avgDisplay} ({ratingCount} rating{ratingCount !== 1 ? 's' : ''})
           </span>
         ) : (
           <span className="flex items-center gap-1">
-            <Star className="w-3.5 h-3.5" /> No ratings yet
+            <Star className="w-3.5 h-3.5" /> {loading?'Loading feedback…':ready?'No ratings yet':error?'Feedback unavailable':'View feedback'}
           </span>
         )}
         <MessageSquare className="w-3.5 h-3.5 ml-1" />
@@ -124,11 +125,12 @@ function PrivateRatingForm({ docId, user, onRatingUpdate = undefined }) {
         </span>
       </button>
 
-      {showPanel && (
+      {showPanel&&!userId&&<p className="mt-3 text-sm"><Link className="underline text-primary" to="/login">Sign in</Link> to view and submit feedback.</p>}
+      {showPanel&&userId && (
         <div className="mt-3 space-y-3">
           {/* Error Display */}
           {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2">
+            <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
               <div><p className="text-xs text-red-700">{error}</p>{!ready && <Button size="sm" variant="outline" onClick={fetchRatings}>Retry loading feedback</Button>}</div>
             </div>
@@ -149,8 +151,8 @@ function PrivateRatingForm({ docId, user, onRatingUpdate = undefined }) {
                     onMouseEnter={() => setHovered(n)}
                     onMouseLeave={() => setHovered(0)}
                     onClick={() => setSelected(n)}
-                    disabled={submitting}
-                    className="p-0.5 transition-transform hover:scale-110 focus:outline-none"
+                    disabled={submitting||loading||!ready}
+                    className="p-1 min-h-9 min-w-7 transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-primary"
                     aria-label={`Rate ${n} stars`}
                   >
                     <Star
@@ -176,7 +178,7 @@ function PrivateRatingForm({ docId, user, onRatingUpdate = undefined }) {
               className="text-xs min-h-[60px] resize-none"
               value={comment}
               onChange={e => setComment(e.target.value)}
-              disabled={submitting}
+              disabled={submitting||loading||!ready}
             />
 
             <div className="flex items-center gap-2">

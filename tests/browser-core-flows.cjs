@@ -116,7 +116,7 @@ const assert=require('node:assert/strict');
    else data=bookmarkPresent?[{id:bookmarkId,resource_uuid:bookmarkResource,resource_id:bookmarkResource,resource_title:'Saved worksheet fixture',subject:'Mathematics',grade:'Grade 12',created_at:'2026-12-21T12:00:00Z'}]:[];
   }
   if(url.pathname==='/rest/v1/resources'&&bookmarkFixture&&url.searchParams.get('id')==='eq.'+bookmarkResource){assert.equal(url.searchParams.get('is_approved'),'eq.true');data=[{id:bookmarkResource,title:'Saved worksheet fixture',subject:'Mathematics',grade:'Grade 12',type:'Worksheet',is_approved:true,is_premium:false}];}
-  if(url.pathname==='/rest/v1/study_progress') {assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);if(progressReadFail){status=503;data={message:'Fixture tracked-subject outage'};}else data=sessions ? [{id:'progress-1',subject:'Mathematics',grade:'Grade 12',study_sessions:sessions,last_access:'2026-10-11'}] : [];}
+  if(url.pathname==='/rest/v1/study_progress') {const trackedSubjectRead=profile.role==='student'&&url.searchParams.get('select')==='id,subject,grade,study_sessions,last_access';if(trackedSubjectRead)assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);if(trackedSubjectRead&&progressReadFail){status=503;data={message:'Fixture tracked-subject outage'};}else data=sessions ? [{id:'progress-1',subject:'Mathematics',grade:'Grade 12',study_sessions:sessions,last_access:'2026-10-11'}] : [];}
   if(url.pathname==='/rest/v1/rpc/create_booking') {
     const body=req.postDataJSON();bookingCalls.push(body);
     if(failBooking){failBooking=false;status=503;data={message:'Temporary booking failure'};}

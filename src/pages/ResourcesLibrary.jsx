@@ -5,8 +5,11 @@ import { readStudyProfile } from '@/components/student/LearnerStudyProfile';
 import { SUBJECTS } from '@/lib/subjects';
 import {StudyPackLinks} from './StudyPacks';
 import { useAuth } from '@/lib/AuthContext';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabaseClient';
+import {withTimeout} from '@/lib/auth-utils';
+import {appConfig} from '@/lib/config';
+import {fetchLibraryArchive} from '@/lib/library-archive';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,8 +31,8 @@ const CONFIG = {
     'Study Guide': import.meta.env.VITE_CAPS_COLOR_STUDY_GUIDE || 'bg-orange-100 text-orange-700 dark:bg-orange-950/30 dark:text-orange-400',
     'Guidelines': import.meta.env.VITE_CAPS_COLOR_GUIDELINES || 'bg-pink-100 text-pink-700 dark:bg-pink-950/30 dark:text-pink-400'
   },
-  RESULTS_LIMIT: Number(import.meta.env.VITE_CAPS_RESULTS_LIMIT) || 500,
-  ZIP_MAX_DOCS: Number(import.meta.env.VITE_CAPS_ZIP_MAX_DOCS) || 20,
+  RESULTS_LIMIT: Math.min(500,Math.max(1,Math.floor(Number(import.meta.env.VITE_CAPS_RESULTS_LIMIT)||500))),
+  ZIP_MAX_DOCS: Math.min(20,Math.max(1,Math.floor(Number(import.meta.env.VITE_CAPS_ZIP_MAX_DOCS)||20))),
   ENABLE_ZIP_DOWNLOAD: import.meta.env.VITE_CAPS_ENABLE_ZIP_DOWNLOAD !== 'false',
   ENABLE_RATINGS: import.meta.env.VITE_CAPS_ENABLE_RATINGS !== 'false',
   MESSAGES: {
@@ -44,6 +47,8 @@ const CONFIG = {
     FREE_RESOURCES: import.meta.env.VITE_CAPS_FREE_RESOURCES_MSG || 'SmartBridge guides are original study supplements. Official DBE curriculum documents are listed separately below. Both collections are free to download.'
   }
 };
+const fields='id,title,description,subject,grade,document_type,year,official_doc_number,is_featured,file_url,download_count';
+const validCount=value=>(typeof value==='number'||(typeof value==='string'&&/^\d+$/.test(value)))&&Number.isSafeInteger(Number(value))&&Number(value)>=0?Number(value):null;
 function DocumentCard({
   doc,
   user
@@ -59,13 +64,13 @@ function DocumentCard({
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="flex-1 min-w-0">
-                <p className="font-semibold text-sm leading-snug">{doc.title}</p>
+                <p className="font-semibold text-sm leading-snug break-words">{doc.title}</p>
                 {doc.description && <div className="mt-0.5">
                     <button onClick={() => setExpanded(!expanded)} className="text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-0.5">
                       {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                       {expanded ? 'Show less' : 'Show more'}
                     </button>
-                    {expanded && <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{doc.description}</p>}
+                    {expanded && <p className="text-xs text-muted-foreground mt-1 leading-relaxed break-words">{doc.description}</p>}
                   </div>}
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   <Badge className={`text-xs border-0 ${colorClass}`}>
@@ -79,10 +84,10 @@ function DocumentCard({
                     </Badge>}
                 </div>
               </div>
-              <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
+              <div className="flex flex-col items-end gap-1.5 max-w-full">
                 <FileLink reference={doc.file_url} className="inline-flex min-h-10 items-center gap-1 rounded-md border px-3 text-xs font-medium text-primary hover:bg-muted">Open document</FileLink>
                 <span className="text-xs text-muted-foreground flex items-center gap-0.5">
-                  <Download className="w-2.5 h-2.5" /> {doc.download_count || 0}
+                  <Download className="w-2.5 h-2.5" /> {validCount(doc.download_count)===null?'Count unavailable':validCount(doc.download_count)+' recorded'}
                 </span>
               </div>
             </div>
@@ -96,15 +101,24 @@ export default function ResourcesLibrary() {
   const {
     user
   } = useAuth() || {};
+  return <LibraryWorkspace key={user?.id||'visitor'} user={user}/>;
+}
+function LibraryWorkspace({user}) {
   const profile = readStudyProfile(user?.user_metadata?.learner_study_profile);
   const [docs, setDocs] = useState([]);
   const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [effectiveSearch,setEffectiveSearch]=useState('');
+  useEffect(()=>{const timeout=setTimeout(()=>setEffectiveSearch(search.trim()),250);return ()=>clearTimeout(timeout);},[search]);
+  const searchPending=search.trim()!==effectiveSearch;
   const [filterSubject, setFilterSubject] = useState('All Subjects');
   const [filterGrade, setFilterGrade] = useState('All Grades');
   const [filterType, setFilterType] = useState('All Types');
   const [downloading, setDownloading] = useState(false);
+  const archiveController=useRef(null);
+  const mounted=useRef(false);
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;archiveController.current?.abort();};},[]);
   const [error, setError] = useState(null);
   const [viewMode, setViewMode] = useState('list');
   const loadDocs = useCallback(async (signal) => {
@@ -112,7 +126,7 @@ export default function ResourcesLibrary() {
     setError(null);
     setDocs([]);
     try {
-      let query = supabase.from('caps_documents').select('*').eq('is_active',true).order('created_at', {
+      let query = supabase.from('caps_documents').select(fields).eq('is_active',true).order('created_at', {
         ascending: false
       });
       if (filterSubject !== 'All Subjects') {
@@ -125,31 +139,30 @@ export default function ResourcesLibrary() {
       if (filterType !== 'All Types') {
         query = query.eq('document_type', filterType);
       }
-      if (search.trim()) {
-        query = query.ilike('title', `%${search.trim()}%`);
+      if(effectiveSearch){
+        query=query.ilike('title','%'+effectiveSearch.replace(/[\\%_]/g,'\\$&')+'%');
       }
       const {
         data,
         error: fetchError
-      } = await query.limit(CONFIG.RESULTS_LIMIT).abortSignal(signal);
+      } = await withTimeout(query.limit(CONFIG.RESULTS_LIMIT).abortSignal(signal),10000);
       if (signal.aborted) return;
-      if (fetchError) throw fetchError;
-      setDocs(data || []);
+      if(fetchError||!Array.isArray(data)||data.some(d=>!d?.id||typeof d.title!=='string'||typeof d.file_url!=='string')||new Set(data.map(d=>d.id)).size!==data.length)throw new Error('Library unavailable');
+      setDocs(data);
     } catch (err) {
       if (signal.aborted) return;
-      console.error('Error loading CAPS documents:', err);
       setError(CONFIG.MESSAGES.LOAD_FAILED);
-      toast.error(CONFIG.MESSAGES.LOAD_FAILED);
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  }, [filterSubject, filterGrade, filterType, search]);
+  }, [filterSubject, filterGrade, filterType, effectiveSearch]);
   useEffect(() => {
     const controller=new AbortController();
     void loadDocs(controller.signal);
     return ()=>controller.abort();
   }, [loadDocs,retry]);
   const handleDownloadAll = async () => {
+    if(archiveController.current)return;
     if (!CONFIG.ENABLE_ZIP_DOWNLOAD || !canArchive) {
       toast.warning('ZIP is available only for exact unfiltered or document-type collections. Open individual files from filtered results.');
       return;
@@ -167,35 +180,22 @@ export default function ResourcesLibrary() {
     }
     setDownloading(true);
     toast.info(CONFIG.MESSAGES.ZIP_PREPARING);
+    const controller=new AbortController();archiveController.current=controller;
+    const deadline=setTimeout(()=>controller.abort(),45000);
     try {
-      const {
-        data,
-        error: functionError
-      } = await supabase.functions.invoke('download-caps-zip', {
-        body: {
-          subject,
-          grade,
-          document_type
-        }
-      });
-      if (functionError) throw functionError;
-      if (data) {
-        const blob = new Blob([data], {
-          type: 'application/zip'
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `CAPS_Documents_${subject === 'all' ? 'All' : subject}_${new Date().toISOString().split('T')[0]}.zip`;
-        a.click();
-        URL.revokeObjectURL(url);
-        toast.success(CONFIG.MESSAGES.ZIP_SUCCESS);
-      }
+      const {data:{session},error:sessionError}=await withTimeout(supabase.auth.getSession(),8000);
+      if(controller.signal.aborted||sessionError||session?.user?.id!==user?.id||!session?.access_token)throw new Error('Sign in to download');
+      const blob=await fetchLibraryArchive({projectUrl:appConfig.supabaseUrl,publicKey:appConfig.supabaseKey,accessToken:session.access_token,filters:{subject,grade,document_type},signal:controller.signal});
+      if(controller.signal.aborted)return;
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;a.download='CAPS_Documents_'+(subject==='all'?'All':subject)+'_'+new Date().toISOString().slice(0,10)+'.zip';
+      a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      toast.success(CONFIG.MESSAGES.ZIP_SUCCESS);
     } catch (err) {
-      console.error('ZIP download error:', err);
-      toast.error(CONFIG.MESSAGES.ZIP_FAILED + ' ' + (err.message || ''));
+      if(mounted.current)toast.error(CONFIG.MESSAGES.ZIP_FAILED);
     } finally {
-      setDownloading(false);
+      clearTimeout(deadline);archiveController.current=null;if(mounted.current)setDownloading(false);
     }
   };
   const clearFilters = () => {
@@ -205,15 +205,14 @@ export default function ResourcesLibrary() {
     setFilterType('All Types');
   };
   const hasFilters = search.trim() || filterSubject !== 'All Subjects' || filterGrade !== 'All Grades' || filterType !== 'All Types';
-  const filtered = docs;
-  const canArchive = !loading && !error && !search.trim() && filterGrade === 'All Grades' && filterSubject === 'All Subjects';
-  const grouped = filtered.reduce((acc, doc) => {
-    const key = doc.subject || 'Uncategorized';
-    if (!acc[key]) acc[key] = [];
-    acc[key].push(doc);
-    return acc;
-  }, {});
-  const totalDownloads = filtered.reduce((sum, doc) => sum + (doc.download_count || 0), 0);
+  const busy=loading||searchPending;
+  const filtered=busy||error?[]:docs;
+  const capped=filtered.length===CONFIG.RESULTS_LIMIT;
+  const canArchive=Boolean(user?.id)&&!busy&&!error&&!capped&&!search.trim()&&filterGrade==='All Grades'&&filterSubject==='All Subjects';
+  const grouped=new Map();
+  for(const doc of filtered){const key=doc.subject||'Uncategorized';if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(doc);}
+  const downloadCounts=filtered.map(doc=>validCount(doc.download_count));
+  const totalDownloads=downloadCounts.some(n=>n===null)?null:downloadCounts.reduce((sum,n)=>sum+n,0);
   return <div className="min-h-screen bg-background py-8">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
 
@@ -249,7 +248,7 @@ export default function ResourcesLibrary() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input placeholder="Search documents…" className="pl-9 pr-9" value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => e.key === 'Enter' && setRetry(n=>n+1)} aria-label="Search documents" />
+                <Input placeholder="Search documents…" className="pl-9 pr-9" value={search} onChange={e => setSearch(e.target.value)} maxLength={120} onKeyDown={e=>{if(e.key==='Enter')setEffectiveSearch(search.trim());}} aria-label="Search documents" />
                 {search && <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" aria-label="Clear search">
                     <X className="w-4 h-4" />
                   </button>}
@@ -277,11 +276,11 @@ export default function ResourcesLibrary() {
             <div className="flex items-center justify-between mt-3 flex-wrap gap-2">
               <div className="flex items-center gap-3">
                 <p className="text-sm text-muted-foreground" role="status">
-                  {loading ? "Loading documents…" : error ? "Documents unavailable" : `${filtered.length} document${filtered.length !== 1 ? "s" : ""} found`}
+                  {busy ? "Loading documents…" : error ? "Documents unavailable" : capped?`Showing up to ${CONFIG.RESULTS_LIMIT} documents`:`${filtered.length} document${filtered.length !== 1 ? "s" : ""} found`}
                   
                 </p>
-                {totalDownloads > 0 && <span className="text-xs text-muted-foreground flex items-center gap-0.5">
-                    <Download className="w-3 h-3" /> {totalDownloads} total downloads
+                {totalDownloads!==null&&totalDownloads > 0 && <span className="text-xs text-muted-foreground flex items-center gap-0.5">
+                    <Download className="w-3 h-3" /> {totalDownloads} recorded downloads in results
                   </span>}
                 {hasFilters && <Button variant="ghost" size="sm" onClick={clearFilters} className="h-7 text-xs gap-1">
                     <X className="w-3 h-3" /> Clear
@@ -296,12 +295,12 @@ export default function ResourcesLibrary() {
                 </Button>
                 {CONFIG.ENABLE_ZIP_DOWNLOAD && filtered.length > 0 && <Button variant="outline" size="sm" className="h-auto min-h-8 min-w-0 max-w-full gap-1.5 whitespace-normal text-left text-xs" onClick={handleDownloadAll} disabled={!canArchive || downloading || filtered.length === 0 || filtered.length > CONFIG.ZIP_MAX_DOCS}>
                     {downloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Archive className="w-3.5 h-3.5" />}
-                    {canArchive ? 'Download collection ('+filtered.length+')' : 'Open filtered files individually'}
+                    {!user?.id?'Sign in to download collection':canArchive?'Download collection ('+filtered.length+')':'Open filtered files individually'}
                   </Button>}
               </div>
             </div>
 
-            {error && <div className="mt-3 p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-2 text-xs text-red-700 dark:text-red-400">
+            {error&&!searchPending && <div role="alert" className="mt-3 p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-2 text-xs text-red-700 dark:text-red-400">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{error}</span>
                 <Button variant="ghost" size="sm" onClick={()=>setRetry(n=>n+1)} className="h-6 text-xs ml-auto">
@@ -312,9 +311,9 @@ export default function ResourcesLibrary() {
         </Card>
 
         {}
-        {loading ? <div className="flex justify-center py-16">
+        {busy ? <div role="status" aria-label="Loading additional library documents" className="flex justify-center py-16">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          </div> : filtered.length === 0 ? <div className="text-center py-16 text-muted-foreground">
+          </div> : error ? null : filtered.length === 0 ? <div className="text-center py-16 text-muted-foreground">
             <FileText className="w-14 h-14 mx-auto mb-4 opacity-30" />
             <p className="font-semibold text-lg">No documents found</p>
             <p className="text-sm mt-1">
@@ -324,7 +323,7 @@ export default function ResourcesLibrary() {
                 Clear Filters
               </Button>}
           </div> : <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 gap-4' : 'space-y-3'}>
-            {Object.entries(grouped).map(([subject, subjectDocs]) => <div key={subject} className={viewMode === 'grid' ? 'col-span-full' : ''}>
+            {[...grouped.entries()].map(([subject, subjectDocs]) => <div key={subject} className={viewMode === 'grid' ? 'col-span-full' : ''}>
                 <h2 className="font-playfair text-lg font-bold mb-3 flex items-center gap-2">
                   <BookOpen className="w-4 h-4 text-primary" />
                   {subject}
@@ -337,19 +336,19 @@ export default function ResourcesLibrary() {
           </div>}
 
         {}
-        {!loading && filtered.length > 0 && <div className="mt-6 flex flex-wrap items-center gap-4 text-xs text-muted-foreground border-t border-border pt-4">
+        {!busy && !error && filtered.length > 0 && <div className="mt-6 flex flex-wrap items-center gap-4 text-xs text-muted-foreground border-t border-border pt-4">
             <span className="flex items-center gap-1">
               <FileText className="w-3 h-3" />
               {filtered.length} documents
             </span>
             <span className="flex items-center gap-1">
               <BookOpen className="w-3 h-3" />
-              {Object.keys(grouped).length} subjects
+              {grouped.size} subjects
             </span>
-            <span className="flex items-center gap-1">
+            {totalDownloads!==null&&<span className="flex items-center gap-1">
               <Download className="w-3 h-3" />
-              {totalDownloads} total downloads
-            </span>
+              {totalDownloads} recorded downloads in results
+            </span>}
             <span className="flex items-center gap-1">
               <Clock className="w-3 h-3" />
               Documents ordered by upload date
