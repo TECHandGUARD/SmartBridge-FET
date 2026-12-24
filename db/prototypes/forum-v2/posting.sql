@@ -5,9 +5,10 @@ alter table smartbridge_private.forum_suspensions enable row level security;
 revoke all on smartbridge_private.forum_suspensions from public,anon,authenticated,service_role;
 create or replace function smartbridge_private.forum_member_allowed(actor uuid) returns boolean
 language sql stable security definer set search_path='' as $$
- select auth.uid() is not null and actor=auth.uid() and exists(select 1 from public.users u where u.id=actor and u.is_active is true and (
-  smartbridge_private.is_admin(actor) or (u.onboarding_complete is true and (u.role in ('student','parent') or
-   (u.role in ('tutor','sace_tutor','student_tutor') and exists(select 1 from public.tutor_profiles t where t.user_id=u.id and t.is_verified is true and t.is_active is true))))))
+ select auth.uid() is not null and actor=auth.uid() and exists(select 1 from public.users u where u.id=actor and u.is_active is true and
+  case when smartbridge_private.admin_role_matches(actor) then smartbridge_private.is_admin(actor)
+  else u.onboarding_complete is true and (u.role in ('student','parent') or
+   (u.role in ('tutor','sace_tutor','student_tutor') and exists(select 1 from public.tutor_profiles t where t.user_id=u.id and t.is_verified is true and t.is_active is true))) end)
  and not exists(select 1 from smartbridge_private.forum_suspensions s where s.user_id=actor);
 $$;
 revoke all on function smartbridge_private.forum_member_allowed(uuid) from public,anon,authenticated;
