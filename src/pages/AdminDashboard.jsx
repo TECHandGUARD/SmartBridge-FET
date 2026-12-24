@@ -1,3 +1,4 @@
+import PrivacyRequestReviewPanel from '@/components/admin/PrivacyRequestReviewPanel';
 import {ADMIN_SNAPSHOT_FIELDS} from '@/lib/admin-resource-review';
 import StaffResourceReview from '@/components/admin/StaffResourceReview';
 import FinanceApprovalInbox, {useAdminMoneyQueue} from '@/components/finance/FinanceApprovalInbox';
@@ -42,6 +43,7 @@ const ADMIN_TOOL_GROUPS = [
     { value: 'users', label: 'Users' },
     { value: 'user-viewer', label: 'User Viewer' },
     { value: 'staff-accounts', label: 'Staff Accounts' },
+    { value: 'privacy-requests', label: 'Privacy requests' },
     { value: 'verification', label: 'Tutor Verification' },
     { value: 'documents', label: 'Doc Verification' },
     { value: 'tutors', label: 'Tutor Analytics' },
@@ -692,6 +694,7 @@ function AdminWorkspace({user,isAdmin}) {
           </TabsContent>
 
           <TabsContent value="marketing"><SafeSubComponent><MarketingPanel /></SafeSubComponent></TabsContent>
+          <TabsContent value="privacy-requests"><SafeSubComponent><PrivacyRequestReviewPanel /></SafeSubComponent></TabsContent>
           <TabsContent value="staff-accounts"><SafeSubComponent><StaffAccountsPanel /></SafeSubComponent></TabsContent>
           <TabsContent value="sponsorship"><SafeSubComponent><SponsorshipPanel /></SafeSubComponent></TabsContent>
           <TabsContent value="subscription-pricing"><SafeSubComponent><SubscriptionPricingPanel /></SafeSubComponent></TabsContent>

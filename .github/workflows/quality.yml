@@ -64,6 +64,7 @@ jobs:
       - run: node tests/browser-personal-study-planner.cjs
       - run: node tests/browser-admin-security-status.cjs
       - run: node tests/browser-account-deletion-reliability.cjs
+      - run: node tests/browser-privacy-request-review-prototype.cjs
       - run: node tests/browser-admin-announcement-integrity.cjs
       - run: node tests/browser-admin-snapshot.cjs
       - run: node tests/browser-admin-config-governance.cjs
@@ -102,6 +103,22 @@ jobs:
           version: 2.120.0
       - run: npm ci --include=dev
       - run: node tests/local-supabase-services.cjs
+  privacy-review-disposable:
+    # Local native Auth/PostgREST only, no hosted environment.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.120.0
+      - run: npm ci --include=dev
+      - run: node tests/local-deletion-review-disposable.cjs
   encrypted-relay:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
