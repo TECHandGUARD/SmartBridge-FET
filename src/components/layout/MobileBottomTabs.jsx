@@ -11,10 +11,12 @@ export default function MobileBottomTabs({ user }) {
       {primary.map(({ label, path, icon }) => {
         const Icon = ICONS[icon] || Home;
         const active = isNavigationActive(location, path);
-        return <Link key={path} to={path} aria-label={label} aria-current={active ? 'page' : undefined}
-          className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${active ? 'bg-primary/10 text-primary' : 'text-muted-foreground'}`}>
-          <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span className="max-w-full whitespace-nowrap text-center text-[10px] font-semibold leading-tight">{shortLabel(label,path,user)}</span>
+        const visibleLabel = shortLabel(label,path,user);
+        const accessibleLabel = label.toLowerCase().includes(visibleLabel.toLowerCase()) ? label : visibleLabel + " — " + label;
+        return <Link key={path} to={path} aria-label={accessibleLabel} aria-current={active ? 'page' : undefined}
+          className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-[4px] rounded-lg px-[4px] py-[8px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${active ? 'bg-primary/10 text-primary' : 'text-muted-foreground'}`}>
+          <Icon className="h-[20px] w-[20px] shrink-0" aria-hidden="true" />
+          <span className="max-w-full whitespace-normal [overflow-wrap:anywhere] text-center text-[0.6875rem] font-semibold leading-tight">{visibleLabel}</span>
         </Link>;
       })}
     </div>

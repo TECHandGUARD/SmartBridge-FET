@@ -106,27 +106,38 @@ function StudentWorkspace({user}) {
 
         <WorkspaceHeader
           title={<>Welcome back, {user.full_name?.split(' ')[0] || 'Student'}!</>}
-          description="Track your progress, plan your study time, and find learning resources."
-          actions={<>
+          description="Your study space, organised around your subjects."
+        />
+
+        {!activeSection && (
+          <section aria-labelledby="learner-next-step" className="mb-5 min-w-0 rounded-2xl border bg-card p-[12px] sm:p-5">
+            <h2 id="learner-next-step" className="font-playfair text-xl font-bold text-foreground">Start learning</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Choose what to work on today.</p>
+            <nav aria-label="Learning activities" className="mt-3 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 md:grid-cols-3">
+              <Button asChild className="h-auto min-h-[44px] min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/assessments">My assessments</Link></Button>
+              <Button asChild variant="outline" className="h-auto min-h-[44px] min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/quiz">Practise a quiz</Link></Button>
+              <Button asChild variant="outline" className="h-auto min-h-[44px] min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px] min-[360px]:col-span-2 md:col-span-1"><Link to="/bookings">My bookings</Link></Button>
+            </nav>
+          </section>
+        )}
+        {(!activeSection || activeSection === 'subjects') && <StudyProfileEditor key={user.id} profile={profile} />}
+        <section aria-label="Account plan" className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-[12px] sm:px-5">
+          <h2 className="text-sm font-semibold">Account plan</h2>
             {premLoading?<Badge variant="outline">Checking premium access…</Badge>:premError?<Button variant="outline" size="sm" onClick={retryPremium}>Retry premium access</Button>:isPremium && !isOnTrial ? (
-              <Badge className="bg-secondary/20 text-amber-700 border-amber-200 gap-1.5 px-3 py-1.5">
+              <Badge className="bg-secondary/20 text-amber-800 border-amber-200 dark:text-amber-200 dark:border-amber-800 gap-1.5 px-3 py-1.5">
                 <Star className="w-4 h-4 fill-current" /> Premium Member
               </Badge>
             ) : isOnTrial ? (
-              <Badge className="bg-blue-100 text-blue-700 border-blue-200 gap-1.5 px-3 py-1.5">
+              <Badge className="bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-200 dark:border-blue-800 gap-1.5 px-3 py-1.5">
                 <Star className="w-4 h-4" /> Free Trial — {trialDaysLeft}d left
               </Badge>
             ) : (
-              <Link to="/premium">
-                <Button size="sm" className="gap-1.5 bg-secondary text-secondary-foreground hover:bg-secondary/90">
-                  <Crown className="w-4 h-4" /> Upgrade — {priceLabel}
-                </Button>
-              </Link>
+              <Button asChild size="sm" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px] gap-1.5 bg-secondary text-secondary-foreground hover:bg-secondary/90">
+                <Link to="/premium"><Crown className="w-[16px] h-[16px]" aria-hidden="true" /><span className="min-w-0 [overflow-wrap:anywhere]">Upgrade — {priceLabel}</span></Link>
+              </Button>
             )}
-          </>}
-        />
 
-        {(!activeSection || activeSection === 'subjects') && <StudyProfileEditor key={user.id} profile={profile} />}
+        </section>
         <ParentChildLink user={user} />
 
         {/* Platform Announcements */}
@@ -246,11 +257,6 @@ function StudentWorkspace({user}) {
         {/* Default overview when nothing selected */}
         {!activeSection && (
           <div className="space-y-6">
-            <nav aria-label="Learning activities" className="flex flex-wrap gap-2">
-              <Button asChild><Link to="/assessments">My assessments</Link></Button>
-              <Button asChild variant="outline"><Link to="/quiz">Practise a quiz</Link></Button>
-              <Button asChild variant="outline"><Link to="/bookings">My bookings</Link></Button>
-            </nav>
 
             {/* Stats */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -260,9 +266,9 @@ function StudentWorkspace({user}) {
                 { label: 'Recent resources', value: resourceLoading?'…':resourceError?'—':resources.length, icon: TrendingUp, color: 'bg-green-100 text-green-700' },
                 { label: 'My Status', value: isPremium ? (isOnTrial ? 'Trial' : 'Premium') : 'Free', icon: Star, color: 'bg-amber-100 text-amber-700' },
               ].map(({ label, value, icon: Icon, color }) => (
-                <Card key={label} className="border-border">
-                  <CardContent className="pt-5 pb-4">
-                    <div className={`w-9 h-9 rounded-xl ${color} flex items-center justify-center mb-2`}><Icon className="w-4 h-4" /></div>
+                <Card key={label} className="min-w-0 border-border p-[8px] sm:p-6">
+                  <CardContent className="min-w-0 p-[8px] sm:p-6">
+                    <div className={`w-[36px] h-[36px] rounded-xl ${color} flex items-center justify-center mb-2`}><Icon className="w-4 h-4" /></div>
                     <p className="font-playfair text-2xl font-bold">{value}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">{label}</p>
                   </CardContent>
@@ -271,14 +277,14 @@ function StudentWorkspace({user}) {
             </div>
 
             {/* Recent Resources */}
-            <Card className="border-border">
-              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-                <CardTitle className="font-playfair text-base">{mySubjects.length ? 'Resources for your grade and subjects' : 'Recent Resources'}</CardTitle>
-                <Button asChild variant="outline" size="sm">
+            <Card className="border-border min-w-0 p-[8px] sm:p-6">
+              <CardHeader className="flex min-w-0 flex-row flex-wrap items-center justify-between gap-2 space-y-0 px-[8px] pt-[12px] pb-3 sm:px-6">
+                <CardTitle className="font-playfair text-base min-w-0 [overflow-wrap:anywhere]">{mySubjects.length ? 'Resources for your grade and subjects' : 'Recent Resources'}</CardTitle>
+                <Button asChild variant="outline" size="sm" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]">
                   <Link to="/resources-library">Browse resources</Link>
                 </Button>
               </CardHeader>
-              <CardContent className="space-y-2">
+              <CardContent className="space-y-2 px-[8px] sm:px-6">
                 {resourceLoading&&<p role="status" className="text-sm text-muted-foreground">Loading study resources…</p>}
                 {resourceError&&<div role="alert" className="text-sm">Recent resources could not be loaded. <Button size="sm" variant="outline" onClick={()=>setResourceRetry(n=>n+1)}>Retry recent resources</Button></div>}
                 {!resourceLoading&&!resourceError&&resources.length === 0 && <p className="text-sm text-muted-foreground">{mySubjects.length ? 'No approved resources match your grade and subjects yet. You can still browse the library.' : 'There are no recent resources to show.'}</p>}
