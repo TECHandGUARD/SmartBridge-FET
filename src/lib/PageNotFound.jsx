@@ -1,47 +1,16 @@
 import { appConfig } from '@/lib/config';
 import React from 'react';
-import { useLocation } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabaseClient';
+import { useLocation,Link } from 'react-router-dom';
+import {useAuth} from '@/lib/AuthContext';
+import {getAccountDestination} from '@/lib/navigation';
 import { Home, ShieldAlert, AlertCircle } from 'lucide-react';
 
 export default function PageNotFound() {
   const currentBrowserLocation = useLocation();
   const targetedUrlPathString = currentBrowserLocation.pathname.substring(1) || 'dashboard';
 
-  const { data: authData, isFetched } = useQuery({
-    queryKey: ['routing-auth-state'],
-    queryFn: async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-
-        if (!session || !session.user) {
-          return { isAuthenticated: false, roleTier: null };
-        }
-
-        const { data: profile } = await supabase
-          .from('users')
-          .select('role')
-          .eq('email', session.user.email)
-          .maybeSingle();
-
-        return {
-          isAuthenticated: true,
-          roleTier: profile?.role || null
-        };
-      } catch (error) {
-        console.error('Auth check error:', error);
-        return { isAuthenticated: false, roleTier: null };
-      }
-    },
-    staleTime: 5000,
-  });
-
-  const handleNavigateHome = () => {
-    window.location.href = '/';
-  };
-
-  const isAdmin = authData?.roleTier === 'admin';
+  const {user,isAdmin,isLoadingAuth}=useAuth();
+  const destination=user?getAccountDestination(user):'/';
 
   return (
     <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 font-sans">
@@ -61,11 +30,11 @@ export default function PageNotFound() {
               Page Not Found
             </h2>
             <p className="text-sm text-slate-500 leading-relaxed max-w-xs mx-auto">
-              The page <span className="font-mono bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded border text-xs">/{targetedUrlPathString}</span> could not be found in this application.
+              The page <span className="font-mono break-all bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded border text-xs">/{targetedUrlPathString}</span> could not be found in this application.
             </p>
           </div>
 
-          {isFetched && authData?.isAuthenticated && isAdmin && (
+          {!isLoadingAuth&&user&&isAdmin && (
             <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-left">
               <div className="flex items-start space-x-2.5">
                 <ShieldAlert className="w-4 h-4 text-primary shrink-0 mt-0.5" />
@@ -84,14 +53,13 @@ export default function PageNotFound() {
           )}
 
           <div className="pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={handleNavigateHome}
+            <Link
+              to={destination}
               className="inline-flex items-center justify-center px-5 py-2.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 hover:text-primary hover:border-primary/30 shadow-sm transition-all duration-200 gap-2"
             >
               <Home className="w-4 h-4" />
-              Return to Dashboard
-            </button>
+              {user?'Return to dashboard':'Return home'}
+            </Link>
           </div>
         </div>
       </div>
