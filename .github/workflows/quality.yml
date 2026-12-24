@@ -72,6 +72,7 @@ jobs:
       - run: node tests/browser-tutor-reminder-consent.cjs
       - run: node tests/browser-tutor-readonly-workspaces.cjs
       - run: node tests/browser-tutor-schedule-privacy.cjs
+      - run: node tests/browser-tutor-workspace-resilience.cjs
       - run: npm run test:e2e:tutors
       - run: npm run test:e2e:lab
       - run: npm run test:e2e:sponsorship

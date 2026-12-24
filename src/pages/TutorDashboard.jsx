@@ -1,3 +1,4 @@
+import {TUTOR_PROFILE_EDITOR_FIELDS,TUTOR_RESOURCE_FIELDS,TUTOR_RESOURCE_LIMIT,isOwnTutorProfile,ownTutorResourceSample} from '@/lib/tutor-workspace-projections';
 import { ANNOUNCEMENT_CARD_FIELDS,visibleAnnouncements } from '@/lib/catalogue-privacy';
 import WorkspaceHeader from '@/components/dashboard/WorkspaceHeader';
 import FileLink from '@/components/operations/FileLink';
@@ -52,12 +53,16 @@ function TutorWorkspace({user,checkUser}) {
   const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading,error:premError,refresh:retryPremium } = usePremiumAccess(user);
   const [profile, setProfile] = useState(null);
   const [resources, setResources] = useState([]);
+  const [resourcesCapped,setResourcesCapped] = useState(false);
+  const [resourcePage,setResourcePage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [profileStatus,setProfileStatus]=useState('loading');
   const [resourcesStatus,setResourcesStatus]=useState('loading');
   const [announcementStatus,setAnnouncementStatus]=useState('loading');
   const generations=useRef({profile:0,resources:0,announcements:0});
   const { feature: activeSection } = useParams();
+  const resourceOffset=activeSection==='upload'?resourcePage*TUTOR_RESOURCE_LIMIT:0;
+  useEffect(()=>{if(activeSection!=='upload')setResourcePage(0);},[activeSection]);
   const location = useLocation();
   const page = tutorPages.find(item => item.key === activeSection);
   useEffect(() => {
@@ -72,9 +77,10 @@ function TutorWorkspace({user,checkUser}) {
   const loadProfile=useCallback(async()=>{
     if(!user?.id){setLoading(false);return;}
     const version=++generations.current.profile;
+    setProfileStatus('loading');
     try{
-      const {data,error}=await withTimeout(supabase.from('tutor_profiles').select('*').eq('user_id',user.id).maybeSingle());
-      if(error)throw error;
+      const {data,error}=await withTimeout(supabase.from('tutor_profiles').select(TUTOR_PROFILE_EDITOR_FIELDS).eq('user_id',user.id).maybeSingle());
+      if(error||data&&!isOwnTutorProfile(data,user.id))throw Error('Profile could not be scoped');
       if(version===generations.current.profile){setProfile(data||null);setProfileStatus(data?'ready':'missing');}
     }catch{if(version===generations.current.profile){setProfile(null);setProfileStatus('error');}}
     finally{if(version===generations.current.profile)setLoading(false);}
@@ -85,11 +91,12 @@ function TutorWorkspace({user,checkUser}) {
     const version=++generations.current.resources;
     setResourcesStatus('loading');
     try{
-      const {data,error}=await withTimeout(supabase.from('resources').select('*').eq('tutor_id',user.id).order('created_at',{ascending:false}));
-      if(error||!Array.isArray(data))throw new Error('Unavailable');
-      if(version===generations.current.resources){setResources(data);setResourcesStatus('ready');}
-    }catch{if(version===generations.current.resources){setResources([]);setResourcesStatus('error');}}
-  },[user?.id]);
+      const {data,error}=await withTimeout(supabase.from('resources').select(TUTOR_RESOURCE_FIELDS).eq('tutor_id',user.id).order('created_at',{ascending:false}).order('id').range(resourceOffset,resourceOffset+TUTOR_RESOURCE_LIMIT));
+      if(error)throw Error('Unavailable');
+      const sample=ownTutorResourceSample(data,user.id);
+      if(version===generations.current.resources){setResources(sample.rows);setResourcesCapped(sample.capped);setResourcesStatus('ready');}
+    }catch{if(version===generations.current.resources){setResources([]);setResourcesCapped(false);setResourcesStatus('error');}}
+  },[user?.id,resourceOffset]);
 
   const loadAnnouncements=useCallback(async()=>{
     if(!user?.id)return;
@@ -105,18 +112,34 @@ function TutorWorkspace({user,checkUser}) {
     }catch{if(version===generations.current.announcements){setAnnouncements([]);setAnnouncementStatus('error');}}
   },[user?.id]);
 
-  const updateProfile=useCallback(next=>{++generations.current.profile;setProfile(next);setProfileStatus(next?'ready':'missing');setLoading(false);},[]);
+  const updateProfile=useCallback(next=>{++generations.current.profile;if(next&&!isOwnTutorProfile(next,user?.id)){setProfile(null);setProfileStatus('error');}else{setProfile(next);setProfileStatus(next?'ready':'missing');}setLoading(false);},[user?.id]);
 
   useEffect(()=>{
     if(!user?.id)return;
-    void loadProfile();void loadResources();void loadAnnouncements();
-    const profileChannel=supabase.channel(`tutor-profile-${user.id}`).on('postgres_changes',{event:'*',schema:'public',table:'tutor_profiles',filter:`user_id=eq.${user.id}`},loadProfile).subscribe();
-    const resourceChannel=supabase.channel(`tutor_resources:${user.id}`).on('postgres_changes',{event:'*',schema:'public',table:'resources',filter:`tutor_id=eq.${user.id}`},loadResources).subscribe();
+    void loadProfile();void loadAnnouncements();
+    let timer;
+    const refresh=()=>{clearTimeout(timer);timer=setTimeout(()=>void loadProfile(),200);};
+    const channel=supabase.channel(`tutor-profile-${user.id}`).on('postgres_changes',{event:'*',schema:'public',table:'tutor_profiles',filter:`user_id=eq.${user.id}`,select:['id']},refresh).subscribe();
     return ()=>{
-      for(const key of Object.keys(generations.current))++generations.current[key];
-      supabase.removeChannel(profileChannel);supabase.removeChannel(resourceChannel);
+      clearTimeout(timer);
+      ++generations.current.profile;++generations.current.announcements;
+      supabase.removeChannel(channel);
     };
-  },[user?.id,loadAnnouncements,loadProfile,loadResources]);
+  },[user?.id,loadAnnouncements,loadProfile]);
+
+  useEffect(()=>{
+    if(!user?.id)return;
+    void loadResources();
+    let timer;
+    const refresh=()=>{clearTimeout(timer);timer=setTimeout(()=>void loadResources(),200);};
+    const channel=supabase.channel(`tutor_resources:${user.id}`).on('postgres_changes',{event:'*',schema:'public',table:'resources',filter:`tutor_id=eq.${user.id}`,select:['id']},refresh).subscribe();
+    return ()=>{
+      clearTimeout(timer);++generations.current.resources;
+      supabase.removeChannel(channel);
+    };
+  },[user?.id,loadResources]);
+
+  const goToResourcePage=next=>{if(Number.isInteger(next)&&next>=0&&next!==resourcePage){setResourcesStatus('loading');setResourcePage(next);}};
 
   const handleDelete = async (id) => {
     if (!confirm('Are you sure you want to delete this resource? This action cannot be undone.')) return;
@@ -279,11 +302,12 @@ function TutorWorkspace({user,checkUser}) {
         {/* Upload Resource (template system) */}
         {activeSection === 'upload' && (
           <div className="mb-6 space-y-4">
-            <ResourceTemplateUploader
+            <div className="flex justify-end"><Button type="button" size="sm" variant="outline" onClick={loadResources} disabled={resourcesStatus==='loading'}>Refresh uploads</Button></div>
+              <ResourceTemplateUploader
               user={user}
-              onUploaded={loadResources}
+              onUploaded={()=>{if(resourcePage>0)goToResourcePage(0);else void loadResources();}}
             />
-            {resourcesStatus==='loading'?<p role="status">Loading uploaded resources…</p>:resourcesStatus==='error'?<div role="alert"><p>Uploaded resources could not load.</p><Button variant="outline" onClick={loadResources}>Retry resources</Button></div>:<ResourcesList resources={resources} onDelete={handleDelete} />}
+            {resourcesStatus==='loading'?<p role="status">Loading uploaded resources…</p>:resourcesStatus==='error'?<div role="alert"><p>Uploaded resources could not load.</p><Button variant="outline" onClick={loadResources}>Retry resources</Button></div>:<ResourcesList resources={resources} capped={resourcesCapped} page={resourcePage} onPage={goToResourcePage} onDelete={handleDelete} />}
           </div>
         )}
 
@@ -373,10 +397,10 @@ function TutorWorkspace({user,checkUser}) {
             <h2 className="font-playfair text-xl font-bold">Resource activity</h2>
             {resourcesStatus==='loading'?<p role="status">Loading resource activity…</p>:resourcesStatus==='error'?<div role="alert" className="space-y-2"><p>Resource activity could not load. Totals are currently unavailable.</p><Button variant="outline" size="sm" onClick={loadResources}>Retry resources</Button></div>:<div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
-                { label: 'Total Uploads', value: resources.length },
+                { label: resourcesCapped?'Latest Uploads':'Total Uploads', value: resources.length },
                 { label: 'Premium Resources', value: resources.filter(r => r.is_premium).length },
                 { label: 'Free Resources', value: resources.filter(r => !r.is_premium).length },
-                { label: 'Total Downloads', value: resources.reduce((sum, r) => sum + (Number(r.download_count) || 0), 0) },
+                { label: resourcesCapped?'Downloads in sample':'Total Downloads', value: resources.reduce((sum, r) => sum + (Number(r.download_count) || 0), 0) },
               ].map(({ label, value }) => (
                 <Card key={label} className="border-border">
                   <CardContent className="pt-5 pb-4 text-center">
@@ -387,6 +411,7 @@ function TutorWorkspace({user,checkUser}) {
               ))}
             </div>}
 
+            {resourcesStatus==='ready'&&resourcesCapped&&<p className="text-xs text-muted-foreground">Showing the latest 200 uploads. These figures describe this sample, not your complete history.</p>}
             {/* Tutor Pro upsell */}
             {profile&&!premLoading&&!premError&&(!isPremium||isOnTrial)&&(
               <div className="bg-gradient-to-r from-primary/10 to-green-dark/10 border border-primary/20 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center gap-4">
@@ -412,14 +437,16 @@ function TutorWorkspace({user,checkUser}) {
 }
 
 // ---- Sub-component: Resources List ----
-function ResourcesList({ resources, onDelete }) {
-  if (resources.length === 0) return null;
+function ResourcesList({ resources, capped, page, onPage, onDelete }) {
+  if (resources.length === 0 && page===0) return null;
   return (
     <Card className="border-border">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base font-playfair">My Uploaded Resources ({resources.length})</CardTitle>
+        <CardTitle className="text-base font-playfair">My Uploaded Resources ({resources.length} on page {page+1})</CardTitle>
       </CardHeader>
       <CardContent>
+        {(capped||page>0)&&<p className="text-xs text-muted-foreground mb-3">Showing your uploads in pages of up to 200, newest first.</p>}
+        {!resources.length&&<p className="text-sm text-muted-foreground">No uploads on this page.</p>}
         <div className="space-y-2">
           {resources.map(r => (
             <div key={r.id} className="flex items-center gap-3 p-3 rounded-xl bg-muted/40 hover:bg-muted transition-colors">
@@ -451,6 +478,7 @@ function ResourcesList({ resources, onDelete }) {
             </div>
           ))}
         </div>
+        {(capped||page>0)&&<nav aria-label="Resource pages" className="flex flex-wrap gap-2 mt-4"><Button type="button" variant="outline" disabled={page===0} onClick={()=>onPage(page-1)}>Previous page</Button><Button type="button" variant="outline" disabled={!capped} onClick={()=>onPage(page+1)}>Next page</Button></nav>}
       </CardContent>
     </Card>
   );

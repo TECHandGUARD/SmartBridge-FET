@@ -30,6 +30,8 @@ const assert=require('node:assert/strict');
     data=tutorProfile;
     if(req.method()==='PATCH') {
       savedProfiles.push(req.postDataJSON());
+      assert.ok(!('sace_number' in req.postDataJSON()),'Approved registration cannot be overwritten by profile editor');
+      assert.ok(!url.searchParams.get('select').includes('*'));
       assert.equal(url.searchParams.get('user_id'),'eq.'+profile.id);
       if(failProfileSave) {failProfileSave=false;status=503;data={message:'Profile save temporarily unavailable'};}
       else {tutorProfile={...tutorProfile,...req.postDataJSON()};data=tutorProfile;}
@@ -119,6 +121,7 @@ const assert=require('node:assert/strict');
   await page.getByRole('main').getByRole('link',{name:/Student Opportunities/}).waitFor();
   await menu.getByRole('link',{name:'My Profile & Reviews',exact:true}).click();
   await page.getByText('Edit My Profile',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('SACE Registration Number',{exact:true}).getAttribute('readonly'),'');
   await page.getByLabel('One-on-One Rate (ZAR / Hour)').fill('1200.50');
   await page.getByLabel('Mathematics (R/hour)').fill('20');
   await page.getByRole('checkbox',{name:/Offer a free 30-minute/}).check();

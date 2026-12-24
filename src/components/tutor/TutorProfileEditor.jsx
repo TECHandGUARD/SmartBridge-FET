@@ -1,3 +1,4 @@
+import {TUTOR_PROFILE_EDITOR_FIELDS,isOwnTutorProfile} from '@/lib/tutor-workspace-projections';
 import { parseTutorRate, rateLabel } from '@/lib/tutor-pricing';
 import { tutorDraftKey, createTutorDraft, readTutorDraft } from '@/lib/tutor-profile-draft';
 import ReleaseGate from '@/components/operations/ReleaseGate';
@@ -153,7 +154,7 @@ export default function TutorProfileEditor({
     /** @type {Record<string, string>} */
     const errors = {};
     const saceRegex = new RegExp(config.validation?.saceRegex || DEFAULT_CONFIG.validation.saceRegex);
-    if (form.sace_number && !saceRegex.test(form.sace_number)) {
+    if (!profile?.is_verified && form.sace_number && !saceRegex.test(form.sace_number)) {
       errors.sace_number = 'Invalid SACE number (10-12 digits)';
     }
     if (Number.isNaN(parseTutorRate(form.session_price_per_hour))) {
@@ -165,7 +166,7 @@ export default function TutorProfileEditor({
     }
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
-  }, [form, config.validation]);
+  }, [form, config.validation, profile?.is_verified]);
   useEffect(() => {
     validateForm();
   }, [form.sace_number, form.session_price_per_hour, validateForm]);
@@ -252,23 +253,7 @@ export default function TutorProfileEditor({
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [isDirty]);
-  useEffect(() => {
-    if (!profile?.id) return;
-    const channel = supabase.channel('tutor_profile_updates').on('postgres_changes', {
-      event: 'UPDATE',
-      schema: 'public',
-      table: 'tutor_profiles',
-      filter: `id=eq.${profile.id}`
-    }, payload => {
-      if (payload.new && onProfileUpdate) {
-        onProfileUpdate(payload.new);
-        toast.info('Profile updated from another session');
-      }
-    }).subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [profile?.id, onProfileUpdate]);
+  // The dashboard owns the scoped invalidation subscription; never hydrate from a raw Realtime payload.
   const logActivity = async (eventType, description, metadata = {}) => {
     try {
       await supabase.from('activity_log').insert({
@@ -443,6 +428,7 @@ export default function TutorProfileEditor({
   };
   const handleSave = async () => {
     if (saveInFlight.current || !validateForm()) return;
+    if(!isOwnTutorProfile(profile,user?.id)){setError('Your tutor profile could not be verified. Refresh and try again.');return;}
     const hourlyPrice = parseTutorRate(form.session_price_per_hour);
     const groupPrice = parseTutorRate(form.group_session_price);
     const subjectRates = Object.fromEntries(Object.entries(form.subject_rates)
@@ -457,7 +443,7 @@ export default function TutorProfileEditor({
         institution: form.institution,
         study_field: form.study_field,
         study_year: form.study_year || null,
-        sace_number: form.sace_number || null,
+        ...(!profile?.is_verified?{sace_number:form.sace_number||null}:{}),
         subjects: form.subjects,
         grades: form.grades,
         qualifications: form.qualifications,
@@ -477,8 +463,8 @@ export default function TutorProfileEditor({
         updated_at: new Date().toISOString()
       };
       const { data: updatedProfile, error: updateError } = await supabase.from('tutor_profiles')
-        .update(updateData).eq('id', profile.id).eq('user_id', user.id).select('*').single();
-      if (updateError || !updatedProfile) throw updateError || new Error('Profile was not saved. Please retry.');
+        .update(updateData).eq('id', profile.id).eq('user_id', user.id).select(TUTOR_PROFILE_EDITOR_FIELDS).single();
+      if (updateError || !isOwnTutorProfile(updatedProfile,user.id,profile.id)) throw updateError || new Error('Profile save could not be verified. Please refresh and retry.');
       onProfileUpdate(updatedProfile);
       clearDraft();
       await logActivity('profile_updated', 'Updated tutor profile', {
@@ -681,7 +667,8 @@ export default function TutorProfileEditor({
           <div className="space-y-1.5">
             <Label className="text-xs">SACE Registration Number</Label>
             <p className="text-xs text-muted-foreground">Registration details are separate from SmartBridge account approval.</p>
-            <Input placeholder="e.g. 20012345678 (10-12 digits - leave blank if student tutor)" value={form.sace_number} onChange={e => handleFormChange(prev => ({
+            {profile?.is_verified&&<p className="text-xs text-muted-foreground">Registration changes on an approved profile require a separate review. Contact SmartBridge support.</p>}
+            <Input aria-label="SACE Registration Number" readOnly={profile?.is_verified===true} placeholder="e.g. 20012345678 (10-12 digits - leave blank if student tutor)" value={form.sace_number} onChange={e => handleFormChange(prev => ({
             ...prev,
             sace_number: e.target.value
           }))} className={`font-mono ${validationErrors.sace_number ? 'border-red-500' : ''}`} />
