@@ -12,6 +12,12 @@ function ok(result){if(result.error)throw new Error('Local API request failed: '
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 (async()=>{try{
  fs.cpSync(path.resolve('supabase'),path.join(root,'supabase'),{recursive:true});
+ // The repository's historical COO cron migration contains a hosted callback.
+ // Neutralize only that URL in this disposable copy before any local services start.
+ const cronFile=path.join(root,'supabase','migrations','20261025220000_coo_autonomous_schedule_and_reporting.sql');
+ const cronSql=fs.readFileSync(cronFile,'utf8');const hostedCallback='https://bbhrnidzjeccggununzq.supabase.co/functions/v1/coo-tutor-onboarding';
+ assert.equal(cronSql.split(hostedCallback).length,2,'Review changed scheduler fixture before starting services');
+ fs.writeFileSync(cronFile,cronSql.replace(hostedCallback,'http://127.0.0.1:9/disabled-in-local-tests'));
  const config=path.join(root,'supabase/config.toml');
  fs.appendFileSync(config,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
  await command(['start','--exclude','studio,imgproxy,postgres-meta,logflare,vector,supavisor']);
