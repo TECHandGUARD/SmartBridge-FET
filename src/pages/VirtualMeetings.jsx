@@ -2,7 +2,7 @@ import {ArrowLeft,CalendarDays,Mail,ShieldCheck,Users,Video} from 'lucide-react'
 import {CallButton} from '@/components/live/CallStudio';
 import {clearMeetingReturn} from '@/lib/meeting-navigation';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {Link,useParams} from 'react-router-dom';
+import {Link,useLocation,useParams} from 'react-router-dom';
 import {useAuth} from '@/lib/AuthContext';
 import {supabase} from '@/lib/supabaseClient';
 import {dispatchMeetingNotifications} from '@/lib/action-notifications';
@@ -15,6 +15,8 @@ const formatTime=value=>new Intl.DateTimeFormat('en-ZA',{dateStyle:'medium',time
 const initialStart=()=>new Date(Date.now()+2*3600000+15*60000).toISOString().slice(0,16);
 export default function VirtualMeetings(){const {user}=useAuth();const {meetingId}=useParams();return user?.id?<MeetingWorkspace key={user.id+':'+(meetingId||'list')} user={user} meetingId={meetingId}/>:null;}
 function MeetingWorkspace({user,meetingId}){
+  const {hash}=useLocation();
+  useEffect(()=>{if(meetingId||!['#instant-calls','#scheduled-meetings'].includes(hash))return;const frame=requestAnimationFrame(()=>document.getElementById(hash.slice(1))?.scrollIntoView({block:'start'}));return()=>cancelAnimationFrame(frame);},[hash,meetingId]);
   useEffect(()=>{if(meetingId)clearMeetingReturn('/meetings/'+meetingId);},[meetingId]);
   const [meetings,setMeetings]=useState([]),[meeting,setMeeting]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [form,setForm]=useState({title:'',purpose:'parent_support',agenda:'',starts:initialStart(),duration:'30',emails:''});
@@ -80,14 +82,14 @@ function MeetingWorkspace({user,meetingId}){
     <header className="studio-page-header"><div><Link to="/meetings" className="studio-back">{meetingId&&<ArrowLeft size={16} aria-hidden="true"/>}Virtual meetings</Link><span className="studio-eyebrow">SmartBridge conversations</span><h1>{meetingId?meeting?.title||'Private virtual meeting':'A space to connect.'}</h1><p>Parent support, tutor reflection and professional development. Thoughtful conversations, together in one private space.</p></div><span className="studio-badge"><ShieldCheck size={16} aria-hidden="true"/> Free · Invitation only</span></header>
     {error&&<p role="alert" className="studio-alert mb-4">{error}</p>}
     {notice&&<p role="status" className="studio-status mb-4"><Mail size={18} aria-hidden="true"/>{notice}</p>}
-    {!meetingId&&user&&<InstantAdultCalls user={user}/>}
+    {!meetingId&&user&&<div id="instant-calls" className="scroll-mt-24"><InstantAdultCalls user={user}/></div>}
     {meetingId?loading?<p role="status" className="studio-panel">Loading meeting…</p>:!meeting?<CallButton onClick={()=>load(true)}>Retry meeting access</CallButton>:<>
       <section className="studio-meeting-info space-y-3">
         <div className="flex flex-wrap items-center gap-3 text-xs"><span className="studio-badge"><CalendarDays size={14} aria-hidden="true"/>{formatTime(meeting.starts_at)} (SAST)</span><span className="text-muted-foreground">Status: {meeting.status} · Your invitation: {response(meeting)}</span></div>
         <details className="studio-settings"><summary>Meeting details · {meeting.participants.length} participants</summary><div className="studio-settings-body space-y-3"><p className="text-sm font-semibold">{PURPOSES[meeting.purpose]}</p><p className="studio-note">{formatTime(meeting.starts_at)} – {formatTime(meeting.ends_at)} (SAST)</p>{meeting.agenda&&<p className="whitespace-pre-wrap text-sm leading-relaxed">{meeting.agenda}</p>}<p className="studio-note">Invitees can first join from the scheduled start until five minutes afterwards.</p><ul className="studio-people">{meeting.participants.map(p=><li className="studio-person" key={p.user_id}><span className="studio-person-avatar" aria-hidden="true">{(p.full_name||'P').slice(0,1)}</span><span>{p.full_name||'Participant'}{p.user_id===meeting.host_id?' · Host':''}<small>{p.role.replaceAll('_',' ')} · {p.response}</small></span></li>)}</ul></div></details>
         {meeting.host_id!==user.id&&meeting.status==='scheduled'&&<div className="flex flex-wrap gap-2">{response(meeting)!=='accepted'&&<CallButton variant="primary" disabled={busy} onClick={()=>act(meeting.id,'accepted')}>Accept invitation</CallButton>}{response(meeting)!=='declined'&&<CallButton disabled={busy} onClick={()=>act(meeting.id,'declined')}>Decline invitation</CallButton>}</div>}
       </section><MeetingRoom meeting={meeting} user={user} onRefresh={()=>load(true)}/>
-    </>:<div className={canCreate?'studio-meetings-layout':'space-y-5'}>
+    </>:<div id="scheduled-meetings" className={(canCreate?'studio-meetings-layout':'space-y-5')+' scroll-mt-24'}>
       {canCreate?<form onSubmit={create} className="studio-panel studio-form space-y-4"><fieldset disabled={busy} className="space-y-4"><div><span className="studio-eyebrow">Make time for a conversation</span><h2>Request a meeting</h2><p className="studio-panel-intro">Bring parents, tutors or administrators together. We’ll send the invitations and reminders for you.</p></div>
         <div className="grid gap-4 sm:grid-cols-2"><label className="space-y-1 text-sm">Meeting title<input required minLength={3} maxLength={120} value={form.title} onChange={e=>setForm({...form,title:e.target.value})} className="block w-full" placeholder="Give your conversation a name"/></label>
         <label className="space-y-1 text-sm">Meeting purpose<select aria-label="Meeting purpose" value={form.purpose} onChange={e=>setForm({...form,purpose:e.target.value})} className="block w-full">{Object.entries(PURPOSES).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>

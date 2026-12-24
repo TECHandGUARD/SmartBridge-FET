@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
+import {withTimeout} from '@/lib/auth-utils';
 
 const codePattern = /^\d{6}$/;
 function result(response) {
@@ -30,12 +31,18 @@ function AuthenticatorSetup({ accountId }) {
 
   const read = useCallback(async () => {
     if (!active.current) throw new Error('Page closed');
-    const identity = result(await supabase.auth.getUser());
+    const identity = result(await withTimeout(supabase.auth.getUser()));
     if (!active.current || identity.user?.id !== accountId) throw new Error('Session changed');
-    const factors = result(await supabase.auth.mfa.listFactors());
-    const assurance = result(await supabase.auth.mfa.getAuthenticatorAssuranceLevel());
+    const factors = result(await withTimeout(supabase.auth.mfa.listFactors()));
+    const assurance = result(await withTimeout(supabase.auth.mfa.getAuthenticatorAssuranceLevel()));
+    let security=null;
+    try {
+      const response=await withTimeout(supabase.rpc('admin_assurance_status'));
+      if(!response.error&&typeof response.data?.required==='boolean'&&typeof response.data?.verified==='boolean')security=response.data;
+    } catch { /* do not conflate Auth factors with protected database assurance */ }
     if (!active.current) throw new Error('Page closed');
-    return { factors: factors.all.filter(f => f.factor_type === 'totp'), level: assurance.currentLevel };
+    if(!Array.isArray(factors?.all)||!['aal1','aal2',null].includes(assurance?.currentLevel??null))throw Error('Authenticator state unavailable');
+    return { factors: factors.all.filter(f => f.factor_type === 'totp'), level: assurance.currentLevel, security };
   }, [accountId]);
   const run = useCallback(async (action, failMessage) => {
     if (running.current) return;
@@ -56,12 +63,12 @@ function AuthenticatorSetup({ accountId }) {
   const factors = snapshot?.factors || [];
   const verified = factors.filter(f => f.status === 'verified');
   const incomplete = factors.filter(f => f.status !== 'verified' && f.id !== pending?.id);
-  const canEnroll = !!snapshot && (!verified.length || snapshot.level === 'aal2') && !pending;
+  const canEnroll = !!snapshot?.security && (!verified.length || snapshot.level === 'aal2'&&snapshot.security.verified===true) && !pending;
 
   const enroll = () => run(async () => {
     const now = await read();
-    if (now.factors.some(f => f.status === 'verified') && now.level !== 'aal2') throw new Error('Verify first');
-    const setup = result(await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: name.trim() }));
+    if (!now.security || now.factors.some(f => f.status === 'verified') && (now.level !== 'aal2'||now.security.verified!==true)) throw new Error('Verify first');
+    const setup = result(await withTimeout(supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: name.trim() })));
     const qr = setup.totp.qr_code;
     // Only an inline image supplied by Auth; never load an external QR service.
     if (typeof qr !== 'string' || !qr.startsWith('data:image/svg+xml')) throw new Error('Invalid QR');
@@ -70,14 +77,15 @@ function AuthenticatorSetup({ accountId }) {
 
   const verify = (factorId) => run(async () => {
     await read();
-    try { result(await supabase.auth.mfa.challengeAndVerify({ factorId, code })); }
+    try { result(await withTimeout(supabase.auth.mfa.challengeAndVerify({ factorId, code }))); }
     finally { if (active.current) setCode(''); }
     if (active.current) { setPending(null); setSelected(''); }
     const next = await read();
     if (next.level !== 'aal2' || !next.factors.some(f => f.id === factorId && f.status === 'verified')) throw new Error('Verification not confirmed');
     if (active.current) {
       setSnapshot(next); setPending(null); setCode(''); setSelected(''); setRemove('');
-      setCheckedFactor(factorId); setNotice(`${next.factors.find(f => f.id === factorId)?.friendly_name || 'Authenticator'} verified for this session.`);
+      if(next.security?.verified===true){setCheckedFactor(factorId);setNotice('SmartBridge server confirmed the authenticator for this session.');}
+      else{setCheckedFactor('');setNotice('The Auth service accepted the code. SmartBridge protected-session verification is not confirmed yet; refresh status before finance or security changes.');}
     }
   }, 'Could not verify the code. Check your device time and enter a fresh six-digit code.');
 
@@ -85,7 +93,7 @@ function AuthenticatorSetup({ accountId }) {
     const now = await read();
     const factor = now.factors.find(f => f.id === factorId);
     if (!factor || factor.status === 'verified') throw new Error('Not incomplete');
-    result(await supabase.auth.mfa.unenroll({ factorId }));
+    result(await withTimeout(supabase.auth.mfa.unenroll({ factorId })));
     if (active.current) { setPending(null); setCode(''); setRemove(''); }
     const next = await read();
     if (active.current) { setSnapshot(next); setNotice('Incomplete setup removed.'); }
@@ -95,9 +103,9 @@ function AuthenticatorSetup({ accountId }) {
     const now = await read();
     const current = now.factors.filter(f => f.status === 'verified');
     // Deliberately require a different tested factor in this tab; never offer last-factor removal.
-    if (now.level !== 'aal2' || current.length < 2 || checkedFactor === factorId ||
+    if (now.level !== 'aal2' || now.security?.verified!==true || current.length < 2 || checkedFactor === factorId ||
         !current.some(f => f.id === checkedFactor) || !current.some(f => f.id === factorId)) throw new Error('Backup required');
-    result(await supabase.auth.mfa.unenroll({ factorId }));
+    result(await withTimeout(supabase.auth.mfa.unenroll({ factorId })));
     const next = await read();
     if (active.current) { setSnapshot(next); setRemove(''); setCheckedFactor(''); setNotice('Authenticator removed. Verify your remaining device and set up a replacement.'); }
   }, 'Could not remove this authenticator. Check your backup and refresh before retrying.');
@@ -110,7 +118,8 @@ function AuthenticatorSetup({ accountId }) {
 
   return <div className="space-y-4">
     <Card><CardHeader><CardTitle>Current session</CardTitle></CardHeader><CardContent className="space-y-3">
-      <p>{snapshot ? (snapshot.level === 'aal2' ? 'Second factor verified' : 'Signed in. SmartBridge authenticator not yet verified for this session.') : 'Authenticator status unavailable'}</p>
+      <p className="font-medium">{snapshot?.security?.verified===true&&snapshot.level==='aal2'?'SmartBridge protected session verified':snapshot?.security===null||!snapshot?'Protected-session verification unavailable':snapshot.level==='aal2'?'Authenticator code accepted by Auth; protected-session verification not confirmed':'Signed in. SmartBridge authenticator not yet verified for this session.'}</p>
+      <p className="text-sm"><strong>{snapshot?.security?.required===true?'Second factor required.':snapshot?.security?.required===false?'Setup only.':'Enforcement status unavailable.'}</strong> {snapshot?.security?.required===false?'Google sign-in will not automatically ask for your SmartBridge authenticator code while global enforcement is off. Verify the device here first.':snapshot?.security?.required===true?'Verify your registered authenticator before entering the protected admin workspace.':'Refresh the protected status before making security changes.'}</p>
       <p className="text-sm text-muted-foreground">{verified.length} verified authenticator{verified.length === 1 ? '' : 's'} on this account. Before mandatory enforcement, use two independent devices and test both after signing in again.</p>
       <Button variant="outline" onClick={refresh} disabled={busy || !!pending}>Refresh status</Button>
       {notice && <p role="status" className="text-sm">{notice}</p>}
@@ -129,7 +138,7 @@ function AuthenticatorSetup({ accountId }) {
         <ul className="space-y-2">
           {verified.map(f => <li key={f.id} className="rounded-md border p-3">
             <p className="break-words text-sm">{f.friendly_name || 'Authenticator'}</p>
-            {verified.length > 1 && snapshot.level === 'aal2' && checkedFactor && checkedFactor !== f.id &&
+            {verified.length > 1 && snapshot.level === 'aal2' && snapshot.security?.verified===true && checkedFactor && checkedFactor !== f.id &&
               (remove === f.id ? <div className="mt-2 space-y-2">
                 <p className="text-sm">Remove only if you can still use your other device.</p>
                 <Button variant="destructive" size="sm" onClick={() => removeVerified(f.id)} disabled={busy}>Confirm remove device</Button>{' '}
@@ -141,7 +150,7 @@ function AuthenticatorSetup({ accountId }) {
     <Card><CardHeader><CardTitle>Add an authenticator</CardTitle></CardHeader><CardContent className="space-y-3">
       {!pending && <>
         <p className="text-sm text-muted-foreground">Use an authenticator app, preferably on a separate device for your backup. Never share setup keys, QR codes or one-time codes.</p>
-        {verified.length > 0 && snapshot?.level !== 'aal2' && <p className="text-sm">Verify an existing device above first.</p>}
+        {verified.length > 0 && (snapshot?.level !== 'aal2'||snapshot.security?.verified!==true) && <p className="text-sm">Verify an existing device above first.</p>}
         <label htmlFor="device-name" className="text-sm font-medium">Device nickname</label>
         <Input id="device-name" value={name} onChange={e => setName(e.target.value)} maxLength={40} disabled={busy || !canEnroll} placeholder="Primary phone or backup device" />
         <Button onClick={enroll} disabled={!canEnroll || !name.trim() || busy}>Start setup</Button>
@@ -166,17 +175,13 @@ function AuthenticatorSetup({ accountId }) {
 
 export default function AdminSecurity() {
   const { user, signOut } = useAuth();
-  const [enforcement, setEnforcement] = useState(null);
-  useEffect(() => { let alive = true; Promise.resolve(supabase.rpc('admin_assurance_status')).then(({data,error}) => { if (alive && !error && typeof data?.required === 'boolean') setEnforcement(data.required); }).catch(() => {}); return () => { alive = false; }; }, [user?.id]);
   return <main className="mx-auto max-w-3xl space-y-4 px-4 py-6 sm:py-10">
     <div className="flex flex-wrap items-center justify-between gap-2"><Link to="/admin" className="text-sm font-semibold text-primary underline">Back to admin workspace</Link><Button variant="outline" size="sm" onClick={signOut}>Sign out</Button></div>
     <div className="space-y-2">
       <h1 className="flex items-center gap-2 text-2xl font-bold"><ShieldCheck aria-hidden="true" /> Administrator security</h1>
       <p className="text-muted-foreground">Authenticator setup and verification</p>
     </div>
-    <div className="rounded-lg border border-amber-500/50 p-4 text-sm">
-      <strong>{enforcement === true ? 'Second factor required.' : enforcement === false ? 'Setup only.' : 'Security status unavailable.'}</strong> {enforcement === true ? 'Verify a registered authenticator before accessing the admin workspace.' : enforcement === false ? 'Admin enforcement is not enabled yet. Google sign-in will not automatically ask for your SmartBridge code while enforcement is off.' : 'Return to the workspace only after the security check succeeds.'} Keep two independent devices and confirm each works from a fresh sign-in. Contact the account owner if both are lost; there is no recovery-code or password-only bypass promised here.
-    </div>
+    <div className="rounded-lg border border-amber-500/50 p-4 text-sm">Keep two independent devices and confirm each works from a fresh sign-in before mandatory enforcement. On a separate device, privately scan the QR code in Google Authenticator; on the same phone, use the manual setup key. Never send a setup key, QR code or six-digit code to anyone. There is no password-only bypass or issued recovery code promised here.</div>
     {user?.id && <AuthenticatorSetup key={user.id} accountId={user.id} />}
   </main>;
 }

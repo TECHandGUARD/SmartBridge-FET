@@ -52,6 +52,9 @@ jobs:
       - run: node tests/browser-booking-query-stability.cjs
       - run: node tests/browser-lesson-draft-safety.cjs
       - run: node tests/browser-study-assistant-safety.cjs
+      - run: node tests/browser-hub-role-navigation.cjs
+      - run: node tests/browser-personal-study-planner.cjs
+      - run: node tests/browser-admin-security-status.cjs
       - run: node tests/browser-account-deletion-reliability.cjs
       - run: node tests/browser-admin-announcement-integrity.cjs
       - run: node tests/browser-admin-snapshot.cjs
