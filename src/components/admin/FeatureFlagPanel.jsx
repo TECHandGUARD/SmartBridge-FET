@@ -1,15 +1,17 @@
-import { useState, useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { featureAccessQueryKey } from '@/hooks/useFeatureFlags';
-import { supabase } from '@/lib/supabaseClient';
-import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
-import { Loader2, Lock, Unlock, Plus, X, ChevronDown, ChevronUp } from 'lucide-react';
-import { toast } from 'sonner';
+import {useState,useEffect,useRef,useCallback} from 'react';
+import {useQueryClient} from '@tanstack/react-query';
+import {featureAccessQueryKey} from '@/hooks/useFeatureFlags';
+import {useAuth} from '@/lib/AuthContext';
+import {supabase} from '@/lib/supabaseClient';
+import {withTimeout} from '@/lib/auth-utils';
+import {Card,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
+import {Button} from '@/components/ui/button';
+import {Input} from '@/components/ui/input';
+import {Badge} from '@/components/ui/badge';
+import {Switch} from '@/components/ui/switch';
+import {Label} from '@/components/ui/label';
+import {Loader2,Lock,Unlock,Plus,X} from 'lucide-react';
+import {toast} from 'sonner';
 const DEFAULT_FEATURES = [{
   feature_key: 'quiz',
   label: 'Practice Quizzes',
@@ -76,244 +78,92 @@ const DEFAULT_FEATURES = [{
   description: 'Allow users to upgrade to premium',
   is_enabled: true
 }];
-export default function FeatureFlagPanel() {
-  const queryClient = useQueryClient();
-  const [flags, setFlags] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(null);
-  const [expandedKey, setExpandedKey] = useState(null);
-  const [newEmailInputs, setNewEmailInputs] = useState({});
-  const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
-  useEffect(() => {
-    loadFlags();
-  }, []);
-  const loadFlags = async () => {
-    setLoading(true);
-    try {
-      const {
-        data: existing,
-        error
-      } = await supabase.from('feature_toggles').select('*');
-      if (error) throw error;
-      const merged = DEFAULT_FEATURES.map(def => {
-        const found = existing?.find(e => e.feature_key === def.feature_key);
-        if (found) {
-          return {
-            ...def,
-            ...found
-          };
-        }
-        return def;
-      });
-      existing?.forEach(e => {
-        if (!merged.find(m => m.feature_key === e.feature_key)) {
-          merged.push(e);
-        }
-      });
-      setFlags(merged);
-    } catch (err) {
-      console.error('Failed to load feature flags:', err);
-      toast.error(`Failed to load: ${err.message}`);
-    } finally {
-      setLoading(false);
-    }
-  };
-  const saveFlag = async flag => {
-    setSaving(flag.feature_key);
-    try {
-      let result;
-      if (flag.id) {
-        const {
-          data,
-          error
-        } = await supabase.from('feature_toggles').update({
-          is_enabled: flag.is_enabled,
-          locked_message: flag.locked_message,
-          disabled_for_emails: flag.disabled_for_emails || [],
-          enabled_for_emails: flag.enabled_for_emails || [],
-          updated_at: new Date().toISOString()
-        }).eq('id', flag.id).select().single();
-        if (error) throw error;
-        result = data;
-      } else {
-        const {
-          data,
-          error
-        } = await supabase.from('feature_toggles').insert({
-          feature_key: flag.feature_key,
-          label: flag.label,
-          description: flag.description,
-          is_enabled: flag.is_enabled,
-          locked_message: flag.locked_message || '',
-          disabled_for_emails: flag.disabled_for_emails || [],
-          enabled_for_emails: flag.enabled_for_emails || [],
-          created_at: new Date().toISOString()
-        }).select().single();
-        if (error) throw error;
-        result = data;
-      }
-      setFlags(prev => prev.map(f => f.feature_key === flag.feature_key ? {
-        ...flag,
-        id: result.id
-      } : f));
-      void queryClient.invalidateQueries({ queryKey: featureAccessQueryKey });
-      toast.success(`Saved settings for ${flag.label}`);
-    } catch (err) {
-      console.error('Failed to save feature flag:', err);
-      toast.error(`Failed to save: ${err.message}`);
-    } finally {
-      setSaving(null);
-    }
-  };
-  const toggleFlag = featureKey => {
-    const flag = flags.find(f => f.feature_key === featureKey);
-    void saveFlag({ ...flag, is_enabled: flag.is_enabled === false });
-  };
-  const updateMessage = (featureKey, msg) => {
-    setFlags(prev => prev.map(f => f.feature_key === featureKey ? {
-      ...f,
-      locked_message: msg
-    } : f));
-  };
-  const addEmail = (featureKey, field) => {
-    const inputKey = `${featureKey}_${field}`;
-    const email = (newEmailInputs[inputKey] || '').trim().toLowerCase();
-    if (!email) return;
-    if (!email.includes('@')) {
-      toast.error('Please enter a valid email address');
-      return;
-    }
-    setFlags(prev => prev.map(f => {
-      if (f.feature_key !== featureKey) return f;
-      const list = f[field] || [];
-      if (list.includes(email)) return f;
-      return {
-        ...f,
-        [field]: [...list, email]
-      };
-    }));
-    setNewEmailInputs(prev => ({
-      ...prev,
-      [inputKey]: ''
-    }));
-  };
-  const removeEmail = (featureKey, field, email) => {
-    setFlags(prev => prev.map(f => {
-      if (f.feature_key !== featureKey) return f;
-      return {
-        ...f,
-        [field]: (f[field] || []).filter(e => e !== email)
-      };
-    }));
-  };
-  const saveOverrides = async featureKey => {
-    const flag = flags.find(f => f.feature_key === featureKey);
-    await saveFlag(flag);
-  };
-  if (loading) return <div className="flex items-center justify-center py-12">
-      <Loader2 className="w-6 h-6 animate-spin text-primary" />
-    </div>;
-  const enabledCount = flags.filter(f => f.is_enabled !== false).length;
-  const disabledCount = flags.length - enabledCount;
-  return <div className="space-y-4">
-      {}
-      <div className="flex gap-3 flex-wrap">
-        <Badge className="bg-green-100 text-green-700 px-3 py-1 text-sm gap-1.5">
-          <Unlock className="w-3.5 h-3.5" /> {enabledCount} Active
-        </Badge>
-        <Badge className="bg-red-100 text-red-700 px-3 py-1 text-sm gap-1.5">
-          <Lock className="w-3.5 h-3.5" /> {disabledCount} Locked
-        </Badge>
-      </div>
 
-      <div className="space-y-2">
-        {flags.map(flag => <Card key={flag.feature_key} className={`border transition-colors ${flag.is_enabled === false ? 'border-destructive/30 bg-destructive/5' : 'border-border'}`}>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="font-semibold text-sm">{flag.label}</p>
-                    {flag.is_enabled === false ? <Badge className="bg-red-100 text-red-600 text-xs gap-1"><Lock className="w-3 h-3" /> Locked</Badge> : <Badge className="bg-green-100 text-green-700 text-xs gap-1"><Unlock className="w-3 h-3" /> Active</Badge>}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-0.5">{flag.description}</p>
-                </div>
-                <div className="flex items-center gap-3 flex-shrink-0">
-                  {saving === flag.feature_key && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
-                  <Switch checked={flag.is_enabled !== false} onCheckedChange={() => toggleFlag(flag.feature_key)} disabled={saving !== null} />
-                  <button onClick={() => setExpandedKey(expandedKey === flag.feature_key ? null : flag.feature_key)} className="text-muted-foreground hover:text-foreground transition-colors p-1">
-                    {expandedKey === flag.feature_key ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              {}
-              {expandedKey === flag.feature_key && <div className="mt-4 pt-4 border-t border-border space-y-4">
-                  {}
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">Message shown to users when locked</Label>
-                    <div className="flex gap-2">
-                      <Input disabled={saving !== null} value={flag.locked_message || ''} onChange={e => updateMessage(flag.feature_key, e.target.value)} placeholder="e.g. This feature is temporarily unavailable for maintenance." className="text-xs" />
-                      <Button size="sm" variant="outline" onClick={() => saveFlag(flag)} disabled={saving !== null}>
-                        Save
-                      </Button>
-                    </div>
-                  </div>
-
-                  {}
-                  <div className="grid sm:grid-cols-2 gap-4">
-                    {}
-                    <div className="space-y-2">
-                      <Label className="text-xs text-destructive font-semibold">Block specific users (even if globally on)</Label>
-                      <div className="flex gap-1.5">
-                        <Input disabled={saving !== null} value={newEmailInputs[`${flag.feature_key}_disabled_for_emails`] || ''} onChange={e => setNewEmailInputs(prev => ({
-                    ...prev,
-                    [`${flag.feature_key}_disabled_for_emails`]: e.target.value
-                  }))} placeholder="user@email.com" className="text-xs h-8" onKeyDown={e => e.key === 'Enter' && addEmail(flag.feature_key, 'disabled_for_emails')} />
-                        <Button disabled={saving !== null} size="sm" variant="outline" className="h-8 px-2" onClick={() => addEmail(flag.feature_key, 'disabled_for_emails')}>
-                          <Plus className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {(flag.disabled_for_emails || []).map(email => <Badge key={email} variant="outline" className="text-xs gap-1 border-destructive/40 text-destructive">
-                            {email}
-                            <button type="button" disabled={saving !== null} aria-label={`Remove ${email} from the block list`} onClick={() => removeEmail(flag.feature_key, 'disabled_for_emails', email)}>
-                              <X className="w-3 h-3" />
-                            </button>
-                          </Badge>)}
-                      </div>
-                    </div>
-
-                    {}
-                    <div className="space-y-2">
-                      <Label className="text-xs text-green-700 font-semibold">Allow specific users (even if globally off)</Label>
-                      <div className="flex gap-1.5">
-                        <Input disabled={saving !== null} value={newEmailInputs[`${flag.feature_key}_enabled_for_emails`] || ''} onChange={e => setNewEmailInputs(prev => ({
-                    ...prev,
-                    [`${flag.feature_key}_enabled_for_emails`]: e.target.value
-                  }))} placeholder="user@email.com" className="text-xs h-8" onKeyDown={e => e.key === 'Enter' && addEmail(flag.feature_key, 'enabled_for_emails')} />
-                        <Button disabled={saving !== null} size="sm" variant="outline" className="h-8 px-2" onClick={() => addEmail(flag.feature_key, 'enabled_for_emails')}>
-                          <Plus className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {(flag.enabled_for_emails || []).map(email => <Badge key={email} variant="outline" className="text-xs gap-1 border-green-400 text-green-700">
-                            {email}
-                            <button type="button" disabled={saving !== null} aria-label={`Remove ${email} from the allow list`} onClick={() => removeEmail(flag.feature_key, 'enabled_for_emails', email)}>
-                              <X className="w-3 h-3" />
-                            </button>
-                          </Badge>)}
-                      </div>
-                    </div>
-                  </div>
-
-                  {}
-                  <Button size="sm" className="bg-primary gap-1.5" onClick={() => saveOverrides(flag.feature_key)} disabled={saving !== null}>
-                      {saving === flag.feature_key ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-                      Save User Overrides
-                    </Button>
-                </div>}
-            </CardContent>
-          </Card>)}
-      </div>
-    </div>;
+// Only Opportunities is wired end-to-end to FeatureAccessGate and restrictive
+// catalogue RLS in 20261119010000_secure_feature_access.sql. Do not present
+// unconnected rows as security controls or save a pretend lock.
+const supported=DEFAULT_FEATURES.find(f=>f.feature_key==='opportunities');
+const fields='id,feature_key,label,description,is_enabled,locked_message,disabled_for_emails,enabled_for_emails,updated_at';
+const normalizeEmail=raw=>raw.trim().toLowerCase();
+const emailLooksValid=value=>/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value)&&value.length<=254;
+function draftFrom(flag){return {locked_message:flag.locked_message||'',disabled_for_emails:[...(flag.disabled_for_emails||[])],enabled_for_emails:[...(flag.enabled_for_emails||[])]};}
+export default function FeatureFlagPanel(){
+ const {user}=useAuth();
+ return <FeatureControls key={(user?.id||'signed-out')+':'+(user?.role||'')} />;
+}
+function FeatureControls(){
+ const qc=useQueryClient();
+ const [flag,setFlag]=useState(null),[draft,setDraft]=useState(null);
+ const [state,setState]=useState('loading'),[saving,setSaving]=useState(false),[failure,setFailure]=useState('');
+ const [entries,setEntries]=useState({enabled_for_emails:'',disabled_for_emails:''});
+ const generation=useRef(0),mounted=useRef(false),writing=useRef(false);
+ useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;++generation.current;};},[]);
+ const load=useCallback(async()=>{
+  const version=++generation.current;setState('loading');setFailure('');
+  try{
+   const {data,error}=await withTimeout(supabase.from('feature_toggles').select(fields).eq('feature_key','opportunities').maybeSingle(),10000);
+   if(error||(data!==null&&(data?.feature_key!=='opportunities'||typeof data.is_enabled!=='boolean'||!data.id||
+    ![data.disabled_for_emails,data.enabled_for_emails].every(v=>v===null||Array.isArray(v)&&v.every(x=>typeof x==='string')))))throw new Error('Settings unavailable');
+   if(version!==generation.current)return;
+   const value=data||{...supported,locked_message:'',disabled_for_emails:[],enabled_for_emails:[]};
+   setFlag(value);setDraft(draftFrom(value));setState('ready');
+  }catch{if(version===generation.current){setFlag(null);setDraft(null);setState('error');}}
+ },[]);
+ useEffect(()=>{void load();return ()=>{++generation.current;};},[load]);
+ const save=async changes=>{
+  if(state!=='ready'||!flag||writing.current)return;
+  writing.current=true;setSaving(true);setFailure('');
+  try{
+   const update={...changes,updated_at:new Date().toISOString()};
+   let result;
+   if(flag.id){
+    let query=supabase.from('feature_toggles').update(update).eq('id',flag.id).eq('feature_key','opportunities');
+    query=flag.updated_at?query.eq('updated_at',flag.updated_at):query.is('updated_at',null);
+    result=await withTimeout(query.select(fields).maybeSingle(),10000);
+   }else{
+    result=await withTimeout(supabase.from('feature_toggles').insert({...supported,...draftFrom(flag),...update}).select(fields).single(),10000);
+   }
+   const {data,error}=result;
+   if(error||!data?.id||data.feature_key!=='opportunities'||Object.entries(changes).some(([k,v])=>JSON.stringify(data[k])!==JSON.stringify(v)))throw new Error('Settings not confirmed');
+   if(!mounted.current)return;
+   setFlag(data);setDraft(previous=>({...previous,...Object.fromEntries(Object.keys(changes).filter(k=>k in previous).map(k=>[k,data[k]]))}));
+   void qc.invalidateQueries({queryKey:featureAccessQueryKey});
+   toast.success('Opportunities settings saved');
+  }catch{
+   if(mounted.current){setFailure('The change could not be confirmed. Reload the current settings before trying again.');setState('unconfirmed');}
+  }finally{writing.current=false;if(mounted.current)setSaving(false);}
+ };
+ const addEmail=field=>{
+  const email=normalizeEmail(entries[field]);
+  if(!emailLooksValid(email)){toast.error('Enter a valid email address.');return;}
+  const other=field==='enabled_for_emails'?'disabled_for_emails':'enabled_for_emails';
+  if(draft[other].some(x=>normalizeEmail(x)===email)){toast.error('Remove this address from the other list first. A block takes priority.');return;}
+  setDraft(previous=>({...previous,[field]:previous[field].some(x=>normalizeEmail(x)===email)?previous[field]:[...previous[field],email]}));
+  setEntries(previous=>({...previous,[field]:''}));
+ };
+ const removeEmail=(field,email)=>setDraft(previous=>({...previous,[field]:previous[field].filter(x=>x!==email)}));
+ const dirtyMessage=flag&&draft&&draft.locked_message!==(flag.locked_message||'');
+ const dirtyOverrides=flag&&draft&&['enabled_for_emails','disabled_for_emails'].some(k=>JSON.stringify(draft[k])!==JSON.stringify(flag[k]||[]));
+ const disabled=saving||state!=='ready';
+ return <section aria-label="Feature access controls" className="space-y-4 min-w-0">
+  <div className="rounded-lg border p-3 text-sm space-y-1"><p className="font-semibold">Access controls checked against the application and database</p><p>Opportunities is connected to its release gate and protected catalogue. Other switches are not yet connected end to end, so changing them would not guarantee access is locked.</p></div>
+  {state==='loading'?<div role="status" className="flex items-center gap-2 py-4"><Loader2 className="h-5 w-5 animate-spin"/>Loading access settings…</div>:state==='error'?<Card><CardContent className="py-4 space-y-2"><p role="alert">Access settings could not be loaded. No default status is assumed.</p><Button variant="outline" onClick={load}>Retry settings</Button></CardContent></Card>:flag&&draft&&<Card className="min-w-0">
+   <CardHeader className="space-y-2"><div className="flex flex-wrap items-center justify-between gap-3"><CardTitle className="text-lg">Student Opportunities</CardTitle><Badge variant="outline">Connected access control</Badge></div>
+   <p className="text-sm text-muted-foreground">The default applies to eligible accounts. Premium or trial access and role requirements still apply. Specific user blocks take precedence over allows.</p>
+   <div className="flex flex-wrap gap-3 items-center"><Badge variant="outline">{flag.is_enabled?<Unlock className="h-4 w-4 mr-1"/>:<Lock className="h-4 w-4 mr-1"/>}{flag.is_enabled?'Default enabled':'Default locked'}</Badge><Switch aria-label="Default Opportunities access" checked={flag.is_enabled} disabled={disabled} onCheckedChange={value=>void save({is_enabled:value})}/>{saving&&<Loader2 className="w-4 h-4 animate-spin"/>}</div>
+   {!flag.id&&<p className="text-xs text-muted-foreground">No saved override. The verified server default is enabled.</p>}
+   </CardHeader>
+   <CardContent className="space-y-4 min-w-0">
+    {failure&&<div role="alert" className="rounded border p-3 space-y-2"><p>{failure}</p><Button variant="outline" onClick={load}>Reload current settings</Button></div>}
+    <div className="space-y-2"><Label htmlFor="opportunity-lock-message">Message shown when access is locked</Label><Input id="opportunity-lock-message" maxLength={500} disabled={disabled} value={draft.locked_message} onChange={e=>setDraft(prev=>({...prev,locked_message:e.target.value}))}/><Button variant="outline" disabled={disabled||!dirtyMessage} onClick={()=>void save({locked_message:draft.locked_message})}>Save message</Button></div>
+    <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+     {['disabled_for_emails','enabled_for_emails'].map(field=><div key={field} className="space-y-2"><Label htmlFor={'opportunity-'+field}>{field==='disabled_for_emails'?'Block specific users':'Allow specific users'}</Label><div className="flex gap-2"><Input id={'opportunity-'+field} type="email" placeholder="name@example.com" className="min-w-0" value={entries[field]} disabled={disabled} onChange={e=>setEntries(prev=>({...prev,[field]:e.target.value}))} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addEmail(field);}}}/><Button variant="outline" disabled={disabled} aria-label={field==='disabled_for_emails'?'Add blocked user':'Add allowed user'} onClick={()=>addEmail(field)}><Plus className="h-4 w-4"/></Button></div>
+      <ul className="space-y-1">{draft[field].map(email=><li key={email} className="flex flex-wrap items-center justify-between gap-2 rounded border px-2 py-1 text-xs"><span className="break-all">{email}</span><Button type="button" size="icon" variant="ghost" disabled={disabled} aria-label={'Remove '+email} onClick={()=>removeEmail(field,email)}><X className="h-4 w-4"/></Button></li>)}</ul>
+     </div>)}
+    </div>
+    <Button disabled={disabled||!dirtyOverrides} onClick={()=>void save({enabled_for_emails:draft.enabled_for_emails,disabled_for_emails:draft.disabled_for_emails})}>Save user overrides</Button>
+   </CardContent>
+  </Card>}
+  <Card><CardHeader><CardTitle className="text-lg">Controls awaiting server enforcement</CardTitle><p className="text-sm text-muted-foreground">These are not currently verified security controls. Existing settings are preserved; no unsupported switch is changed here.</p></CardHeader><CardContent><ul className="grid gap-3 sm:grid-cols-2">{DEFAULT_FEATURES.filter(f=>f.feature_key!=='opportunities').map(f=><li key={f.feature_key} className="min-w-0 rounded border p-3"><p className="font-medium text-sm">{f.label}</p><Badge variant="secondary" className="mt-1 whitespace-normal">Not connected to access enforcement</Badge></li>)}</ul><p className="mt-3 text-xs text-muted-foreground">Any additional stored custom switches remain unchanged and require verification before they are used as access controls.</p></CardContent></Card>
+ </section>;
 }
