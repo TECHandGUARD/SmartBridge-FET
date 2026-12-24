@@ -7,14 +7,17 @@
     "fields_of_study": [
       "Approved university and TVET qualifications"
     ],
-    "deadline": "2026-11-18",
+    "deadline": "2026-10-31",
     "metadata": {
       "opens_on": "2026-09-18",
-      "source_url": "https://www.gov.za/news/speeches/minister-buti-manamela-launch-nsfas-2027-application-cycle-18-sep-2026",
-      "source_title": "Higher Education Minister: launch of the 2027 NSFAS application cycle",
+      "source_url": "https://www.nsfas.org.za/content/how-to-apply.html",
+      "source_title": "NSFAS official 2027 application window and instructions",
       "eligibility_note": "Financial and academic rules apply. This listing refers to bursary funding; the separate missing-middle loan scheme is repayable.",
-      "verified_on": "2026-10-21",
-      "date_basis": "Published provider or government notice; no estimated dates"
+      "verified_on": "2026-12-24",
+      "date_basis": "Later provider notice supersedes original launch speech",
+      "previous_announced_deadline": "2026-11-18",
+      "previous_source_url": "https://www.gov.za/news/speeches/minister-buti-manamela-launch-nsfas-2027-application-cycle-18-sep-2026",
+      "application_status": "closed"
     },
     "id": "5f2080f0-244a-5587-bb7c-a5578f2e9f85",
     "is_active": true,

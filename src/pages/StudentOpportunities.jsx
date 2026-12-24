@@ -1,8 +1,7 @@
 import MatricNextSteps from '@/components/opportunities/MatricNextSteps';
 // src/pages/StudentOpportunities.jsx
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
 import { TUTOR_ROLES, getDashboardPath } from '@/lib/navigation';
 import {
@@ -128,9 +127,6 @@ const TABS = [
 
 export default function StudentOpportunities() {
   const { user } = useAuth();
-  const [loading, setLoading] = useState(true);
-  const [prospectusUrls, setProspectusUrls] = useState([]);
-  const [error, setError] = useState(null);
   const { isPremium, isOnTrial, trialDaysLeft, loading: premiumLoading, error: premiumError, refresh } = usePremiumAccess(user);
   const isAdmin = user?.role === 'admin' || user?.is_super_admin === true;
   const canUseLearnerTools = user?.role === 'student';
@@ -140,42 +136,6 @@ export default function StudentOpportunities() {
   // ============================================================
   // Load Data
   // ============================================================
-
-  const loadUserData = useCallback(async () => {
-    if (!isPremium || !CONFIG.ENABLE_AI_CHAT) {
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      const { data, error: prospectusError } = await supabase
-        .from('university_prospectuses')
-        .select('file_url').eq('is_approved',true).eq('is_active',true)
-        .order('year', { ascending: false })
-        .limit(20);
-
-      if (prospectusError) throw prospectusError;
-
-      const urls = (data || [])
-        .map(p => p.file_url)
-        .filter(Boolean);
-
-      setProspectusUrls(urls);
-    } catch (err) {
-      console.error('Error loading student opportunities:', err);
-      setProspectusUrls([]);
-      setError('Assistant prospectus references could not be loaded. The other opportunity tools remain available.');
-    } finally {
-      setLoading(false);
-    }
-  }, [isPremium, user?.id]);
-
-  useEffect(() => {
-    loadUserData();
-  }, [loadUserData]);
 
   // ============================================================
   // Computed Values
@@ -260,17 +220,17 @@ export default function StudentOpportunities() {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Main Content */}
-            <div className="lg:col-span-2">
+            <div className="lg:col-span-2 min-w-0">
               <Tabs defaultValue="universities" value={activeTab} onValueChange={setActiveTab}>
-                <TabsList className="w-full mb-6 flex flex-wrap h-auto gap-1 bg-muted/50 p-1 rounded-xl">
+                <TabsList className="w-full mb-6 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 h-auto gap-1 bg-muted/50 p-1 rounded-xl">
                   {TABS.filter(tab => !['tracker', 'nbt-planner'].includes(tab.id) || canUseLearnerTools).map((tab) => (
                     <TabsTrigger
                       key={tab.id}
                       value={tab.id}
                       aria-label={tab.label}
-                      className="flex items-center gap-1.5 text-xs flex-1 min-w-[80px] data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                      className="flex items-center justify-start gap-1.5 text-xs min-w-0 whitespace-normal break-words h-auto min-h-10 px-2 py-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
                     >
-                      <tab.icon className="w-3.5 h-3.5" />
+                      <tab.icon className="w-3.5 h-3.5 shrink-0" />
                       <span>{tab.label}</span>
                     </TabsTrigger>
                   ))}
@@ -301,11 +261,11 @@ export default function StudentOpportunities() {
                 </TabsContent>
 
                 {canUseLearnerTools && <TabsContent value="tracker">
-                  <ApplicationTracker userEmail={user?.email} />
+                  <ApplicationTracker key={user.id} userEmail={user?.email} />
                 </TabsContent>}
 
                 <TabsContent value="nbt-schedule">
-                  <NBTScheduler userEmail={canUseLearnerTools ? user.email : undefined} isAdmin={isAdmin} />
+                  <NBTScheduler key={canUseLearnerTools?user.id:"public"} userEmail={canUseLearnerTools ? user.email : undefined} userId={canUseLearnerTools?user.id:undefined} isAdmin={isAdmin} />
                 </TabsContent>
 
                 <TabsContent value="compare">
@@ -328,7 +288,7 @@ export default function StudentOpportunities() {
                         <p className="text-[10px] text-muted-foreground">Powered by AI</p>
                       </div>
                     </div>
-                    {loading?<p role="status" className="text-sm text-muted-foreground">Preparing assistant references…</p>:error?<div role="alert" className="rounded-lg border p-4 text-sm">{error}<Button variant="outline" size="sm" className="mt-2" onClick={loadUserData}>Retry assistant references</Button></div>:<AIAssistantChat prospectusUrls={prospectusUrls} />}
+                    <AIAssistantChat />
                   </div>
                 </div>
               </div>
