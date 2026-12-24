@@ -140,7 +140,7 @@ export default function ApplicationDocumentVault({
   const loadDocs=useCallback(async()=>{
     if(!app?.id||!app.student_id)return;const run=++generation.current;setLoading(true);setStatus('unverified');
     try{await checkOwner(app.student_id);const {data,error}=await supabase.from('application_documents').select(DOC_FIELDS).eq('application_id',app.id).eq('student_id',app.student_id).order('created_at',{ascending:true}).limit(101).retry(false);
-      if(error)throw error;if(run!==generation.current)return;const owned=(data||[]).filter(d=>d.student_id===app.student_id&&d.application_id===app.id);
+      if(error||!Array.isArray(data)||data.some(d=>d?.student_id!==app.student_id||d?.application_id!==app.id))throw Error('Document scope unavailable');if(run!==generation.current)return;const owned=data;
       if(owned.length>100||DOC_TYPES.some(type=>owned.filter(d=>d.doc_type===type).length>1)){setDocs([]);setStatus('ambiguous');return;}
       setDocs(owned);setStatus('verified');
     }catch{if(run===generation.current){setDocs([]);setStatus('error');}}
@@ -149,7 +149,7 @@ export default function ApplicationDocumentVault({
   useEffect(()=>{if(open)loadDocs();return()=>{generation.current++;};},[open,loadDocs]);
   const uploadedCount = DOC_TYPES.filter(dt => docs.find(d => d.doc_type === dt)).length;
   return <div className="border-t border-border/50">
-      <button onClick={() => setOpen(o => !o)} className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-muted/30 transition-colors">
+      <button onClick={() => {if(open){setOpen(false);}else{setStatus('unverified');setLoading(true);setOpen(true);}}} className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-muted/30 transition-colors">
         <div className="flex items-center gap-2">
           <FolderOpen className="w-3.5 h-3.5 text-primary" />
           <span className="text-xs font-semibold text-foreground">Document Vault</span>
@@ -161,7 +161,7 @@ export default function ApplicationDocumentVault({
       </button>
 
       {open && <div className="px-4 pb-3">
-          {loading ? <div className="flex justify-center py-4">
+          {(loading||status==='unverified') ? <div role="status" aria-label="Checking private documents" className="flex justify-center py-4">
               <Loader2 className="w-4 h-4 animate-spin text-primary" />
             </div> : status!=='verified'?<div role="alert" className="text-xs p-2">{status==='ambiguous'?'Multiple records need secure review before changing documents.':'Document vault could not be verified.'} <button className="underline" onClick={loadDocs}>Retry vault</button></div>:<div>
               <p className="text-[10px] text-muted-foreground mb-2">
