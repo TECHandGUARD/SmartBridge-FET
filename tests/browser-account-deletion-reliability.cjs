@@ -1,0 +1,25 @@
+const {chromium}=require('playwright'),{spawn}=require('node:child_process'),{randomUUID}=require('node:crypto'),assert=require('node:assert/strict');
+const base='http://127.0.0.1:5259';
+(async()=>{const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5259','--strictPort'],{env:{...process.env,VITE_SUPABASE_URL:'https://smartbridge-test.supabase.co',VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',VITE_SUPABASE_ANON_KEY:''},stdio:'ignore'});let browser;try{
+ for(let i=0;i<100;i++){try{await fetch(base);break;}catch{await new Promise(r=>setTimeout(r,100));}}
+ browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']}:{})});
+ for(const width of [320,390,1440]){
+ const profile={id:randomUUID(),email:'learner-fixture@example.invalid',full_name:'Test Learner',role:'student',onboarding_complete:true,is_active:true};const authUser={id:profile.id,email:profile.email,user_metadata:{full_name:profile.full_name},role:'authenticated',aud:'authenticated'};
+ const session={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:profile.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'fixture-only',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:authUser};
+ const ctx=await browser.newContext({viewport:{width,height:900}}),page=await ctx.newPage();page.setDefaultTimeout(20000);const errors=[],calls=[];page.on('pageerror',e=>errors.push(e.message));await ctx.addInitScript(s=>localStorage.setItem('sb-smartbridge-test-auth-token',JSON.stringify(s)),session);
+ let outage=true,receipt=null,lose=true,unconfirmed=true;const id=randomUUID();
+ await ctx.route('**/*',r=>['127.0.0.1','smartbridge-test.supabase.co'].includes(new URL(r.request().url()).hostname)?r.continue():r.abort());
+ await ctx.route('https://smartbridge-test.supabase.co/**',async route=>{
+ const req=route.request(),url=new URL(req.url());let status=200,data=[];const one=req.headers().accept?.includes('vnd.pgrst.object');
+ if(url.pathname==='/auth/v1/user')data=authUser;if(url.pathname==='/auth/v1/token')data=session;if(url.pathname==='/rest/v1/users')data=one?profile:[profile];
+ if(url.pathname==='/rest/v1/account_deletion_requests'){assert.equal(url.searchParams.get('user_id'),'eq.'+profile.id);assert.equal(url.searchParams.get('select'),'id,user_id,status,requested_at');assert.equal(req.method(),'GET');if(outage){status=503;data={message:'synthetic request status outage'};}else data=receipt?[receipt]:[];}
+ if(url.pathname.endsWith('/rpc/request_account_deletion')){calls.push(url.pathname);if(unconfirmed){unconfirmed=false;status=503;data={message:'synthetic not committed'};}else{receipt={id,user_id:profile.id,status:'pending',requested_at:new Date().toISOString()};data=id;if(lose){lose=false;status=503;data={message:'synthetic committed response lost'};}}}
+ await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+ });
+ await page.goto(base+'/account-deletion');await page.getByText(/Your request status could not be verified/).waitFor();assert.equal(await page.getByRole('button',{name:'Request account deletion'}).count(),0);
+ outage=false;await page.getByRole('button',{name:'Check request status'}).click();await page.getByRole('button',{name:'Request account deletion'}).click();await page.getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(calls.length,0);
+ await page.getByRole('button',{name:'Request account deletion'}).click();await page.getByRole('button',{name:'Confirm deletion request'}).click();await page.getByText(/Request submission could not be confirmed/).waitFor();assert.equal(receipt,null);assert.equal(calls.length,1);
+ await page.getByRole('button',{name:'Check request status'}).click();await page.getByRole('button',{name:'Request account deletion'}).click();await page.getByRole('button',{name:'Confirm deletion request'}).click();await page.getByText('Request recorded and awaiting review',{exact:true}).waitFor();assert.equal(calls.length,2);await page.getByText('Reference: '+id,{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Request account deletion'}).count(),0);
+ receipt.status='reviewing';await page.getByRole('button',{name:'Refresh request status'}).click();await page.getByText('Request under review',{exact:true}).waitFor();assert.equal(calls.length,2);assert.ok(await page.getByRole('link',{name:'Email account deletion request'}).getAttribute('href').then(x=>x.includes('info@techandguard.co.za')));assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await ctx.close();console.log('PASS',width,'confirmed user-owned review receipt, lost outcome recovery, no duplicate request, accessible support link, no automatic deletion');
+ }
+ }finally{await browser?.close();server.kill('SIGTERM');}})().catch(e=>{console.error(e);process.exitCode=1;});

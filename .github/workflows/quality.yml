@@ -47,6 +47,8 @@ jobs:
       - run: npm run test:e2e:audit
       - run: node tests/browser-home-request-stability.cjs
       - run: node tests/browser-catalogue-integrity.cjs
+      - run: node tests/browser-curriculum-reference-entitlement.cjs
+      - run: node tests/browser-account-deletion-reliability.cjs
       - run: node tests/browser-admin-announcement-integrity.cjs
       - run: node tests/browser-tutor-reminder-consent.cjs
       - run: npm run test:e2e:tutors
