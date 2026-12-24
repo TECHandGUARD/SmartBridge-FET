@@ -66,7 +66,7 @@ const ADMIN_TOOL_GROUPS = [
     { value: 'moderation', label: 'Moderation' },
     { value: 'study-moderation', label: 'Study moderation' },
     { value: 'ratings', label: 'Ratings' },
-    { value: 'leaderboard', label: 'Leaderboard' },
+    { value: 'leaderboard', label: 'Study Activity' },
     { value: 'announcements', label: 'Announcements' },
     { value: 'marketing', label: 'Marketing' },
   ] },
