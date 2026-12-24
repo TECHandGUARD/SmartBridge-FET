@@ -42,7 +42,7 @@ const assert=require('node:assert/strict');
     data=[{user_id:learnerId,full_name:'Demo Learner',role:'student',can_send:true,unread_count:0}];
   }
   if(url.pathname==='/rest/v1/tutor_directory') data=[tutorProfile];
-  if(url.pathname==='/rest/v1/tutor_bookings') data=bookingRows;
+  if(url.pathname==='/rest/v1/tutor_bookings') {data=bookingRows;if(url.searchParams.get('select')?.startsWith('id,tutor_id,student_name,subject,date,time,duration_hours,status')){const dates=url.searchParams.getAll('date'),lower=dates.find(x=>x.startsWith('gte.'))?.slice(4),upper=dates.find(x=>x.startsWith('lt.'))?.slice(3);data=bookingRows.filter(b=>b.tutor_id===profile.id&&(!lower||b.date>=lower)&&(!upper||b.date<upper));}}
   if(url.pathname==='/rest/v1/rpc/create_booking') {
     const body=req.postDataJSON();bookingCalls.push(body);assert.equal('amount' in body,false);
     data={id:'booking-'+bookingCalls.length,tutor_name:tutorProfile.full_name,subject:body.chosen_subject,date:body.chosen_date,time:body.chosen_time,duration_hours:body.hours,is_intro:!!body.free_intro,amount:body.free_intro?0:20*body.hours,status:'pending',student_id:profile.id,payment_status:'pending',hold_expires_at:'2099-01-20T00:00:00Z'};bookingRows.push(data);
@@ -73,13 +73,14 @@ const assert=require('node:assert/strict');
   await page.getByText('Edit My Profile',{exact:true}).waitFor();
   await page.getByRole('link',{name:'← Tutor Hub'}).click();
   await page.getByRole('heading',{name:'Complete your tutor listing'}).waitFor();
-  assert.equal(await workspace.getByRole('link',{name:'View Earnings'}).count(),0);
+  await workspace.getByRole('link',{name:'View Earnings'}).waitFor();await workspace.getByRole('link',{name:'My Students'}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  }
- const today = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
+ const today = await page.evaluate(() => new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
+ const start=new Date(Date.now()-5*60000).toISOString(), end=new Date(Date.now()+30*60000).toISOString();
  bookingRows = [
-   {id:'confirmed-classroom', date:today, time:'12:00', end_time:'2099-01-01T13:00:00Z', status:'confirmed'},
-   {id:'pending-classroom', date:today, time:'13:00', end_time:'2099-01-01T14:00:00Z', status:'pending', session_link:'https://example.test/pending'},
+   {id:'confirmed-classroom', tutor_id:profile.id,date:today,time:'12:00',start_time:start,end_time:end,duration_hours:.5,amount:0,status:'confirmed',subject:'Mathematics'},
+   {id:'pending-classroom', tutor_id:profile.id,date:today,time:'13:00',end_time:end,duration_hours:.5,amount:0,status:'pending',session_link:'https://example.test/pending',subject:'Mathematics'},
  ];
  for(const width of [375,1280]) {
   await page.setViewportSize({width,height:900});
@@ -95,7 +96,7 @@ const assert=require('node:assert/strict');
   const menu=page.getByRole('navigation',{name:'Tutor workspace sections'});
   await menu.waitFor();
   const destinations=await menu.getByRole('link').evaluateAll(links=>links.map(link=>[link.textContent.trim(),link.pathname]));
-  assert.equal(destinations.length,8);
+  assert.equal(destinations.length,10);
   for(const [label,path] of destinations){
    await menu.getByRole('link',{name:label,exact:true}).click();
    await page.waitForURL(url=>url.pathname===path);

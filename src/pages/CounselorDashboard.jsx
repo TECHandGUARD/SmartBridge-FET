@@ -287,11 +287,11 @@ function CounselorDashboardImplementation({user,isAdmin}) {
           value: urgentDeadlines,
           icon: <Clock className="w-4 h-4 text-amber-500" />,
           bg: "bg-amber-50"
-        }].map(k => <div key={k.label} className={`${k.bg} rounded-xl p-3 flex items-center gap-2.5`}>
-              {k.icon}
-              <div>
-                <div className="text-xl font-bold leading-none">{loading||error?'Unavailable':k.value}</div>
-                <div className="text-xs text-muted-foreground">{k.label}</div>
+        }].map(k => <div key={k.label} className={`${k.bg} rounded-xl p-2 sm:p-3 flex items-start gap-2 min-w-0`}>
+              <span className="shrink-0" aria-hidden="true">{k.icon}</span>
+              <div className="min-w-0">
+                <div className={(loading||error?'text-sm sm:text-base':'text-xl')+' font-bold leading-tight break-words'}>{loading||error?'Unavailable':k.value}</div>
+                <div className="text-xs text-muted-foreground break-words">{k.label}</div>
               </div>
             </div>)}
         </div>
@@ -312,7 +312,7 @@ function CounselorDashboardImplementation({user,isAdmin}) {
         {error && <Card role="alert" className="border-destructive/20 bg-destructive/5">
             <CardContent className="pt-4 pb-4 flex items-center gap-3 flex-wrap">
               <AlertCircle className="w-5 h-5 text-destructive shrink-0" />
-              <p className="text-sm text-destructive flex-1">{error}</p>
+              <p className="text-sm text-destructive flex-1 min-w-0 break-words">{error}</p>
               <Button size="sm" variant="outline" onClick={handleRefresh} className="shrink-0">
                 Retry
               </Button>

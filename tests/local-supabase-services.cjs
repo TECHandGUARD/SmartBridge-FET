@@ -160,6 +160,22 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  assert.equal(receipt.payment_status,'test_paid');assert.equal(Number(receipt.amount_paid),0);
  ok(await tutor.client.from('tutor_bookings').update({status:'confirmed',session_link:'https://example.invalid/session'}).eq('id',booking.id));
  assert.equal(ok(await student.client.from('tutor_bookings').select('status').eq('id',booking.id).single()).status,'confirmed');
+ // Tutor workspace consumes only actual, narrowly scoped booking columns.
+ const rosterProjection='id,tutor_id,student_id,student_name,subject,date,status';
+ const financeProjection='id,tutor_id,booking_reference,subject,date,status,payment_status,payment_mode,amount,amount_paid,platform_fee,tutor_net,payout_status,sponsorship_allocation_id,currency';
+ const calendarProjection='id,tutor_id,student_name,subject,date,time,duration_hours,status';
+ const upcomingProjection=calendarProjection+',start_time,end_time,amount,payment_status,session_link';
+ for(const projection of [rosterProjection,financeProjection,calendarProjection,upcomingProjection]){
+  const ownRows=ok(await tutor.client.from('tutor_bookings').select(projection).eq('tutor_id',tutor.id).eq('id',booking.id));
+  assert.equal(ownRows.length,1);assert.equal(ownRows[0].tutor_id,tutor.id);
+  assert.deepEqual(Object.keys(ownRows[0]).sort(),projection.split(',').sort());
+  assert.deepEqual(ok(await pendingTutor.client.from('tutor_bookings').select(projection).eq('tutor_id',tutor.id).eq('id',booking.id)),[]);
+ }
+ const scoped=ok(await tutor.client.from('tutor_bookings').select(upcomingProjection).eq('tutor_id',tutor.id).gte('date',bookingArgs.chosen_date).lte('date',bookingArgs.chosen_date).in('status',['pending','confirmed']).eq('id',booking.id));
+ assert.equal(scoped.length,1);
+ assert.deepEqual(ok(await tutor.client.from('tutor_bookings').select(calendarProjection).eq('tutor_id',tutor.id).lt('date',bookingArgs.chosen_date).eq('id',booking.id)),[]);
+ console.log('PASS: disposable authenticated tutor workspace projections, foreign tutor denied and date/status scope verified');
+
 
  // Lesson plans use UUID ownership and expose only learner-facing content.
  const lessonPlan=ok(await tutor.client.from('lesson_plans').insert({
