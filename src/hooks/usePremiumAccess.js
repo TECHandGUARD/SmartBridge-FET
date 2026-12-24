@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useSyncExternalStore} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import {supabase} from '@/lib/supabaseClient';
+import {paidEntitlement} from '@/lib/premium-entitlement';
 const subscribers=new Set();let timer,clockRevision=0;
 const getMinute=()=>Math.floor(Date.now()/60000);
 const snapshot=()=>getMinute()+':'+clockRevision;
@@ -17,18 +17,6 @@ function trialDays(startValue,now){
  const start=new Date(startValue||'').getTime();if(!Number.isFinite(start)||start>now)return 0;
  return Math.max(0,Math.ceil((start+3*86400000-now)/86400000));
 }
-async function paidEntitlement(actor,day,signal){
- const controller=new AbortController(),abort=()=>controller.abort();
- if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});
- const deadline=setTimeout(abort,15000);
- try{
-  const {data,error}=await supabase.from('subscriptions').select('id,status,start_date,end_date')
-   .eq('user_id',actor).eq('plan','premium').eq('status','active').lte('start_date',day).gte('end_date',day)
-   .order('id').limit(1).abortSignal(controller.signal).retry(false);
-  if(error||controller.signal.aborted||!Array.isArray(data)||data.length>1)throw Error('Entitlement unavailable');
-  return {paid:data.length===1};
- }finally{clearTimeout(deadline);signal.removeEventListener('abort',abort);}
-}
 // All consumers share one current-account read. Database policies remain the access boundary.
 export default function usePremiumAccess(user){
  useSyncExternalStore(subscribe,snapshot,snapshot);
@@ -41,7 +29,7 @@ export default function usePremiumAccess(user){
  });
  const started=new Date(user?.trial_started_at||'').getTime();
  useEffect(()=>{const remaining=started+3*86400000-Date.now();if(!enabled||!Number.isFinite(remaining)||remaining<=0||remaining>3*86400000)return;const timeout=setTimeout(notify,remaining+20);return()=>clearTimeout(timeout);},[enabled,started]);
- const refresh=useCallback(()=>enabled?query.refetch():Promise.resolve(null),[enabled,query.refetch]);
+ const refresh=useCallback(()=>enabled?query.refetch({cancelRefetch:false}):Promise.resolve(null),[enabled,query.refetch]);
  if(!active)return {isPremium:false,isOnTrial:false,trialDaysLeft:0,loading:false,error:null,refresh,checkAccess:refresh};
  if(admin)return {isPremium:true,isOnTrial:false,trialDaysLeft:0,loading:false,error:null,refresh,checkAccess:refresh};
  const verified=!!query.data&&!query.error,paid=verified&&query.data.paid===true,days=verified&&!paid?trialDays(user.trial_started_at,now):0;
