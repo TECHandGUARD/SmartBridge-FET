@@ -3,7 +3,7 @@ import { supabase,clearQueryCache } from '@/lib/supabaseClient';
 import {queryClientInstance} from '@/lib/query-client';
 import {abortPremiumRequests} from '@/lib/premium-entitlement';
 import { toast } from 'sonner';
-import { mergeProfile, editableProfile, withTimeout } from './auth-utils.js';
+import { ACCOUNT_PROFILE_FIELDS, mergeProfile, editableProfile, withTimeout } from './auth-utils.js';
 
 /** @typedef {{ user: any, role: string, isAuthenticated: boolean, isLoadingAuth: boolean, loading: boolean,
  * authError: any, authChecked: boolean, isLoadingPublicSettings: boolean, appPublicSettings: {enabled: boolean},
@@ -35,16 +35,18 @@ export const AuthProvider = ({ children }) => {
     try {
       let next = null;
       if (authUser) {
-        const { data, error } = await withTimeout(supabase.from('users').select('*').eq('id', authUser.id).maybeSingle());
+        const { data, error } = await withTimeout(supabase.from('users').select(ACCOUNT_PROFILE_FIELDS).eq('id', authUser.id).maybeSingle());
         if (error) throw error;
         if (!data) throw new Error('Your account profile is unavailable. Please retry or contact support.');
         if (data.is_active === false) throw new Error('Your account is inactive. Please contact support.');
-        next = mergeProfile(authUser, data);
+        const merged = mergeProfile(authUser, data);
+        let staffAccess = null;
         // The database supplies delegated access; user metadata never grants staff privileges.
         try {
           const access = await withTimeout(supabase.rpc('get_staff_access'), 5000);
-          next.staff_access = !access.error && access.data?.enabled === true ? access.data : null;
-        } catch { next.staff_access = null; }
+          staffAccess = !access.error && access.data?.enabled === true ? access.data : null;
+        } catch { staffAccess = null; }
+        next = { ...merged, staff_access: staffAccess };
       }
       if (alive.current && request === generation.current) {
         const scope=next?JSON.stringify([next.id,next.role,next.is_super_admin,next.onboarding_complete,next.staff_access]):null;
@@ -97,7 +99,7 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     if (!user?.id) return;
     const channel = supabase.channel(`account-role-${user.id}`).on('postgres_changes',
-      { event: 'UPDATE', schema: 'public', table: 'users', filter: `id=eq.${user.id}` }, () => { checkUser(); }).subscribe();
+      { event: 'UPDATE', schema: 'public', table: 'users', filter: `id=eq.${user.id}`, select: ['id'] }, () => { checkUser(); }).subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [user?.id, checkUser]);
   const signIn = async (email, password) => {

@@ -47,6 +47,7 @@ jobs:
       - run: npm run test:e2e:live
       - run: npm run test:e2e:config
       - run: npm run test:e2e:audit
+      - run: node tests/browser-auth-scope.cjs
       - run: node tests/browser-home-request-stability.cjs
       - run: node tests/browser-catalogue-integrity.cjs
       - run: node tests/browser-curriculum-reference-entitlement.cjs

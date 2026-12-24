@@ -30,7 +30,10 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  ok(await student.client.auth.updateUser({data:{learner_study_profile:studyProfile}}));
  assert.deepEqual(ok(await student.client.auth.getUser()).user.user_metadata.learner_study_profile,studyProfile);
  assert.equal(ok(await other.client.auth.getUser()).user.user_metadata.learner_study_profile,undefined);
- assert.deepEqual(ok(await other.client.from('users').select('id').eq('id',student.id)),[]);
+ const accountProjection='id,role,is_super_admin,onboarding_complete,is_active,is_verified,is_premium,trial_started_at,full_name,created_at';
+ const accountRow=ok(await student.client.from('users').select(accountProjection).eq('id',student.id).single());
+ assert.equal(accountRow.id,student.id);assert.equal(accountRow.role,'student');assert.deepEqual(Object.keys(accountRow).sort(),accountProjection.split(',').sort());
+ assert.deepEqual(ok(await other.client.from('users').select(accountProjection).eq('id',student.id)),[]);
  console.log('PASS: real Auth signup, protected metadata, onboarding and REST account isolation');
  ok(await admin.from('users').update({role:'sace_tutor',is_verified:true}).eq('id',tutor.id));
  const profile=ok(await admin.from('tutor_profiles').update({is_verified:true,is_active:true,subjects:['Mathematics'],hourly_rate:100}).eq('user_id',tutor.id).select('id').single());
@@ -595,13 +598,13 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  const readyTimer=setTimeout(()=>readyReject(new Error('Staff Realtime replication readiness unavailable')),20000);
  const staffChannel=staff.client.channel('staff-signal-acceptance')
   .on('system',{},payload=>{if(payload.extension==='postgres_changes' && payload.status==='ok'){clearTimeout(readyTimer);readyResolve();}})
-  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'counselor_dashboard_signals',filter:'counselor_id=eq.'+staff.id},payload=>signalResolve(payload));
+  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'counselor_dashboard_signals',filter:'counselor_id=eq.'+staff.id,select:['counselor_id']},payload=>signalResolve(payload));
  staffChannel.subscribe(status=>{if(status==='CHANNEL_ERROR'){clearTimeout(readyTimer);readyReject(new Error('Staff Realtime subscription failed'));}});
  await ready;
  ok(await student.client.from('university_applications').update({stage:'Started'}).eq('id',application.id));
  const afterRevision=ok(await staff.client.from('counselor_dashboard_signals').select('revision').eq('counselor_id',staff.id).single()).revision;assert.ok(afterRevision>beforeRevision,'Staff signal trigger must advance');
  let eventTimer;const signalEvent=await Promise.race([signal,new Promise((_,reject)=>{eventTimer=setTimeout(()=>reject(new Error('Staff Realtime signal missing')),20000);})]);clearTimeout(eventTimer);
- assert.equal(signalEvent.new.counselor_id,staff.id);await staff.client.removeChannel(staffChannel);
+ assert.equal(signalEvent.new.counselor_id,staff.id);assert.deepEqual(Object.keys(signalEvent.new),['counselor_id'],'Realtime service must honor selected-column projection');await staff.client.removeChannel(staffChannel);
  ok(await student.client.rpc('respond_counselor_link',{link_id:assigned,decision:'revoked'}));
  assert.equal(ok(await staff.client.rpc('get_counselor_dashboard')).students.length,0);
  assert.ok((await staff.client.rpc('queue_counselor_reminder',{learner_id:student.id})).error);
