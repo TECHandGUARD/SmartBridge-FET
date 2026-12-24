@@ -117,7 +117,7 @@ export default function BookingModal({ tutor, user, open, onClose, onBookingCrea
               </div>
             </div>
 
-            <p className="text-xs text-muted-foreground">Availability and price are checked when you submit. Session times use South African time.</p>
+            <p className="text-xs text-muted-foreground">Prices and existing booking conflicts are checked when you submit. The tutor must confirm your preferred time. Session times use South African time.</p>
 
             {/* Duration */}
             <div>

@@ -297,7 +297,7 @@ export default function Bookings() {
                 <input type="checkbox" className="mt-1" checked={form.is_intro} onChange={e => setForm(f => ({...f, is_intro: e.target.checked, duration_hours: e.target.checked ? '0.5' : '1'}))} />
                 <span>Free 30-minute introduction<span className="block text-xs text-muted-foreground">One per learner and tutor. Eligibility is checked when you submit.</span></span>
               </label>}
-              <p className="text-xs text-muted-foreground">Session times use South African time. Prices and availability are checked when you submit.</p>
+              <p className="text-xs text-muted-foreground">Session times use South African time. Prices and existing booking conflicts are checked when you submit; the tutor confirms your preferred time.</p>
               {selectedTutor && (
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 flex items-center justify-between">
                   <span className="text-xs font-semibold text-blue-700">Estimated cost:</span>
