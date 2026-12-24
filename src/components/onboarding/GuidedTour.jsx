@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 
@@ -27,15 +27,18 @@ const STEPS = {
 
 export default function GuidedTour({ role, pathname }) {
  const [running, setRunning] = useState(false);
+ const triggerRef=useRef(null),activeTour=useRef(null);
  const key = ROLE[role];
  const dashboard = /^\/(student-dashboard|tutor-dashboard|parent-dashboard|admin)$/.test(pathname);
- useEffect(() => setRunning(false), [pathname]);
+ useEffect(() => { setRunning(false); return () => { const tour=activeTour.current; activeTour.current=null; tour?.destroy(); }; }, [pathname]);
  if (!dashboard || !key) return null;
  const start = () => {
+  if(activeTour.current)return;
   const steps = (STEPS[key] || []).filter(step => document.querySelector(step.element));
   if (!steps.length) return;
-  const tour = driver({ showProgress: true, animate: true, smoothScroll: true, allowClose: true, overlayClickBehavior: 'close', popoverClass: 'smartbridge-tour-popover', nextBtnText: 'Next', prevBtnText: 'Back', doneBtnText: 'Finish', onDestroyed: () => setRunning(false) });
-  setRunning(true); tour.setSteps(steps); tour.drive();
+  const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tour = driver({ showProgress: true, animate: !reduceMotion, smoothScroll: !reduceMotion, allowClose: true, overlayClickBehavior: 'close', popoverClass: 'smartbridge-tour-popover', nextBtnText: 'Next', prevBtnText: 'Back', doneBtnText: 'Finish', onDestroyed: () => { if(activeTour.current!==tour)return; activeTour.current=null; setRunning(false); requestAnimationFrame(()=>{const trigger=triggerRef.current;if(trigger?.isConnected){trigger.focus({preventScroll:true});trigger.scrollIntoView({block:'center',behavior:'instant'});}}); } });
+  activeTour.current=tour; setRunning(true); tour.setSteps(steps); tour.drive();
  };
- return <button type="button" onClick={start} aria-label={running ? "Tour running" : "Take a tour of SmartBridge"} className="fixed bottom-24 right-4 z-[70] inline-flex min-h-11 items-center gap-2 rounded-full border border-primary/20 bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground dark:text-[#0e1420] shadow-lg transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 lg:bottom-6 lg:right-6"><span aria-hidden="true">✦</span>{running ? 'Tour running' : 'Take a tour'}</button>;
+ return <button ref={triggerRef} type="button" onClick={start} aria-label={running ? "Tour running" : "Take a tour of SmartBridge"} className="inline-flex min-h-[44px] max-w-full whitespace-normal items-center gap-2 rounded-lg border border-input bg-card px-[12px] py-[8px] text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"><span aria-hidden="true">✦</span>{running ? 'Tour running' : 'Take a tour'}</button>;
 }

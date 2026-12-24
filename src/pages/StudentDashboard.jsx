@@ -106,14 +106,29 @@ function StudentWorkspace({user}) {
 
         <WorkspaceHeader
           title={<>Welcome back, {user.full_name?.split(' ')[0] || 'Student'}!</>}
-          description="Track your progress, plan your study time, and find learning resources."
-          actions={<>
+          description="Your study space, organised around your subjects."
+        />
+
+        {!activeSection && (
+          <section aria-labelledby="learner-next-step" className="mb-5 min-w-0 rounded-2xl border bg-card p-[12px] sm:p-5">
+            <h2 id="learner-next-step" className="font-playfair text-xl font-bold text-foreground">Start learning</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Choose what to work on today.</p>
+            <nav aria-label="Learning activities" className="mt-3 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 md:grid-cols-3">
+              <Button asChild className="h-auto min-h-[44px] min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/assessments">My assessments</Link></Button>
+              <Button asChild variant="outline" className="h-auto min-h-[44px] min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/quiz">Practise a quiz</Link></Button>
+              <Button asChild variant="outline" className="h-auto min-h-[44px] min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px] min-[360px]:col-span-2 md:col-span-1"><Link to="/bookings">My bookings</Link></Button>
+            </nav>
+          </section>
+        )}
+        {(!activeSection || activeSection === 'subjects') && <StudyProfileEditor key={user.id} profile={profile} />}
+        <section aria-label="Account plan" className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-[12px] sm:px-5">
+          <h2 className="text-sm font-semibold">Account plan</h2>
             {premLoading?<Badge variant="outline">Checking premium access…</Badge>:premError?<Button variant="outline" size="sm" onClick={retryPremium}>Retry premium access</Button>:isPremium && !isOnTrial ? (
-              <Badge className="bg-secondary/20 text-amber-700 border-amber-200 gap-1.5 px-3 py-1.5">
+              <Badge className="bg-secondary/20 text-amber-800 border-amber-200 dark:text-amber-200 dark:border-amber-800 gap-1.5 px-3 py-1.5">
                 <Star className="w-4 h-4 fill-current" /> Premium Member
               </Badge>
             ) : isOnTrial ? (
-              <Badge className="bg-blue-100 text-blue-700 border-blue-200 gap-1.5 px-3 py-1.5">
+              <Badge className="bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-200 dark:border-blue-800 gap-1.5 px-3 py-1.5">
                 <Star className="w-4 h-4" /> Free Trial — {trialDaysLeft}d left
               </Badge>
             ) : (
@@ -121,10 +136,8 @@ function StudentWorkspace({user}) {
                 <Link to="/premium"><Crown className="w-[16px] h-[16px]" aria-hidden="true" /><span className="min-w-0 [overflow-wrap:anywhere]">Upgrade — {priceLabel}</span></Link>
               </Button>
             )}
-          </>}
-        />
 
-        {(!activeSection || activeSection === 'subjects') && <StudyProfileEditor key={user.id} profile={profile} />}
+        </section>
         <ParentChildLink user={user} />
 
         {/* Platform Announcements */}
@@ -244,11 +257,6 @@ function StudentWorkspace({user}) {
         {/* Default overview when nothing selected */}
         {!activeSection && (
           <div className="space-y-6">
-            <nav aria-label="Learning activities" className="flex flex-wrap gap-2">
-              <Button asChild className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/assessments">My assessments</Link></Button>
-              <Button asChild variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/quiz">Practise a quiz</Link></Button>
-              <Button asChild variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/bookings">My bookings</Link></Button>
-            </nav>
 
             {/* Stats */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
