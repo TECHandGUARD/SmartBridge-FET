@@ -34,6 +34,12 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  console.log('PASS: real Auth signup, protected metadata, onboarding and REST account isolation');
  ok(await admin.from('users').update({role:'sace_tutor',is_verified:true}).eq('id',tutor.id));
  const profile=ok(await admin.from('tutor_profiles').update({is_verified:true,is_active:true,subjects:['Mathematics'],hourly_rate:100}).eq('user_id',tutor.id).select('id').single());
+ const profileEditorFields='id,user_id,bio,avatar_url,subjects,grades,sace_number,qualifications,specializations,teaching_languages,institution,study_field,study_year,session_price_per_hour,group_session_price,hourly_rate,subject_rates,offers_free_intro,is_verified,metadata,updated_at';
+ const editorProfile=ok(await tutor.client.from('tutor_profiles').select(profileEditorFields).eq('user_id',tutor.id).single());
+ assert.equal(editorProfile.id,profile.id);assert.equal(editorProfile.user_id,tutor.id);assert.deepEqual(Object.keys(editorProfile).sort(),profileEditorFields.split(',').sort());
+ assert.deepEqual(ok(await other.client.from('tutor_profiles').select(profileEditorFields).eq('user_id',tutor.id)),[]);
+ console.log('PASS: exact own tutor editor projection and unrelated account denial');
+
 
  // A signed-in administrator can manage grants without exposing the allowlist to tutors.
  const operator=await account('student');
@@ -284,6 +290,11 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
   title:'Disposable tutor draft',subject:'Mathematics',grade:'Grade 12',type:'Worksheet',
   tutor_id:tutor.id,tutor_email:tutor.email,is_approved:false
  }).select('id').single());
+ const myResourceFields='id,tutor_id,title,subject,grade,type,file_url,is_premium,is_approved,is_rejected,download_count,created_at';
+ const ownUploads=ok(await tutor.client.from('resources').select(myResourceFields).eq('tutor_id',tutor.id).eq('id',ownDraft.id).order('created_at',{ascending:false}).order('id').range(0,200));
+ assert.equal(ownUploads.length,1);assert.equal(ownUploads[0].tutor_id,tutor.id);assert.deepEqual(Object.keys(ownUploads[0]).sort(),myResourceFields.split(',').sort());
+ assert.deepEqual(ok(await other.client.from('resources').select(myResourceFields).eq('tutor_id',tutor.id).eq('id',ownDraft.id)),[]);
+ console.log('PASS: exact own upload projection and other account private draft denial');
  const deletedDraft=ok(await tutor.client.from('resources').delete().eq('id',ownDraft.id).select('id').maybeSingle());
  assert.equal(deletedDraft.id,ownDraft.id,'Tutor can delete their own unapproved resource');
  const approvedResource=ok(await admin.from('resources').insert({
