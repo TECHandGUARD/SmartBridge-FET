@@ -15,7 +15,7 @@ const assert=require('node:assert/strict');
  const bookmarkResource='00000000-0000-4000-8000-000000009901',bookmarkId='00000000-0000-4000-8000-000000009902';let bookmarkFixture=false,bookmarkPresent=true;
  let resourceFixture=false, resourceFailure=false;const resourceRequests=[];
  let privateRating=null;const feedbackWrites=[];const rawRatingRequests=[];
- let profile={id:'00000000-0000-4000-8000-000000000101',email:'learner@example.test',full_name:'Test Learner',role:'user',onboarding_complete:false,is_active:true,is_super_admin:false};
+ let wrongAccountProfile=false,homeFixture=false;const accountProjection='id,role,is_super_admin,onboarding_complete,is_active,is_verified,is_premium,trial_started_at,full_name,created_at';let profile={id:'00000000-0000-4000-8000-000000000101',email:'learner@example.test',full_name:'Test Learner',role:'user',onboarding_complete:false,is_active:true,is_super_admin:false};
  const authUser={id:profile.id,email:profile.email,user_metadata:{full_name:profile.full_name},aud:'authenticated',role:'authenticated'};
  const session={access_token:'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:authUser};
  let failResult=true, failBooking=true, failOnboarding=false;
@@ -39,6 +39,10 @@ const assert=require('node:assert/strict');
   if(deferredTables.includes(url.pathname.split('/').at(-1))) deferredRequests.push(url.pathname);
   if(url.pathname==='/rest/v1/resources'&&url.searchParams.get('select')==='id,title,subject,grade,type,is_premium'&&dashboardResourcesFail){status=503;data={message:'Fixture resource outage'};}
   if(url.pathname==='/rest/v1/platform_announcements'&&dashboardAnnouncementsFail){status=503;data={message:'Fixture announcement outage'};}
+  if(url.pathname==='/rest/v1/resources'&&homeFixture&&url.searchParams.get('select')==='id,title,subject,grade,type,is_premium,file_url,is_approved,is_archived'){
+    assert.equal(url.searchParams.get('grade'),'eq.Grade 12');assert.match(url.searchParams.get('subject'),/Mathematics/);assert.match(url.searchParams.get('subject'),/Physical Sciences/);
+    data=[{id:'home-math',title:'Scoped maths worksheet',subject:'Mathematics',grade:'Grade 12',type:'Worksheet',is_approved:true,is_archived:false,is_premium:false}];
+  }
   if(url.pathname==='/rest/v1/resource_ratings') {rawRatingRequests.push(url.pathname);status=403;data={message:'Raw rating table denied'};}
   if(url.pathname==='/rest/v1/rpc/resource_rating_summary') {
    assert.deepEqual(Object.keys(req.postDataJSON()),['p_resource_id']);
@@ -88,13 +92,15 @@ const assert=require('node:assert/strict');
   if(url.pathname==='/auth/v1/token') data=session;
   if(url.pathname==='/rest/v1/rpc/admin_assurance_status')data={required:false,verified:false};
   if(url.pathname==='/rest/v1/users') {
+    const accountRead=req.method()==='GET'&&url.searchParams.get('select')===accountProjection;
+    if(accountRead)assert.equal(url.searchParams.get('id'),'eq.'+authUser.id);
     if(req.method()==='PATCH'&&Object.hasOwn(req.postDataJSON(),'communication_preferences')){
       const pref=req.postDataJSON().communication_preferences;
       assert.ok(pref===null||['email','sms','whatsapp','all'].includes(pref),'Live nullable communication preference constraint');
       assert.equal(url.searchParams.get('id'),'eq.'+profile.id);
       profile={...profile,communication_preferences:pref};
     }
-    const object={...profile,communication_preferences:profile.communication_preferences??null};
+    const object=accountRead&&wrongAccountProfile?{...profile,id:'foreign-profile',role:'admin',is_super_admin:true}:{...profile,communication_preferences:profile.communication_preferences??null};
     data=req.headers().accept?.includes('vnd.pgrst.object')?object:[object];
   }
   if(url.pathname==='/rest/v1/rpc/complete_onboarding') {if(failOnboarding){failOnboarding=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Setup temporarily unavailable. Please retry.'})});return;}writes.push(req.postDataJSON());const chosen=req.postDataJSON().requested_role;profile={...profile,role:chosen.includes('tutor')?'tutor_pending':chosen,onboarding_complete:true};data=profile;}
@@ -226,6 +232,8 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.getByRole('combobox').filter({hasText:'Grade 12'}).first().waitFor();
  assert.deepEqual(authUser.user_metadata.learner_study_profile,{grade:'Grade 12',subjects:['math','phsc']});
  console.log('PASS: login -> guided onboarding -> learner dashboard');
+ homeFixture=true;await page.goto('http://127.0.0.1:5173/');await page.getByText('Scoped maths worksheet',{exact:true}).waitFor();await page.getByText('Resources for Your Subjects',{exact:true}).waitFor();homeFixture=false;
+ console.log('PASS: learner home uses saved grade and subject profile');
  dashboardResourcesFail=true;dashboardAnnouncementsFail=true;
  await page.goto('http://127.0.0.1:5173/student-dashboard');
  await page.getByText('Recent resources could not be loaded.',{exact:false}).waitFor();
@@ -737,6 +745,9 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  assert.equal(legalRows.length,0);
  console.log('PASS: administrator document create, private audience guard, versioned edit and delete');
 
+ wrongAccountProfile=true;await page.goto('http://127.0.0.1:5173/admin');await page.getByRole('alert').getByText(/account profile could not be verified/i).waitFor();
+ assert.equal(await page.getByLabel('Admin tools',{exact:true}).count(),0);wrongAccountProfile=false;await page.getByRole('button',{name:'Retry',exact:true}).click();await page.getByLabel('Admin tools',{exact:true}).waitFor();
+ console.log('PASS: mismatched profile cannot hydrate the administrator view; correct identity retries');
  assert.deepEqual(errors,[]);
  assert.deepEqual(deferredRequests,[],'Deferred features must not query unfinished backend tables');
  assert.equal(await page.getByRole('button',{name:/Delete (My|Tutor) Account/}).count(),0,'Unimplemented permanent deletion must not be offered');

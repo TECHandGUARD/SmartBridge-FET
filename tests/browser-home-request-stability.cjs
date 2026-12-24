@@ -13,7 +13,7 @@ const {chromium}=require('playwright'),{spawn}=require('node:child_process'),{ra
  if(url.pathname==='/auth/v1/user')data=authUser;if(url.pathname==='/auth/v1/token')data=session;if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?user:[user];
  if(url.pathname.endsWith('/rpc/admin_assurance_status'))data={required:false,verified:false};if(url.pathname.endsWith('/rpc/get_staff_access'))data=null;
  if(url.pathname==='/rest/v1/resources'&&url.searchParams.get('limit')==='6'){
-  if(req.method()==='GET')homeReads.push(url.searchParams.get('select'));assert.ok(!url.searchParams.get('select').includes('*'));assert.ok(!url.searchParams.get('select').includes('tutor_email'));assert.equal(url.searchParams.get('is_approved'),'eq.true');if(role==='student')assert.equal(url.searchParams.get('subject'),'in.(Mathematics)');
+  if(req.method()==='GET')homeReads.push(url.searchParams.get('select'));assert.ok(!url.searchParams.get('select').includes('*'));assert.ok(!url.searchParams.get('select').includes('tutor_email'));assert.equal(url.searchParams.get('is_approved'),'eq.true');if(role==='student'){assert.equal(url.searchParams.get('subject'),'in.(Mathematics)');assert.equal(url.searchParams.get('grade'),'eq.Grade 11');}
   data=[resource];if(fail){status=503;data={message:'Synthetic resource outage'};}
  }
  if(url.pathname.startsWith('/functions/'))providerCalls.push(url.pathname);await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});});

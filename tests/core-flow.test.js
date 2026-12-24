@@ -1,11 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeProfile, editableProfile, withTimeout } from '../src/lib/auth-utils.js';
+import { ACCOUNT_PROFILE_FIELDS, mergeProfile, editableProfile, withTimeout } from '../src/lib/auth-utils.js';
 
 test('editable auth metadata cannot grant an administrator role', () => {
-  const user=mergeProfile({ id:'real-id', email:'real@example.test', user_metadata:{role:'admin',is_super_admin:true} },{ id:'wrong-id',email:'wrong@example.test',role:'student',is_super_admin:false });
+  const user=mergeProfile({ id:'real-id', email:'real@example.test', user_metadata:{role:'admin',is_super_admin:true} },{ id:'real-id',email:'wrong@example.test',role:'student',is_super_admin:false });
   assert.equal(user.id,'real-id'); assert.equal(user.email,'real@example.test');
   assert.equal(user.role,'student'); assert.equal(user.is_super_admin,false);
+});
+test('account hydration refuses foreign profiles and only retains the app-wide field allowlist', () => {
+  const auth={id:'own',email:'own@example.test',identities:[{provider:'google'}],app_metadata:{provider:'google'},user_metadata:{role:'admin',phone:'private',learner_study_profile:{grade:'Grade 10',subjects:['math',123],private:'discard'}}};
+  assert.throws(()=>mergeProfile(auth,{id:'foreign',role:'admin'}),/could not be verified/);
+  const user=mergeProfile(auth,{id:'own',role:'student',is_active:true,phone:'private',sace_number:'private',staff_access:{enabled:true},address:'private'});
+  assert.equal(user.role,'student');
+  assert.deepEqual(user.user_metadata,{learner_study_profile:{track:undefined,grade:'Grade 10',subjects:['math']}});
+  for(const field of ['phone','sace_number','address','identities','app_metadata','staff_access']) {assert.equal(Object.hasOwn(user,field),false);assert.equal(ACCOUNT_PROFILE_FIELDS.split(',').includes(field),false);}
 });
 test('ordinary profile editing rejects privilege and onboarding changes', () => {
   for (const key of ['role','is_super_admin','is_premium','onboarding_complete','linked_student_email']) {

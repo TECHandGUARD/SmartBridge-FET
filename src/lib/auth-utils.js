@@ -1,5 +1,17 @@
+// The app-wide account state needs routing, display and entitlement hints only.
+// User-supplied study choices are preferences, never authorization claims.
+const ACCOUNT_PROFILE_COLUMNS = ['id','role','is_super_admin','onboarding_complete','is_active','is_verified','is_premium','trial_started_at','full_name','created_at'];
+export const ACCOUNT_PROFILE_FIELDS = ACCOUNT_PROFILE_COLUMNS.join(',');
 export function mergeProfile(authUser, profile) {
-  return { ...authUser, ...profile, id: authUser.id, email: authUser.email,
+  if (!authUser?.id || profile?.id !== authUser.id) throw new Error('Your account profile could not be verified. Please retry.');
+  const study = authUser.user_metadata?.learner_study_profile;
+  const preference = study && typeof study === 'object' ? {
+    track: typeof study.track === 'string' ? study.track : undefined,
+    grade: typeof study.grade === 'string' ? study.grade : undefined,
+    subjects: Array.isArray(study.subjects) ? study.subjects.filter(value => typeof value === 'string').slice(0, 50) : [],
+  } : undefined;
+  return { ...Object.fromEntries(ACCOUNT_PROFILE_COLUMNS.map(key => [key, profile[key]])), id: authUser.id, email: authUser.email,
+    user_metadata: preference ? { learner_study_profile: preference } : {},
     role: profile.is_super_admin === true ? 'admin' : profile.role || 'user',
     is_super_admin: profile.is_super_admin === true,
     onboarding_complete: profile.onboarding_complete === true };

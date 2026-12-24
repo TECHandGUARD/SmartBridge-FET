@@ -2,6 +2,7 @@ import FileLink from '@/components/operations/FileLink';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { useState, useEffect, useMemo } from 'react';
 import {SUBJECTS} from '@/lib/subjects';
+import {readStudyProfile} from '@/components/student/LearnerStudyProfile';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Badge } from '@/components/ui/badge';
@@ -285,7 +286,8 @@ function ScopedHome({user}){
   const {isPremium,isOnTrial,trialDaysLeft}=usePremiumAccess(user);
   // An empty inline [] is a new reference on every render. The previous effect depended on it,
   // so setting loading/resources triggered another request indefinitely for accounts without subjects.
-  const selected=Array.isArray(user.subjects)?user.subjects:[];
+  const study=readStudyProfile(user.role==='student'?user.user_metadata?.learner_study_profile:null);
+  const selected=study.subjects;
   const subjectKey=JSON.stringify([...new Set(selected.filter(x=>typeof x==='string'&&x.trim()).map(x=>{const value=x.trim();return SUBJECTS.find(s=>s.code===value||s.name===value)?.name||value;}))].sort());
   const userSubjects=useMemo(()=>JSON.parse(subjectKey),[subjectKey]);
   useEffect(()=>{
@@ -296,18 +298,19 @@ function ScopedHome({user}){
       try{
         let query=supabase.from('resources').select(HOME_RESOURCE_FIELDS).eq('is_approved',true).or('is_archived.is.null,is_archived.eq.false');
         if(userSubjects.length)query=query.in('subject',userSubjects);
+        if(study.grade)query=query.eq('grade',study.grade);
         const timer=setTimeout(()=>controller.abort(),12000);
         try{
           const {data,error}=await query.order('created_at',{ascending:false}).order('id').limit(6).abortSignal(controller.signal).retry(false);
           if(!active)return;
-          if(error||!Array.isArray(data)||data.length>6||data.some(r=>!r||typeof r.id!=='string'||typeof r.title!=='string'||typeof r.subject!=='string'||r.is_approved!==true||r.is_archived===true||(userSubjects.length&&!userSubjects.includes(r.subject)))||new Set(data.map(r=>r.id)).size!==data.length)throw Error('Invalid resource sample');
+          if(error||!Array.isArray(data)||data.length>6||data.some(r=>!r||typeof r.id!=='string'||typeof r.title!=='string'||typeof r.subject!=='string'||r.is_approved!==true||r.is_archived===true||(userSubjects.length&&!userSubjects.includes(r.subject))||(study.grade&&r.grade!==study.grade))||new Set(data.map(r=>r.id)).size!==data.length)throw Error('Invalid resource sample');
           setRecentResources(data.slice(0,4).map(({id,title,subject,grade,type,is_premium,file_url})=>({id,title,subject,grade,type,is_premium,file_url})));
         }finally{clearTimeout(timer);}
       }catch{if(active){setRecentResources([]);setResourceError(true);}}
       finally{if(active)setLoading(false);}
     })();
     return()=>{active=false;controller.abort();};
-  },[user.id,user.onboarding_complete,subjectKey,retry,userSubjects]);
+  },[user.id,user.onboarding_complete,study.grade,subjectKey,retry,userSubjects]);
   const { isEnabled, loading: flagsLoading } = useFeatureFlags();
   const role = user?.role || 'user';
   const config = ROLE_CONFIG[role] || ROLE_CONFIG['student'];
