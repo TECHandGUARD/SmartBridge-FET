@@ -59,6 +59,7 @@ jobs:
       - run: node tests/browser-account-deletion-reliability.cjs
       - run: node tests/browser-admin-announcement-integrity.cjs
       - run: node tests/browser-admin-snapshot.cjs
+      - run: node tests/browser-admin-config-governance.cjs
       - run: node tests/browser-admin-resource-review.cjs
       - run: node tests/browser-executive-integrity.cjs
       - run: node tests/browser-operations-integrity.cjs

@@ -16,7 +16,6 @@ import StudyModerationPanel from '@/components/admin/StudyModerationPanel';
 import OperationsPanel from '@/components/admin/OperationsPanel';
 import PaymentGatewayPanel from '@/components/admin/PaymentGatewayPanel';
 import UniversityDirectoryAdmin from '@/components/admin/UniversityDirectoryAdmin';
-import {getAdminNotificationEmails} from '@/lib/admin-notifications';
 import {createClientReporter} from '@/lib/monitoring';
 // src/pages/AdminDashboard.jsx
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
@@ -29,7 +28,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Users, FileText, DollarSign, Shield, TrendingUp,
-  BookOpen, Send, Loader2, RefreshCw, Star, Cpu, CheckCircle
+  BookOpen, Loader2, RefreshCw, Star, Cpu, CheckCircle
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -115,7 +114,6 @@ const CONFIG = {
   FEATURES: {
     ENABLE_REAL_TIME: import.meta.env.VITE_ADMIN_ENABLE_REAL_TIME !== 'false',
     ENABLE_POLLING: import.meta.env.VITE_ADMIN_ENABLE_POLLING !== 'false',
-    ENABLE_EMAIL_TEST: import.meta.env.VITE_ADMIN_ENABLE_EMAIL_TEST !== 'false',
     ENABLE_EXPORT: import.meta.env.VITE_ADMIN_ENABLE_EXPORT !== 'false',
     ENABLE_PAGINATION: import.meta.env.VITE_ADMIN_ENABLE_PAGINATION !== 'false',
   },
@@ -315,9 +313,6 @@ function AdminWorkspace({user,isAdmin}) {
   const [refreshing, setRefreshing] = useState(false);
 
   // Email test state
-  const [testEmailTarget, setTestEmailTarget] = useState('');
-  const [testEmailSending, setTestEmailSending] = useState(false);
-  const [emailLogs, setEmailLogs] = useState([]);
 
   // ---------- Architectural Guard Rails ----------
   const isFetchingRef = useRef(false);
@@ -440,87 +435,6 @@ function AdminWorkspace({user,isAdmin}) {
       document.removeEventListener('visibilitychange',onVisible);
     };
   }, [user?.id,isAdmin,loadDashboardData]);
-
-  // ---------- Email Test ----------
-  const sendTestEmail = async () => {
-    if (!CONFIG.FEATURES.ENABLE_EMAIL_TEST) {
-      toast.info('Email testing is disabled.');
-      return;
-    }
-
-    if (!testEmailTarget.trim()) {
-      toast.error('Enter an email address.');
-      return;
-    }
-
-    setTestEmailSending(true);
-    const logEntry = {
-      to: testEmailTarget,
-      time: new Date().toLocaleTimeString('en-ZA'),
-      status: 'sending'
-    };
-    setEmailLogs(prev => [logEntry, ...prev]);
-
-    try {
-      const { error } = await supabase.functions.invoke('send-email', {
-        body: {
-          to: testEmailTarget,
-          subject: `✅ ${CONFIG.APP_NAME} — Email System Test`,
-          text: `This is a test email from the ${CONFIG.APP_NAME} Admin Dashboard.\n\nIf you received this, the email notification system is working correctly.\n\nTime: ${new Date().toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg' })} SAST\n\n— ${CONFIG.APP_NAME} System`,
-          from_name: CONFIG.APP_NAME
-        }
-      });
-
-      if (error) throw error;
-
-      setEmailLogs(prev => prev.map((e, i) =>
-        i === 0 ? { ...e, status: 'sent ✅' } : e
-      ));
-
-      toast.success(`Test email sent to ${testEmailTarget}`);
-      setTestEmailTarget('');
-    } catch (err) {
-      setEmailLogs(prev => prev.map((e, i) =>
-        i === 0 ? { ...e, status: `failed ❌: ${err.message}` } : e
-      ));
-      toast.error(`Failed: ${err.message}`);
-    } finally {
-      setTestEmailSending(false);
-    }
-  };
-
-  const sendBothAdminTestEmails = async () => {
-    if (!CONFIG.FEATURES.ENABLE_EMAIL_TEST) {
-      toast.info('Email testing is disabled.');
-      return;
-    }
-
-    setTestEmailSending(true);
-    try {
-      const adminEmails = await getAdminNotificationEmails(supabase);
-      await Promise.all(adminEmails.map(async email => {
-        const {error} = await supabase.functions.invoke('send-email', {
-          body: {
-            to: email,
-            subject: `🔔 ${CONFIG.APP_NAME} — Admin Notification Test`,
-            text: `This is a test of the admin notification system.\n\nYou are receiving this because you are a Super Admin on ${CONFIG.APP_NAME}.\n\nSystem: ONLINE ✅\nTime: ${new Date().toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg' })} SAST\n\n— ${CONFIG.APP_NAME} Admin System`,
-            from_name: CONFIG.APP_NAME
-          }
-        });
-        if(error) throw error;
-      }));
-
-      toast.success('Test emails sent to all admin addresses!');
-      setEmailLogs(prev => [
-        { to: adminEmails.join(' & '), time: new Date().toLocaleTimeString('en-ZA'), status: 'sent ✅' },
-        ...prev
-      ]);
-    } catch (err) {
-      toast.error(`Failed: ${err.message}`);
-    } finally {
-      setTestEmailSending(false);
-    }
-  };
 
   // ---------- Export Bookings ----------
   const exportBookingsCSV = () => {
@@ -942,7 +856,7 @@ function AdminWorkspace({user,isAdmin}) {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p className="text-sm text-muted-foreground">Configure global AI endpoints and context windows.</p>
+                  <p className="text-sm text-muted-foreground">Model settings and provider limits are not configured by this screen. A verified free-tier allowance and controlled backend release are required.</p>
                 </CardContent>
               </Card>
             </SafeSubComponent>
@@ -957,39 +871,10 @@ function AdminWorkspace({user,isAdmin}) {
                   <CardHeader>
                     <CardTitle className="font-playfair">Email Gateway Integration</CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="flex gap-2">
-                      <Input
-                        placeholder="test@example.com"
-                        value={testEmailTarget}
-                        onChange={(e) => setTestEmailTarget(e.target.value)}
-                        className="max-w-xs"
-                      />
-                      <Button onClick={sendTestEmail} disabled={testEmailSending} className="gap-1.5">
-                        {testEmailSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                        Send Test
-                      </Button>
-                    </div>
-
-                    <div className="flex gap-2">
-                      <Button variant="outline" onClick={sendBothAdminTestEmails} disabled={testEmailSending} className="gap-1.5">
-                        Send to Super Admins
-                      </Button>
-                    </div>
-
-                    <div className="rounded-xl border border-border p-4 bg-muted/30">
-                      <h4 className="text-xs font-semibold uppercase tracking-wider mb-2 text-muted-foreground">Test Logs</h4>
-                      <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                        {emailLogs.map((log, i) => (
-                          <div key={i} className="text-xs flex justify-between items-center border-b border-border/40 pb-1">
-                            <span className="font-mono text-muted-foreground">To: {log.to}</span>
-                            <span className="text-[10px] text-muted-foreground">{log.time}</span>
-                            <Badge variant="outline" className="font-mono text-[10px] px-1.5 py-0">{log.status}</Badge>
-                          </div>
-                        ))}
-                        {emailLogs.length === 0 && <p className="text-xs text-muted-foreground italic">No logs yet.</p>}
-                      </div>
-                    </div>
+                  <CardContent className="space-y-3">
+                    <Badge variant="outline">Delivery verification required</Badge>
+                    <p className="text-sm">The previous arbitrary-address and bulk test controls have been removed from this workspace. Normal application notification paths are separate.</p>
+                    <p className="text-sm text-muted-foreground">A controlled test must use an authorized verified mailbox and distinguish provider acceptance from authenticated delivery or bounce evidence. This screen does not confirm the provider, DNS or inbox delivery, and does not disable the older server endpoint.</p>
                   </CardContent>
                 </Card>
               </div>
