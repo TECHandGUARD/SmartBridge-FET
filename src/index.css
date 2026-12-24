@@ -515,3 +515,14 @@
 @media (max-width: 359px) {
   .mobile-app-footer nav { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Keep short-lived notifications inside narrow viewports during text enlargement. */
+@media (max-width: 600px) { [data-sonner-toaster] { max-width: calc(100vw - 32px); } }
+
+/* Sonner light rich success text needs WCAG AA contrast. Preserve message semantics. */
+[data-sonner-toaster][data-sonner-theme="light"] { --success-text: hsl(140, 100%, 23%); }
+
+/* A bright solid brand-green surface requires a dark on-colour in dark mode.
+   Match the actual solid-primary class so custom red/blue/gradient buttons retain
+   their own text colour instead of inheriting a global dark-foreground override. */
+.dark :is(button,a).bg-primary.text-primary-foreground { color: hsl(220 30% 8%); }
