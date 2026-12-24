@@ -102,6 +102,22 @@ jobs:
           version: 2.120.0
       - run: npm ci --include=dev
       - run: node tests/local-supabase-services.cjs
+  private-video-disposable:
+    if: github.event_name == 'pull_request' && github.base_ref == 'qa-only/community-identity-base-20261224'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.120.0
+      - run: npm ci --include=dev
+      - run: SMARTBRIDGE_DISPOSABLE_VIDEO_TEST=1 node tests/local-private-video-services.cjs
   encrypted-relay:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
