@@ -6,6 +6,7 @@ import {getCallIceConfig} from '@/lib/call-network';
 import CallNetworkControls from '@/components/live/CallNetworkControls';
 import InviteMeetingGuests from './InviteMeetingGuests';
 import {dispatchMeetingNotifications} from '@/lib/action-notifications';
+import {meetingReceipt} from '@/lib/meeting-integrity';
 import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {supabase} from '@/lib/supabaseClient';
 import {createMeetingCall} from '@/lib/meeting-call';
@@ -60,21 +61,28 @@ export default function MeetingRoom({meeting,user,onRefresh}) {
     if(joining.current||call.current||!canAttemptJoin)return;
     joining.current=true;setBusy(true);setError('');const attempt=++generation.current;
     try{
+      const {data:preflight,error:preflightError}=await supabase.rpc('virtual_meeting_details',{meeting_key:meeting.id}).abortSignal(AbortSignal.timeout(10000));
+      if(attempt!==generation.current)return;
+      if(preflightError)throw Error('Meeting access is unavailable.');
+      const verified=meetingReceipt(preflight,user.id,meeting.id);
+      if(!verified.can_attempt_join&&!verified.can_join)throw Error('Meeting access is unavailable.');
       const media=await requestCallMedia(mode==='audioSlides'?'audio':mode);
       if(attempt!==generation.current){media.getTracks().forEach(t=>t.stop());return;}
       stream.current=media;setLocal(media);setMuted(!media.getAudioTracks().length);setCameraOff(!media.getVideoTracks().length);
-      const {data,error:accessError}=await supabase.rpc('join_virtual_meeting',{meeting_key:meeting.id});
+      const {data,error:accessError}=await supabase.rpc('join_virtual_meeting',{meeting_key:meeting.id}).abortSignal(AbortSignal.timeout(10000));
+      if(attempt!==generation.current){media.getTracks().forEach(t=>t.stop());return;}
       if(accessError)throw accessError;
-      if(!data?.can_join)throw new Error('Meeting access is unavailable.');
+      const admitted=meetingReceipt(data,user.id,meeting.id);if(!admitted.can_join)throw Error('Meeting access is unavailable.');
       const iceConfig=await getCallIceConfig(supabase,'meeting',meeting.id);setNetwork(iceConfig);
       if(relayOnly&&!iceConfig.relayAvailable)throw new Error('The relay is unavailable. Try automatic connection mode or retry shortly.');
-      await onRefresh();
-      if(response==='invited')dispatchMeetingNotifications(meeting.id).catch(()=>{});
+      const refreshed=await onRefresh();
       if(attempt!==generation.current)return;
+      if(!refreshed||Array.isArray(refreshed)||refreshed.id!==meeting.id||!refreshed.can_join)throw Error('Meeting access could not be verified.');
+      if(response==='invited')dispatchMeetingNotifications(meeting.id).catch(()=>{});
       call.current=createMeetingCall({client:supabase,meetingId:meeting.id,userId:user.id,stream:media,presentation:transport,reactions,chat:chat.transport,iceConfig,relayOnly,receiveVideo:mode!=='audioSlides',quality,onRoute:(id,route)=>setRoutes(previous=>({...previous,[id]:route})),getIceConfig:()=>getCallIceConfig(supabase,'meeting',meeting.id,{force:true}),
         onRemote:(id,value)=>setRemote(previous=>({...previous,[id]:value})),
         onStatus:(id,value)=>{setStatuses(previous=>({...previous,[id]:value}));if(value==='connected')setError('');},onError:setError});
-      call.current.start(data.participants.filter(p=>p.response==='accepted'&&p.first_joined_at).map(p=>p.user_id));setJoined(true);
+      call.current.start(admitted.participants.filter(p=>p.response==='accepted'&&p.first_joined_at).map(p=>p.user_id));setJoined(true);
     }catch(e){if(attempt===generation.current){stop();setError(callMediaError(e));}}
     finally{if(attempt===generation.current){joining.current=false;setBusy(false);}}
   };
@@ -97,7 +105,7 @@ export default function MeetingRoom({meeting,user,onRefresh}) {
   };
   const close=async()=>{
     if(!window.confirm('End this meeting for everyone? Everyone will disconnect and this meeting cannot be rejoined. Choose Leave meeting to leave on your own.'))return;
-    setBusy(true);try{const {error:closeError}=await supabase.rpc('close_virtual_meeting',{meeting_key:meeting.id,decision:'ended'});if(closeError)throw closeError;stop();await dispatchMeetingNotifications(meeting.id);await onRefresh();}catch(e){setError(e.message);}finally{setBusy(false);}
+    setBusy(true);try{const {error:closeError}=await supabase.rpc('close_virtual_meeting',{meeting_key:meeting.id,decision:'ended'}).abortSignal(AbortSignal.timeout(10000));stop();const verified=await onRefresh();if(!verified||Array.isArray(verified)||verified.id!==meeting.id||verified.status!=='ended'){if(closeError)throw closeError;throw Error('Unconfirmed');}await dispatchMeetingNotifications(meeting.id);}catch{stop();setError('Ending the meeting for everyone was not confirmed. Your own camera and microphone are stopped.');}finally{setBusy(false);}
   };
   return <CallWorkspace title="Meeting room" subtitle="Private meeting · up to 6 participants · no recording" joined={joined}>
     <div className="studio-content">
