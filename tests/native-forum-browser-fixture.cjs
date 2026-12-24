@@ -33,7 +33,7 @@ module.exports=async function verifyNativeBrowser({url,anonKey,learner,tutor,par
   await c.page.getByText('New guidance remains visible after reading older replies.',{exact:true}).waitFor();
   assert.ok(await c.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await c.context.close();
   console.log('PASS: real local native browser paged 125+ replies, older and new contribution visible, hidden/removed excluded.');
-  assert.deepEqual(raw,[],'No raw forum endpoints or Edge provider calls');assert.deepEqual(errors,[]);assert.ok(ok(await parent.client.rpc('forum_replies_v2',{p_post:post.id})).some(r=>r.id===good.id));assert.ok(!ok(await parent.client.rpc('forum_replies_v2',{p_post:post.id})).some(r=>r.id===bad.id));
+  assert.deepEqual(raw,[],'No raw forum endpoints or Edge provider calls');assert.deepEqual(errors,[]);assert.ok(ok(await parent.client.rpc('forum_reply_page_v2',{p_post:post.id,p_limit:51})).some(r=>r.id===good.id));assert.ok(!ok(await parent.client.rpc('forum_reply_page_v2',{p_post:post.id,p_limit:51})).some(r=>r.id===bad.id));
   // Third-party fonts/assets are blocked; no external requests leave the browser.
   console.log('PASS: real local Auth and REST browser journey at mobile/tablet/desktop; exact moderator report, removal and scoped suspension/restore, no raw/provider calls.');
  }finally{await browser?.close();server.kill('SIGTERM');}
