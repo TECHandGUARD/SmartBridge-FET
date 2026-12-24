@@ -1,4 +1,4 @@
-import MoneyRequestActions, {useMoneyRequestStatuses} from '@/components/finance/MoneyRequestActions';
+import MoneyRequestActions, {useMoneyRequestStatuses,MoneyRequestAvailability} from '@/components/finance/MoneyRequestActions';
 import { bookingSessionLink, hasBookingEnded } from '@/lib/booking-session';
 import BookingActivitySummary from './BookingActivitySummary';
 import BookingPaymentStatus, {bookingFundingReady} from './BookingPaymentStatus';
@@ -393,7 +393,7 @@ export default function BookingRequests({
         </CardContent>
       </Card>;
   }
-  return <div className="space-y-4"><BookingActivitySummary bookings={bookings} /><Card className="border-border">
+  return <div className="space-y-4"><BookingActivitySummary bookings={bookings} /><MoneyRequestAvailability request={financeRequest}/><Card className="border-border">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="font-playfair text-lg flex items-center gap-2">
