@@ -1,172 +1,37 @@
-import { Loader2 } from 'lucide-react';
-import { useEffect, useState, useCallback } from 'react';
-import { supabase } from '@/lib/supabase';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Trophy, Mail } from 'lucide-react';
-import { toast } from 'sonner';
-export default function StudentLeaderboard() {
-  const [progress, setProgress] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [sending, setSending] = useState(null);
-  const appName = import.meta.env.VITE_APP_NAME || 'SmartBridge FET';
-  const appUrl = import.meta.env.VITE_APP_URL || window.location.origin;
-  const fetchStudentProgress = useCallback(async () => {
-    setLoading(true);
-    try {
-      const {
-        data,
-        error
-      } = await supabase.from('study_progress').select('*').order('study_sessions', {
-        ascending: false
-      });
-      if (error) throw error;
-      const normalized = (data || []).map(p => ({
-        ...p,
-        student_email: p.student_email || p.user_email,
-        resources_accessed: p.resources_accessed || p.study_sessions || 0,
-        last_accessed: p.last_accessed || p.last_access
-      }));
-      setProgress(normalized);
-    } catch (error) {
-      console.error('Error fetching student progress:', error);
-      toast.error('Failed to load leaderboard data');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  useEffect(() => {
-    fetchStudentProgress();
-  }, [fetchStudentProgress]);
-  const leaderboard = Object.values(progress.reduce((acc, p) => {
-    const email = p.student_email || p.user_email;
-    if (!email) return acc;
-    if (!acc[email]) {
-      acc[email] = {
-        email,
-        totalSessions: 0,
-        subjects: new Set(),
-        lastActive: null
-      };
-    }
-    const sessions = p.resources_accessed || p.study_sessions || 0;
-    acc[email].totalSessions += sessions;
-    acc[email].subjects.add(p.subject);
-    if (!acc[email].lastActive || p.last_accessed && p.last_accessed > acc[email].lastActive) {
-      acc[email].lastActive = p.last_accessed;
-    }
-    return acc;
-  }, {})).map(s => ({
-    ...s,
-    subjects: [...s.subjects]
-  })).sort((a, b) => b.totalSessions - a.totalSessions).slice(0, 20);
-  const sendEncouragementEmail = async email => {
-    try {
-      const {
-        data,
-        error
-      } = await supabase.functions.invoke('send-email', {
-        body: {
-          to: email,
-          subject: `Keep it up — ${appName} 🎉`,
-          html: `
-            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-              <div style="background: linear-gradient(135deg, #0F766E, #0d9488); padding: 20px; border-radius: 10px 10px 0 0; color: white; text-align: center;">
-                <h2 style="margin: 0;">🎉 You're on the Leaderboard!</h2>
-              </div>
-              <div style="padding: 20px; background: #f8fafc; border-radius: 0 0 10px 10px; border: 1px solid #e5e7eb;">
-                <p>Hi there!</p>
-                <p>The ${appName} team noticed your dedication to studying. You're on the leaderboard!</p>
-
-                <div style="background-color: #f0fdf4; padding: 15px; border-radius: 10px; margin: 20px 0; text-align: center; border-left: 4px solid #0F766E;">
-                  <span style="font-size: 48px;">🎓</span>
-                  <p style="margin-top: 10px;"><strong>Keep up the great work</strong> — your effort will pay off in your exams.</p>
-                </div>
-
-                <p>Good luck with your studies!</p>
-
-                <hr style="margin: 20px 0; border-color: #e5e7eb;">
-
-                <p style="font-size: 11px; color: #999; text-align: center;">
-                  — ${appName} Team<br>
-                  <a href="${appUrl}" style="color: #0F766E;">${appUrl}</a>
-                </p>
-              </div>
-            </div>
-          `
-        }
-      });
-      if (error) throw error;
-      return {
-        success: true
-      };
-    } catch (error) {
-      console.error('Error sending encouragement email:', error);
-      return {
-        success: false,
-        error
-      };
-    }
-  };
-  const sendEncouragement = async email => {
-    setSending(email);
-    const result = await sendEncouragementEmail(email);
-    if (result.success) {
-      toast.success(`Encouragement email sent to ${email}`);
-    } else {
-      toast.error(`Failed to send email to ${email}`);
-    }
-    setSending(null);
-  };
-  const medal = i => {
-    if (i === 0) return '🥇';
-    if (i === 1) return '🥈';
-    if (i === 2) return '🥉';
-    return `#${i + 1}`;
-  };
-  if (loading) {
-    return <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="font-playfair flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-amber-500" /> Student Performance Leaderboard
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex justify-center py-10">
-            <Loader2 className="w-6 h-6 animate-spin text-primary" />
-          </div>
-        </CardContent>
-      </Card>;
-  }
-  return <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="font-playfair flex items-center gap-2">
-          <Trophy className="w-5 h-5 text-amber-500" /> Student Performance Leaderboard
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        {leaderboard.length === 0 ? <p className="text-center text-muted-foreground py-8 text-sm">No student progress recorded yet.</p> : <div className="space-y-2">
-            {leaderboard.map((s, i) => <div key={s.email} className={`flex items-center gap-3 p-3 rounded-xl transition-colors ${i < 3 ? 'bg-amber-50 border border-amber-100' : 'bg-muted/40'}`}>
-                <span className="text-lg w-8 text-center flex-shrink-0">{medal(i)}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">{s.email}</p>
-                  <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                    <span className="text-xs text-muted-foreground">{s.subjects.slice(0, 3).join(', ')}</span>
-                    {s.lastActive && <span className="text-xs text-muted-foreground">• Last: {new Date(s.lastActive).toLocaleDateString()}</span>}
-                  </div>
-                </div>
-                <div className="text-right mr-2 flex-shrink-0">
-                  <p className="text-sm font-bold text-primary">{s.totalSessions}</p>
-                  <p className="text-xs text-muted-foreground">sessions</p>
-                </div>
-                <Badge variant="outline" className="text-xs flex-shrink-0">{s.subjects.length} subj.</Badge>
-                <Button size="sm" variant="ghost" className="h-7 px-2 text-xs gap-1 text-blue-600 hover:bg-blue-50 flex-shrink-0" onClick={() => sendEncouragement(s.email)} disabled={sending === s.email}>
-                  {sending === s.email ? <Loader2 className="w-3 h-3 animate-spin" /> : <Mail className="w-3 h-3" />}
-                  Encourage
-                </Button>
-              </div>)}
-          </div>}
-      </CardContent>
-    </Card>;
+import {useEffect,useState} from 'react';
+import {BookOpen,Loader2} from 'lucide-react';
+import {supabase} from '@/lib/supabaseClient';
+import {withTimeout} from '@/lib/auth-utils';
+import {sastDate,shiftDate} from '@/lib/learner-study-activity';
+import {Card,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
+import {Button} from '@/components/ui/button';
+const LIMIT=1000;
+// Administrative activity sample, not an academic ranking or contact list.
+export default function StudentLeaderboard(){
+ /** @typedef {{status:'loading'}|{status:'error'}|{status:'ready',start:string,today:string,count:number,learners:number,subjects:[string,number][],capped:boolean}} ActivityState */
+ const [state,setState]=useState(/** @type {ActivityState} */({status:'loading'}));
+ const [attempt,setAttempt]=useState(0);
+ useEffect(()=>{
+  const abort=new AbortController();setState({status:'loading'});
+  (async()=>{try{
+   const today=sastDate(),start=shiftDate(today,-29);
+   const {data,error}=await withTimeout(supabase.from('study_sessions').select('student_id,subject,date').eq('is_completed',true).gte('date',start).lte('date',today).order('date',{ascending:false}).order('id',{ascending:false}).limit(LIMIT).abortSignal(abort.signal),10000);
+   if(error||!Array.isArray(data)||data.some(row=>typeof row.student_id!=='string'||!row.student_id||typeof row.subject!=='string'||!row.subject||typeof row.date!=='string'||row.date<start||row.date>today))throw new Error('Activity unavailable');
+   if(abort.signal.aborted)return;
+   // Only aggregate counts survive the request; no learner names or emails.
+   const subjectCounts=new Map(),learners=new Set();
+   for(const row of data){learners.add(row.student_id);subjectCounts.set(row.subject,(subjectCounts.get(row.subject)||0)+1);}
+   setState({status:'ready',start,today,count:data.length,learners:learners.size,subjects:[...subjectCounts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])),capped:data.length===LIMIT});
+  }catch{if(!abort.signal.aborted)setState({status:'error'});}})();
+  return()=>abort.abort();
+ },[attempt]);
+ return <Card className="min-w-0"><CardHeader><CardTitle className="font-playfair flex items-center gap-2"><BookOpen className="w-5 h-5 text-primary"/>Learner study activity</CardTitle><p className="text-sm text-muted-foreground">Completed study logs in the last 30 days, not academic performance, time studied, or exam marks. No individual learner rankings.</p></CardHeader>
+  <CardContent>
+   {state.status==='loading'?<p role="status" className="flex items-center gap-2 py-4"><Loader2 className="h-5 w-5 animate-spin"/>Loading study activity…</p>:state.status==='error'?<div role="alert" className="space-y-2"><p>Study activity could not be loaded. Totals are unavailable.</p><Button variant="outline" onClick={()=>setAttempt(n=>n+1)}>Retry activity</Button></div>:<>
+    <p className="text-xs text-muted-foreground">{state.start} to {state.today} (SAST). {state.capped?'Showing the most recent 1,000 completed logs. Counts are for this sample only.':'Counts reflect the loaded records in this period.'}</p>
+    <dl className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3">{[['Completed logs',state.count],['Learners in sample',state.learners],['Subjects in sample',state.subjects.length]].map(([label,value])=><div key={label} className="rounded border p-3"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-2xl font-bold">{value}</dd></div>)}</dl>
+    {state.count===0?<p role="status" className="py-4">No completed study logs in this period.</p>:<ul className="mt-4 space-y-2">{state.subjects.map(([name,count])=><li key={name} className="flex justify-between gap-3 text-sm border-b pb-2"><span className="break-words">{name}</span><span className="shrink-0">{count} {count===1?'log':'logs'}</span></li>)}</ul>}
+   </>}
+  </CardContent>
+ </Card>;
 }
