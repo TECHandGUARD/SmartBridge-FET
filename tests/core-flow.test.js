@@ -36,7 +36,9 @@ test('weekly goals count individual sessions, distinct subjects and completed su
   assert.equal(computeProgressValue({...goal,goal_type:'tutoring_sessions'},[],[],bookings),1);
   assert.equal(computeProgressValue({...goal,goal_type:'quizzes_completed'},[{completed_at:'2026-10-11T12:00:00',subject:'Mathematics'},{completed_at:'2026-10-12T00:00:00',subject:'Mathematics'}],[],[]),1);
 });
-test('week start uses the local calendar even near midnight and on Sunday', () => {
-  assert.equal(getWeekStartDateString(new Date(2026,9,11,0,10)),'2026-10-05');
-  assert.equal(getWeekStartDateString(new Date(2026,9,12,0,10)),'2026-10-12');
+test('week start uses the South African calendar even when the device timezone differs', () => {
+  assert.equal(getWeekStartDateString(new Date('2026-10-11T21:59:59Z')),'2026-10-05');
+  assert.equal(getWeekStartDateString(new Date('2026-10-11T22:00:00Z')),'2026-10-12');
+  const goal={week_start:'2026-10-12',goal_type:'quizzes_completed',subject:''};
+  assert.equal(computeProgressValue(goal,[{completed_at:'2026-10-11T21:59:59Z',status:'completed'},{completed_at:'2026-10-11T22:00:00Z',status:'completed'},{completed_at:'2026-10-18T22:00:00Z',status:'completed'},{completed_at:'2026-10-12T01:00:00Z',status:'draft'}],[],[]),1);
 });

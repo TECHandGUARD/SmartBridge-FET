@@ -100,11 +100,11 @@ const assert=require('node:assert/strict');
   }
   if(url.pathname==='/rest/v1/study_reminders') {
     if(req.method()==='POST') { const body=req.postDataJSON();const row=Array.isArray(body)?body[0]:body;assert.ok(row.time);assert.equal('reminder_time' in row,false);assert.equal(row.student_id,profile.id);contractWrites.push(row);reminderRows=[{...row,id:'reminder-1'}];data=reminderRows[0]; }
-    else {assert.equal(url.searchParams.has('user_email'),false);assert.equal(url.searchParams.get('select')?.includes('reminder_time'),false);data=reminderRows;}
+    else {assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);assert.equal(url.searchParams.get('select')?.includes('reminder_time'),false);data=reminderRows;}
   }
   if(url.pathname==='/rest/v1/weekly_goals') {
     if(req.method()==='POST') { const body=req.postDataJSON();const row=Array.isArray(body)?body[0]:body;assert.ok(row.week_start);assert.ok(row.target);assert.equal('target_value' in row,false);assert.equal(row.student_id,profile.id);contractWrites.push(row);goalRows=[{...row,id:'goal-1'}];data=goalRows[0]; }
-    else {assert.equal(url.searchParams.has('week_start_date'),false);data=goalRows;}
+    else {assert.equal(url.searchParams.get('student_id'),'eq.'+profile.id);assert.equal(url.searchParams.has('week_start_date'),false);data=goalRows;}
   }
   if(url.pathname==='/rest/v1/tutor_directory') {if(parentDirectoryFail&&profile.role==='parent'){status=503;data={message:'Fixture outage'};}else data=[tutor];}
   if(url.pathname==='/rest/v1/tutor_bookings') data=bookingRows;
@@ -386,12 +386,12 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  console.log('PASS: topic completion persists across reload and can be undone with account ownership');
  await page.getByRole('button',{name:'Add',exact:true}).click();
  await page.getByRole('button',{name:'Save Reminder',exact:true}).click();
- await page.getByText(/Reminder set for Mathematics/).waitFor();
+ await page.getByText('Study reminder saved',{exact:true}).waitFor();
  assert.ok(contractWrites.some(row=>row.time),'Reminder saves with the canonical field');
  await page.getByRole('button',{name:'Goals & Badges',exact:true}).click();
  await page.getByRole('button',{name:'Add Goal',exact:true}).click();
  await page.getByRole('button',{name:'Save Goal',exact:true}).click();
- await page.getByText(/^Goal added successfully!/).waitFor();
+ await page.getByText('Weekly goal saved',{exact:true}).waitFor();
  assert.ok(contractWrites.some(row=>row.week_start),'Goal saves with canonical fields');
  console.log('PASS: reminders and weekly goals use real schema fields and ownership IDs');
  bookmarkFixture=true;
