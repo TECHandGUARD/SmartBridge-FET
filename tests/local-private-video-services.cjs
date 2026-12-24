@@ -18,6 +18,11 @@ function ok(result){if(result.error)throw new Error('Disposable local API reques
  const src=path.resolve('supabase'),dst=path.join(root,'supabase');
  fs.cpSync(src,dst,{recursive:true,filter:f=>!['.temp','.branches','.env','.env.local'].includes(path.basename(f))});
  assert.ok(!fs.existsSync(path.join(dst,'.temp','project-ref')),'Linked Storage prohibited');
+ // Disable the historical hosted callback in the disposable copy only.
+ const cronFile=path.join(dst,'migrations','20261025220000_coo_autonomous_schedule_and_reporting.sql');
+ const cron=fs.readFileSync(cronFile,'utf8'),hosted='https://bbhrnidzjeccggununzq.supabase.co/functions/v1/coo-tutor-onboarding';
+ assert.equal(cron.split(hosted).length,2,'Unexpected historical callback definition');
+ fs.writeFileSync(cronFile,cron.replace(hosted,'http://127.0.0.1:9/disabled-in-local-tests'));
  const config=path.join(dst,'config.toml'),text=fs.readFileSync(config,'utf8');
  assert.ok(/^project_id\s*=\s*".+"$/m.test(text),'Expected config project identifier');
  fs.writeFileSync(config,text.replace(/^project_id\s*=\s*".+"$/m,'project_id = "'+project+'"')+
@@ -42,6 +47,7 @@ function ok(result){if(result.error)throw new Error('Disposable local API reques
   return {client,id:signup.user.id,email};
  }
  await require('./native-private-video-upload-fixture.cjs')({url,anonKey:status.ANON_KEY,options,admin,account,ok,createClient});
+ if(process.env.SMARTBRIDGE_DISPOSABLE_VIDEO_PLAYBACK==='1')await require('./native-private-video-playback-fixture.cjs')({url,admin,account,ok,project});
 }finally{
  if(started){try{await command(['stop','--project-id',project,'--no-backup']);}catch(error){console.error('Disposable fixture cleanup failed');process.exitCode=1;}}
  fs.rmSync(root,{recursive:true,force:true});

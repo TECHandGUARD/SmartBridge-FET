@@ -119,7 +119,8 @@ jobs:
         with:
           version: 2.120.0
       - run: npm ci --include=dev
-      - run: SMARTBRIDGE_DISPOSABLE_VIDEO_TEST=1 node tests/local-private-video-services.cjs
+      - run: npx playwright install --with-deps chromium
+      - run: SMARTBRIDGE_DISPOSABLE_VIDEO_TEST=1 SMARTBRIDGE_DISPOSABLE_VIDEO_PLAYBACK=1 node tests/local-private-video-services.cjs
   encrypted-relay:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
