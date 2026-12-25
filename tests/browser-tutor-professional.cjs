@@ -1,0 +1,69 @@
+// Fictional-only browser coverage. No requests to live services.
+const {chromium}=require('playwright');
+const {spawn}=require('node:child_process');
+const {readFile}=require('node:fs/promises');
+const assert=require('node:assert/strict');
+const base='http://127.0.0.1:5291',fixtureHost='smartbridge-test.supabase.co';
+async function contextFor(browser,role,width,idSuffix) {
+ const ctx=await browser.newContext({viewport:{width,height:900},acceptDownloads:true});
+ const person={id:'00000000-0000-4000-8000-00000000'+idSuffix,email:role+'@example.invalid',full_name:'Fictional Account Canary',role,is_active:true,onboarding_complete:true,is_super_admin:false};
+ const user={id:person.id,email:person.email,user_metadata:{},aud:'authenticated',role:'authenticated'};
+ const session={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:person.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'fixture-only',expires_at:4102444800,expires_in:3600,token_type:'bearer',user};
+ const writes=[],unexpectedNetwork=[],requests=[];
+ await ctx.addInitScript(s=>localStorage.setItem('sb-smartbridge-test-auth-token',JSON.stringify(s)),session);
+ await ctx.route('**/*',r=>{if(['127.0.0.1',fixtureHost].includes(new URL(r.request().url()).hostname))return r.continue();unexpectedNetwork.push(r.request().url());return r.abort();});
+ await ctx.route('https://'+fixtureHost+'/**',async route=>{
+ const req=route.request(),url=new URL(req.url());requests.push(req.postData()||'');
+ let data=[],status=200;
+ if(url.pathname==='/auth/v1/user')data=user;
+ if(url.pathname==='/auth/v1/token')data=session;
+ if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];
+ if(url.pathname.endsWith('/rpc/get_staff_access'))data=null;
+ if(url.pathname==='/rest/v1/tutor_profiles')data=url.searchParams.get('select')==='is_verified'?{is_verified:true}:{id:'fixture-'+idSuffix,user_id:person.id,full_name:'Fictional Account Canary',is_verified:true,subjects:['Mathematics'],hourly_rate:100,bio:'Fictional only'};
+ if(req.method()==='POST'&&!url.pathname.includes('/rpc/')&&!url.pathname.startsWith('/auth/')){writes.push(url.pathname);status=405;data={message:'Fixture is read-only'};}
+ await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+ });
+ return {ctx,writes,unexpectedNetwork,requests};
+}
+(async()=>{
+ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5291','--strictPort'],{env:{...process.env,VITE_SUPABASE_URL:'https://'+fixtureHost,VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',VITE_SUPABASE_ANON_KEY:''},stdio:'ignore'});
+ let browser;
+ try{
+ let ready=false;for(let i=0;i<100;i++){try{await fetch(base);ready=true;break;}catch{await new Promise(r=>setTimeout(r,100));}}assert.ok(ready);
+ browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']}:{})});
+ for(const [width,role,id] of [[320,'student_tutor','9911'],[390,'sace_tutor','9912'],[1440,'tutor','9913']]){
+  const {ctx,writes,unexpectedNetwork,requests}=await contextFor(browser,role,width,id);const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base+'/tutor-dashboard');
+  const nav=page.getByRole('navigation',{name:'Tutor workspace sections'});await nav.getByRole('link',{name:'EdTech Skills Lab'}).click();
+  await page.getByRole('heading',{name:'EdTech Skills Lab',exact:true}).waitFor();
+  await page.getByRole('button',{name:/Digital organisation and safety/}).click();
+  const check=page.getByLabel('I completed the practical challenge and checked my evidence. Record as self-assessed practice.');
+  assert.ok(await check.isDisabled());await page.getByRole('radio',{name:'A learner attendance sheet with names'}).check();assert.ok(await check.isDisabled());
+  await page.getByRole('radio',{name:'A fictional lesson-plan example with no learners identified'}).check();await check.check();
+  await page.getByText('1 of 8 self-assessed activities complete',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'Build a career portfolio'}).click();await page.getByRole('heading',{name:'Career Studio',exact:true}).waitFor();
+  await page.getByLabel('Professional display name').fill('Fictional Career Canary');await page.getByLabel('Career stage').selectOption('Final-year student teacher');await page.getByLabel('Teaching subjects / specialisation').fill('Mathematics');
+  await page.getByLabel('LinkedIn',{exact:true}).fill('https://www.linkedin.com.evil.invalid/in/fixture');await page.getByText('Enter a supported public profile HTTPS link with no tracking or sign-in details.').waitFor();assert.equal(await page.getByRole('link',{name:'Open my profile'}).count(),0);
+  await page.getByLabel('LinkedIn',{exact:true}).fill('https://www.linkedin.com/in/fictional-tutor');await page.getByLabel('Include this link in my exported portfolio').check();
+  await page.getByLabel('Indeed',{exact:true}).fill('https://profile.indeed.com/p/fictional-tutor');
+  assert.equal(await page.getByRole('button',{name:'Download portfolio'}).count(),0);
+  await page.getByLabel(/I am 18 or older/).check();const preview=page.locator('pre');await preview.waitFor();assert.match(await preview.innerText(),/Digital organisation and safety/);assert.match(await preview.innerText(),/linkedin\.com\/in\/fictional-tutor/);assert.doesNotMatch(await preview.innerText(),/indeed\.com|Fictional Account Canary|example\.invalid/);
+  const downloadEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download portfolio'}).click();const download=await downloadEvent;assert.equal(download.suggestedFilename(),'SmartBridge-Career-Portfolio.txt');assert.match(await readFile(await download.path(),'utf8'),/Self-assessed SmartBridge/);
+  const draftEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Save private draft'}).click();const privateDraft=await draftEvent;const bytes=await readFile(await privateDraft.path());assert.equal(JSON.parse(bytes.toString()).draft.attested,false);
+  await page.getByRole('button',{name:'Clear workspace'}).click();assert.equal(await page.getByLabel('Professional display name').inputValue(),'');
+  await page.getByLabel('Restore private draft').setInputFiles({name:'draft.json',mimeType:'application/json',buffer:bytes});await page.getByText('Private draft restored. Review details before sharing.').waitFor();assert.equal(await page.getByLabel('Professional display name').inputValue(),'Fictional Career Canary');assert.equal(await page.getByRole('button',{name:'Download portfolio'}).count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.equal(await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}).includes('Fictional Career Canary')),false);
+  assert.deepEqual(writes,[]);assert.ok(!requests.some(s=>s.includes('Fictional Career Canary')||s.includes('/in/fictional-tutor')));assert.deepEqual(errors,[]);
+  // A workspace route reload must not recover the memory-only personal draft.
+  await page.reload();await page.getByLabel('Professional display name').waitFor();assert.equal(await page.getByLabel('Professional display name').inputValue(),'');
+  assert.ok(!unexpectedNetwork.some(url=>/linkedin\.com|indeed\.com|instagram\.com|facebook\.com/.test(url)));
+  await ctx.close();console.log('PASS',width,role,'self-assessed challenge, nonpublic links, deliberate export, restore, memory-only privacy');
+ }
+ for(const [role,id] of [['student','9921'],['parent','9922'],['tutor_pending','9923'],['admin','9924']]){
+  const {ctx}=await contextFor(browser,role,390,id);const page=await ctx.newPage();await page.goto(base+'/tutor-dashboard/career-studio');
+  await page.waitForURL(url=>url.pathname!=='/tutor-dashboard/career-studio');assert.equal(await page.getByLabel('Professional display name').count(),0,role);await ctx.close();
+ }
+ console.log('PASS learner, parent, pending tutor and admin cannot open private career form');
+ }finally{await browser?.close();server.kill('SIGTERM');}
+})().catch(e=>{console.error(e);process.exitCode=1;});

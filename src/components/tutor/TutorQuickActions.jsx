@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { isDashboardSectionEnabled } from '@/lib/release-scope';
-import { BookOpen, BookOpenCheck, Calendar, ClipboardList, MessageCircle, Star, Upload, Users, Video, Wallet } from 'lucide-react';
+import { BookOpen, BookOpenCheck, BriefcaseBusiness, GraduationCap, Calendar, ClipboardList, MessageCircle, Star, Upload, Users, Video, Wallet } from 'lucide-react';
 
 const groups = [
   { title: 'Schedule & sessions', actions: [
@@ -12,6 +12,10 @@ const groups = [
     { key: 'lesson-studio', label: 'Lesson Studio', icon: ClipboardList },
     { key: 'teaching-toolkit', label: 'Teaching Toolkit', icon: BookOpenCheck },
     { key: 'upload', label: 'Upload Resource', icon: Upload },
+  ] },
+  { title: 'Professional growth', professional: true, actions: [
+    { key: 'edtech-skills', label: 'EdTech Skills Lab', icon: GraduationCap },
+    { key: 'career-studio', label: 'Career Studio', icon: BriefcaseBusiness },
   ] },
   { title: 'Learners & practice', actions: [
     { key: 'messages', label: 'Messages', icon: MessageCircle },
@@ -29,11 +33,11 @@ export const teachingTools = [
 
 export const tutorPages = [...groups.flatMap(group => group.actions), ...teachingTools];
 
-export default function TutorQuickActions() {
+export default function TutorQuickActions({ showProfessionalTools = false }) {
   return (
     <nav aria-label="Tutor workspace sections" className="min-w-0 rounded-xl border bg-card p-[8px] sm:p-3">
-      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
-        {groups.map(group => (
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-1">
+        {groups.filter(group => !group.professional || showProfessionalTools).map(group => (
           <section key={group.title} className="border-t pt-3">
             <h2 className="mb-1 px-[8px] text-xs font-semibold text-muted-foreground">{group.title}</h2>
             <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-1">
