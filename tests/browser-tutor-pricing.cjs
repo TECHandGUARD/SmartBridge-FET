@@ -98,7 +98,9 @@ const assert=require('node:assert/strict');
   const menu=page.getByRole('navigation',{name:'Tutor workspace sections'});
   await menu.waitFor();
   const destinations=await menu.getByRole('link').evaluateAll(links=>links.map(link=>[link.textContent.trim(),link.pathname]));
-  assert.equal(destinations.length,10);
+  assert.equal(destinations.length,13);
+  assert.ok(destinations.some(([label,path])=>label==='EdTech Skills Lab'&&path==='/tutor-dashboard/edtech-skills'));
+  assert.ok(destinations.some(([label,path])=>label==='Career Studio'&&path==='/tutor-dashboard/career-studio'));
   for(const [label,path] of destinations){
    await menu.getByRole('link',{name:label,exact:true}).click();
    await page.waitForURL(url=>url.pathname===path);
