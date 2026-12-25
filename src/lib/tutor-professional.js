@@ -33,7 +33,32 @@ export function normalizeProfileLink(platformId, value) {
  return 'https://'+url.hostname+url.pathname.replace(/\/$/,'');
 }
 const trim=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
-export const blankProfessionalDraft=()=>({name:'',stage:'',subjects:'',focus:'',experience:'',links:{},includeLinks:{},completed:{},responses:{},attested:false});
+export const blankProfessionalDraft=()=>({name:'',stage:'',subjects:'',focus:'',experience:'',links:{},includeLinks:{},completed:{},responses:{},miniLesson:{},includeMiniLesson:false,attested:false});
+// Original fictional Grade 10 algebra example; editable, not a verified teaching record.
+export const MINI_LESSON_FIELDS=Object.freeze([
+ {key:'objective',label:'Learning objective',max:160},
+ {key:'activity',label:'Learner activity',max:280},
+ {key:'access',label:'Low-data / printable alternative',max:200},
+ {key:'check',label:'Original misconception check',max:200},
+ {key:'feedback',label:'Feedback and next teaching step',max:240},
+]);
+export const MINI_LESSON_EXAMPLE=Object.freeze({
+ objective:'Factorise a monic quadratic trinomial by finding two integers with the required sum and product.',
+ activity:'Fictional Grade 10 Mathematics: begin with x² + 7x + 12. Ask learners to identify 3 and 4, then expand (x + 3)(x + 4) to check. Independently try x² + 9x + 20.',
+ access:'Provide the same worked example and two original questions as plain text or a printed worksheet. No video or internet connection is required.',
+ check:'A fictional learner gives (x + 2)(x + 6) for x² + 7x + 12. Which coefficient is wrong, and how can expansion help explain the mistake?',
+ feedback:'Expansion gives x² + 8x + 12. Revisit the sum and product relationship; ask for a corrected factorisation and check a different example.',
+});
+export function normalizeMiniLesson(input) {
+ const result={};
+ for(const f of MINI_LESSON_FIELDS)result[f.key]=trim(input?.[f.key],f.max);
+ return result;
+}
+export function buildMiniLesson(input) {
+ const lesson=normalizeMiniLesson(input);
+ if(MINI_LESSON_FIELDS.some(f=>!lesson[f.key]))return null;
+ return ['Sample mini-lesson — fictional Grade 10 Mathematics','Self-authored practice artifact; not a verified teaching record.',...MINI_LESSON_FIELDS.flatMap(f=>['',f.label,lesson[f.key]])].join('\n');
+}
 const stages=['Final-year student teacher','Student teacher','Qualified teacher','Experienced tutor'];
 export const CAREER_STAGES=Object.freeze(stages);
 export function normalizeProfessionalDraft(input) {
@@ -43,6 +68,8 @@ export function normalizeProfessionalDraft(input) {
  draft.stage=stages.includes(input.stage)?input.stage:'';
  for(const p of PROFILE_PLATFORMS){const safe=normalizeProfileLink(p.id,input.links?.[p.id]);if(safe){draft.links[p.id]=safe;draft.includeLinks[p.id]=input.includeLinks?.[p.id]===true;}}
  for(const m of SKILL_MODULES){if(input.responses?.[m.id]===m.answer&&input.completed?.[m.id]===true){draft.completed[m.id]=true;draft.responses[m.id]=m.answer;}}
+ draft.miniLesson=normalizeMiniLesson(input.miniLesson);
+ draft.includeMiniLesson=input.includeMiniLesson===true&&!!buildMiniLesson(draft.miniLesson);
  // Sharing must be consciously re-approved after importing or changing a draft.
  return draft;
 }
@@ -53,6 +80,7 @@ export function buildTutorPortfolio(draft) {
  const headline=[d.stage,d.subjects,d.focus||'Digital teaching and learning'].join(' | ');
  const summary=[d.name,headline,'','Professional introduction',d.experience||'I am developing practical, inclusive digital teaching and learning skills.', '', 'Self-assessed SmartBridge practice areas',...(modules.length?modules.map(m=>'• '+m.title):['No practice areas recorded yet.']), '',
   'Optional professional links (selected by me)',...PROFILE_PLATFORMS.filter(p=>d.includeLinks[p.id]&&d.links[p.id]).map(p=>p.label+': '+d.links[p.id]),
+  ...(d.includeMiniLesson&&buildMiniLesson(d.miniLesson)?['',buildMiniLesson(d.miniLesson)]:[]),
   '', 'This is a self-authored career portfolio. Self-assessed practice is not a verified qualification, SACE endorsement, CPTD award or guarantee of employment.'].join('\n');
  return {headline,summary,post:'I am developing my teaching practice in '+d.subjects+' as a '+d.stage.toLowerCase()+'. '+(d.focus?('My professional focus is '+d.focus+'. '):'')+'I welcome professional learning and career connections with fellow educators and recruiters.'};
 }

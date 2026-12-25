@@ -7,7 +7,7 @@ const base='http://127.0.0.1:5291',fixtureHost='smartbridge-test.supabase.co';
 async function contextFor(browser,role,width,idSuffix) {
  const ctx=await browser.newContext({viewport:{width,height:900},acceptDownloads:true});
  const person={id:'00000000-0000-4000-8000-00000000'+idSuffix,email:role+'@example.invalid',full_name:'Fictional Account Canary',role,is_active:true,onboarding_complete:true,is_super_admin:false};
- const user={id:person.id,email:person.email,user_metadata:{},aud:'authenticated',role:'authenticated'};
+ const user={id:person.id,email:person.email,user_metadata:role==='student'?{learner_study_profile:{grade:'Grade 10',subjects:['Mathematics']}}:{},aud:'authenticated',role:'authenticated'};
  const session={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:person.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'fixture-only',expires_at:4102444800,expires_in:3600,token_type:'bearer',user};
  const writes=[],unexpectedNetwork=[],requests=[];
  await ctx.addInitScript(s=>localStorage.setItem('sb-smartbridge-test-auth-token',JSON.stringify(s)),session);
@@ -60,9 +60,26 @@ async function contextFor(browser,role,width,idSuffix) {
   assert.ok(!unexpectedNetwork.some(url=>/linkedin\.com|indeed\.com|instagram\.com|facebook\.com/.test(url)));
   await ctx.close();console.log('PASS',width,role,'self-assessed challenge, nonpublic links, deliberate export, restore, memory-only privacy');
  }
+ for(const [role,stage,id] of [['student_tutor','Final-year student teacher','9931'],['sace_tutor','Qualified teacher','9932']]){
+  const {ctx,writes,requests}=await contextFor(browser,role,390,id);const page=await ctx.newPage();
+  await page.goto(base+'/tutor-dashboard/edtech-skills');
+  await page.getByRole('button',{name:/CAPS-aligned digital lesson design/}).click();
+  await page.getByRole('button',{name:'Load fictional example'}).click();
+  await page.getByLabel('Learning objective',{exact:true}).fill('Fictional objective: explain factorisation using an original example.');
+  assert.ok(await page.getByRole('button',{name:'Download sample PDF'}).isDisabled());
+  await page.getByLabel('This is my original or fictional example. I have checked that it contains no confidential or learner information.').check();
+  const textEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download editable example'}).click();const textFile=await textEvent;assert.match(await readFile(await textFile.path(),'utf8'),/Fictional objective/);
+  const pdfEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download sample PDF'}).click();const pdfFile=await pdfEvent;const pdfBytes=await readFile(await pdfFile.path());assert.equal(pdfBytes.subarray(0,4).toString(),'%PDF');
+  const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');const pdf=await getDocument({data:new Uint8Array(pdfBytes)}).promise;const pdfText=[];for(let n=1;n<=pdf.numPages;n++){const p=await pdf.getPage(n);pdfText.push((await p.getTextContent()).items.map(i=>i.str||'').join(' '));}await pdf.destroy();assert.match(pdfText.join(' '),/Fictional objective/);assert.match(pdfText.join(' '),/printable alternative/);assert.doesNotMatch(pdfText.join(' '),/Fictional Account Canary/);
+  await page.getByRole('link',{name:'Build a career portfolio'}).click();
+  await page.getByLabel('Professional display name').fill('Fictional educator');await page.getByLabel('Career stage').selectOption(stage);await page.getByLabel('Teaching subjects / specialisation').fill('Mathematics');
+  await page.getByLabel(/I am 18 or older/).check();assert.doesNotMatch(await page.locator('pre').innerText(),/Fictional objective/);
+  await page.getByLabel('Include my fictional mini-lesson work sample in my portfolio').check();assert.equal(await page.locator('pre').count(),0);await page.getByLabel(/I am 18 or older/).check();assert.match(await page.locator('pre').innerText(),/Fictional objective/);assert.doesNotMatch(await page.locator('pre').innerText(),/https:\/\//);assert.match(await page.locator('pre').innerText(),new RegExp(stage));
+  assert.deepEqual(writes,[]);assert.ok(!requests.some(s=>s.includes('Fictional objective')));await ctx.close();console.log('PASS',role,'editable fictional mini-lesson PDF/text and optional no-link career export');
+ }
  for(const [role,id] of [['student','9921'],['parent','9922'],['tutor_pending','9923'],['admin','9924']]){
   const {ctx}=await contextFor(browser,role,390,id);const page=await ctx.newPage();await page.goto(base+'/tutor-dashboard/career-studio');
-  await page.waitForURL(url=>url.pathname!=='/tutor-dashboard/career-studio');assert.equal(await page.getByLabel('Professional display name').count(),0,role);await ctx.close();
+  if(role==='tutor_pending')await page.getByRole('heading',{name:'Tutor verification pending'}).waitFor();else if(role==='student')await Promise.race([page.waitForURL(url=>url.pathname!=='/tutor-dashboard/career-studio'),page.getByRole('heading',{name:'Complete your study profile'}).waitFor()]);else await page.waitForURL(url=>url.pathname!=='/tutor-dashboard/career-studio');assert.equal(await page.getByLabel('Professional display name').count(),0,role);await ctx.close();
  }
  console.log('PASS learner, parent, pending tutor and admin cannot open private career form');
  }finally{await browser?.close();server.kill('SIGTERM');}

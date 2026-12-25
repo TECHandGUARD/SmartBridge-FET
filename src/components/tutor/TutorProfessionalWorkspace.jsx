@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { BookOpen, BriefcaseBusiness, CheckCircle2, Download, ExternalLink, GraduationCap, ShieldCheck, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Link } from 'react-router-dom';
-import { SKILL_MODULES, PROFILE_PLATFORMS, CAREER_STAGES, normalizeProfileLink, buildTutorPortfolio, exportDraft, importDraft, blankProfessionalDraft } from '@/lib/tutor-professional';
+import { SKILL_MODULES, PROFILE_PLATFORMS, CAREER_STAGES, normalizeProfileLink, buildTutorPortfolio, exportDraft, importDraft, blankProfessionalDraft, MINI_LESSON_FIELDS, MINI_LESSON_EXAMPLE, buildMiniLesson } from '@/lib/tutor-professional';
 
 const field='w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
 function download(content, filename, type) {
@@ -27,6 +27,35 @@ function DraftControls({draft,setDraft}) {
  </section>;
 }
 function SourceLink({href,children}) {return <a className="font-semibold underline underline-offset-4" href={href} target="_blank" rel="noopener noreferrer">{children}<ExternalLink className="inline ml-1" size={14} aria-hidden="true"/></a>;}
+function MiniLessonEvidence({draft,setDraft}) {
+ const [reviewed,setReviewed]=useState(false);const [status,setStatus]=useState('');
+ const lesson=draft.miniLesson||{}, sample=buildMiniLesson(lesson);
+ const change=(key,value)=>{setReviewed(false);setDraft(d=>({...d,attested:false,includeMiniLesson:false,miniLesson:{...d.miniLesson,[key]:value}}));};
+ const samplePdf=async()=>{
+  if(!reviewed||!sample)return;
+  try{
+   const {jsPDF}=await import('jspdf');
+   const doc=new jsPDF({unit:'mm',format:'a4'});
+   doc.setProperties({title:'SmartBridge FET — Fictional mini-lesson sample',subject:'Self-authored practice artifact'});
+   const page=()=>{doc.setFillColor(5,90,65);doc.rect(0,0,210,7,'F');doc.setTextColor(5,90,65);doc.setFontSize(11);doc.text('SMARTBRIDGE FET | PROFESSIONAL PORTFOLIO',16,17);doc.setTextColor(30,42,38);};
+   page();let y=27;doc.setFontSize(17);doc.text('Fictional Grade 10 mini-lesson',16,y);y+=8;doc.setFontSize(9);doc.text('Self-authored practice sample. Not a verified teaching record.',16,y);y+=10;
+   for(const f of MINI_LESSON_FIELDS){
+    doc.setFontSize(10);doc.setFont('helvetica','bold');const lines=doc.splitTextToSize(String(lesson[f.key]||'').trim().slice(0,f.max),178);
+    if(y+12+lines.length*5>283){doc.addPage();page();y=28;}
+    doc.text(f.label,16,y);y+=6;doc.setFont('helvetica','normal');doc.text(lines,16,y);y+=lines.length*5+7;
+   }
+   doc.save('SmartBridge-Mini-Lesson-Sample.pdf');setStatus('Sample PDF downloaded.');
+  }catch{setStatus('PDF export is unavailable. Download the editable text sample instead.');}
+ };
+ return <section className="rounded-xl border border-primary/30 p-4 space-y-3" aria-label="Editable fictional mini-lesson evidence">
+  <h3 className="font-semibold">Create a recruiter-ready work sample</h3><p className="text-sm text-muted-foreground">Practise with a fictional Grade 10 algebra example. Make the sample your own; describe your teaching decisions without names, real marks, images or confidential records.</p>
+  <Button variant="outline" type="button" onClick={()=>{setDraft(d=>({...d,miniLesson:{...MINI_LESSON_EXAMPLE},includeMiniLesson:false,attested:false}));setReviewed(false);}}>Load fictional example</Button>
+  <div className="grid gap-3 sm:grid-cols-2">{MINI_LESSON_FIELDS.map(f=><label key={f.key} className="text-sm font-medium">{f.label}<textarea className={field+' mt-1 min-h-24'} maxLength={f.max} value={lesson[f.key]||''} onChange={e=>change(f.key,e.target.value)}/></label>)}</div>
+  <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 accent-primary" disabled={!sample} checked={reviewed&&!!sample} onChange={e=>setReviewed(e.target.checked)}/>This is my original or fictional example. I have checked that it contains no confidential or learner information.</label>
+  <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!sample||!reviewed} onClick={()=>{download(sample,'SmartBridge-Mini-Lesson-Sample.txt','text/plain;charset=utf-8');setStatus('Editable text sample downloaded.');}}>Download editable example</Button><Button variant="outline" disabled={!sample||!reviewed} onClick={samplePdf}>Download sample PDF</Button></div>
+  {status&&<p role="status" className="text-sm">{status}</p>}<p className="text-xs text-muted-foreground">Optional: select the sample in Career Studio for your portfolio. It does not establish teaching practice credit, SACE points or independent verification.</p>
+ </section>;
+}
 export function TutorSkillsLab({draft,setDraft}) {
  const completed=SKILL_MODULES.filter(m=>draft.completed[m.id]===true&&draft.responses[m.id]===m.answer).length;
  const [selected,setSelected]=useState(null);
@@ -59,6 +88,7 @@ export function TutorSkillsLab({draft,setDraft}) {
     </fieldset>
     {draft.responses[module.id]!==undefined&&<p role="status" className="rounded-lg bg-muted p-3 text-sm">{draft.responses[module.id]===module.answer?'Correct. ':'Not yet. Try again. '}{module.feedback}</p>}
     <label className={'flex items-start gap-3 text-sm '+(draft.responses[module.id]!==module.answer?'text-muted-foreground':'')}><input type="checkbox" className="mt-1 accent-primary" disabled={draft.responses[module.id]!==module.answer} checked={draft.responses[module.id]===module.answer&&draft.completed[module.id]===true} onChange={e=>toggle(module.id,e.target.checked)}/>I completed the practical challenge and checked my evidence. Record as self-assessed practice.</label>
+    {module.id==='curriculum-design'&&<MiniLessonEvidence draft={draft} setDraft={setDraft}/>}
     <p className="text-xs text-muted-foreground">Use fictional or anonymised work. No evidence uploads or third-party verification in this workspace.</p>
   </section>}
   <div className="flex flex-wrap gap-2"><Button asChild><Link to="/tutor-dashboard/career-studio"><BriefcaseBusiness size={16} className="mr-2" aria-hidden="true"/>Build a career portfolio</Link></Button><Button asChild variant="outline"><Link to="/tutor-dashboard/lesson-studio">Open Lesson Studio</Link></Button><Button asChild variant="outline"><Link to="/presentations">Presentation Studio</Link></Button></div>
@@ -86,6 +116,7 @@ export function TutorCareerStudio({draft,setDraft}) {
     <label className="text-sm font-medium">Professional focus (optional)<input className={field+' mt-1'} value={draft.focus} maxLength={120} onChange={e=>set('focus',e.target.value)} placeholder="e.g. Inclusive digital learning" autoComplete="off"/></label>
    </div>
    <label className="block text-sm font-medium">Professional introduction or experience (optional)<textarea className={field+' mt-1 min-h-28'} maxLength={600} value={draft.experience} onChange={e=>set('experience',e.target.value)} placeholder="Describe your own teaching strengths, practical experience and professional goals."/></label>
+   {buildMiniLesson(draft.miniLesson)&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 accent-primary" checked={draft.includeMiniLesson===true} onChange={e=>set('includeMiniLesson',e.target.checked)}/>Include my fictional mini-lesson work sample in my portfolio</label>}
    <p className="text-sm">Your self-assessed practice: <strong>{SKILL_MODULES.filter(m=>draft.completed[m.id]===true&&draft.responses[m.id]===m.answer).length} areas</strong>. <Link to="/tutor-dashboard/edtech-skills" className="underline text-primary">Continue practising</Link>.</p>
   </section>
   <section className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">

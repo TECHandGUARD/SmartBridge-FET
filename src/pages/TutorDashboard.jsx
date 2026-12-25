@@ -39,7 +39,8 @@ import SimulationLab from '@/components/simulations/SimulationLab';
 import QuizBuilder from '@/components/quiz/QuizBuilder';
 import LessonPlanner from '@/components/tutor/LessonPlanner';
 import { TutorSkillsLab, TutorCareerStudio } from '@/components/tutor/TutorProfessionalWorkspace';
-import { canUseTutorProfessional, blankProfessionalDraft } from '@/lib/tutor-professional';
+import { canUseTutorProfessional } from '@/lib/tutor-professional';
+import { useTutorProfessionalDraft } from '@/components/tutor/TutorProfessionalDraftContext';
 import TutorLessonStudio from '@/components/tutor/TutorLessonStudio';
 import { AnnouncementBanner } from '@/components/admin/AnnouncementManager';
 
@@ -53,8 +54,8 @@ function TutorWorkspace({user,checkUser}) {
   const price = prices.data?.find(row=>row.product==='tutor_pro')?.amount_cents;
   const subscriptionLabel = Number.isInteger(price) ? `R${(price/100).toFixed(2)}/month` : 'View current price';
   const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading,error:premError,refresh:retryPremium } = usePremiumAccess(user);
-  const professionalAllowed=canUseTutorProfessional(user);
-  const [professionalDraft,setProfessionalDraft]=useState(blankProfessionalDraft);
+  const professionalState=useTutorProfessionalDraft();
+  const professionalAllowed=canUseTutorProfessional(user)&&!!professionalState;
   const [profile, setProfile] = useState(null);
   const [resources, setResources] = useState([]);
   const [resourcesCapped,setResourcesCapped] = useState(false);
@@ -301,8 +302,8 @@ function TutorWorkspace({user,checkUser}) {
         {profileStatus==='error'&&<div role="alert" className="mb-4 space-y-2 rounded border p-3"><p>Your tutor profile could not load. Profile-dependent information is unavailable; other workspace tools can still be used where authorised.</p><Button variant="outline" size="sm" onClick={loadProfile}>Retry tutor profile</Button></div>}
         {profileStatus==='missing'&&<div role="alert" className="mb-4 rounded border p-3">Your tutor profile is not available. Contact SmartBridge support to review your account.</div>}
 
-        {professionalAllowed && activeSection === 'edtech-skills' && <TutorSkillsLab draft={professionalDraft} setDraft={setProfessionalDraft} />}
-        {professionalAllowed && activeSection === 'career-studio' && <TutorCareerStudio draft={professionalDraft} setDraft={setProfessionalDraft} />}
+        {professionalAllowed && activeSection === 'edtech-skills' && <TutorSkillsLab draft={professionalState.draft} setDraft={professionalState.setDraft} />}
+        {professionalAllowed && activeSection === 'career-studio' && <TutorCareerStudio draft={professionalState.draft} setDraft={professionalState.setDraft} />}
 
         {/* Free lesson design workspace — independent of tutor Pro subscription */}
         {activeSection === 'lesson-studio' && <div id="tutor-panel-lesson-studio" role="region" aria-label="Lesson Studio" className="mb-6 scroll-mt-24"><TutorLessonStudio /></div>}
