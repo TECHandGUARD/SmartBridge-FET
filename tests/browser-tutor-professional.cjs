@@ -34,7 +34,25 @@ async function contextFor(browser,role,width,idSuffix) {
  for(const [width,role,id] of [[320,'student_tutor','9911'],[390,'sace_tutor','9912'],[1440,'tutor','9913']]){
   const {ctx,writes,unexpectedNetwork,requests}=await contextFor(browser,role,width,id);const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base+'/tutor-dashboard');
-  const nav=page.getByRole('navigation',{name:'Tutor workspace sections'});await nav.getByRole('link',{name:'EdTech Skills Lab'}).click();
+  const nav=page.getByRole('navigation',{name:'Tutor workspace sections'});
+  const priorities=page.getByRole('region',{name:'Tutor work priorities'});await priorities.waitFor();
+  assert.equal(await priorities.getByRole('link',{name:/Plan your practice/}).count(),1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.CI)await page.screenshot({path:'/tmp/premium-tutor-workspace-'+width+'.png',fullPage:true});
+  // Mobile menu can be hidden and reopened without hiding primary task cards.
+  const toggle=nav.getByRole('button',{name:'All workspace tools'});
+  if(width<1280){await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await nav.getByRole('link',{name:'Business Studio'}).count(),0);await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'true');}
+  await priorities.getByRole('link',{name:/Plan your practice/}).click();
+  await page.getByRole('heading',{name:'Business Studio',exact:true,level:1}).waitFor();
+  assert.ok(await page.getByText('Enter all assumptions within the indicated ranges').isVisible());
+  await page.getByRole('button',{name:'Load fictional example'}).click();
+  const results=page.getByRole('region',{name:'Business scenario results'});
+  await results.getByText(/2[\s,.]300[,.]00/).first().waitFor();
+  const scenarioEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download private scenario'}).click();const scenario=await scenarioEvent;
+  assert.match(await readFile(await scenario.path(),'utf8'),/Hypothetical estimates only/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.reload();await page.getByLabel('Hypothetical price per paid teaching hour (R)').waitFor();assert.equal(await page.getByLabel('Hypothetical price per paid teaching hour (R)').inputValue(),'');
+  await page.getByRole('link',{name:'← Tutor Hub'}).click();await nav.getByRole('link',{name:'EdTech Skills Lab'}).click();
   await page.getByRole('heading',{name:'EdTech Skills Lab',exact:true}).waitFor();
   await page.getByRole('button',{name:/Digital organisation and safety/}).click();
   const check=page.getByLabel('I completed the practical challenge and checked my evidence. Record as self-assessed practice.');
@@ -78,9 +96,21 @@ async function contextFor(browser,role,width,idSuffix) {
   assert.deepEqual(writes,[]);assert.ok(!requests.some(s=>s.includes('Fictional objective')));await ctx.close();console.log('PASS',role,'editable fictional mini-lesson PDF/text and optional no-link career export');
  }
  for(const [role,id] of [['student','9921'],['parent','9922'],['tutor_pending','9923'],['admin','9924']]){
-  const {ctx}=await contextFor(browser,role,390,id);const page=await ctx.newPage();await page.goto(base+'/tutor-dashboard/career-studio');
-  if(role==='tutor_pending')await page.getByRole('heading',{name:'Tutor verification pending'}).waitFor();else if(role==='student')await Promise.race([page.waitForURL(url=>url.pathname!=='/tutor-dashboard/career-studio'),page.getByRole('heading',{name:'Complete your study profile'}).waitFor()]);else await page.waitForURL(url=>url.pathname!=='/tutor-dashboard/career-studio');assert.equal(await page.getByLabel('Professional display name').count(),0,role);await ctx.close();
+  const {ctx,writes}=await contextFor(browser,role,390,id);const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  for(const route of ['career-studio','business-studio']){
+   await page.goto(base+'/tutor-dashboard/'+route);
+   try{
+    if(role==='tutor_pending')await page.getByRole('heading',{name:'Tutor verification pending'}).waitFor();
+    else if(role==='student')await Promise.any([page.waitForURL(url=>url.pathname!=='/tutor-dashboard/'+route),page.getByRole('heading',{name:'Complete your study profile'}).waitFor()]);
+    else if(role==='admin')await page.waitForURL(url=>url.pathname==='/tutor-dashboard');
+    else await page.waitForURL(url=>url.pathname!=='/tutor-dashboard/'+route);
+    assert.equal(await page.getByLabel('Professional display name').count(),0,role);
+    assert.equal(await page.getByRole('region',{name:'Business scenario assumptions'}).count(),0,role);
+    console.log('PASS denied private route',role,route);
+   }catch(error){console.error('Private route denial did not reach its expected state',role,route,page.url(),(await page.locator('main').first().innerText({timeout:2000}).catch(()=>'' )).slice(0,500));throw error;}
+  }
+  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await ctx.close();
  }
- console.log('PASS learner, parent, pending tutor and admin cannot open private career form');
+ console.log('PASS learner, parent, pending tutor and admin cannot open private career or business forms');
  }finally{await browser?.close();server.kill('SIGTERM');}
 })().catch(e=>{console.error(e);process.exitCode=1;});

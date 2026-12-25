@@ -1,0 +1,30 @@
+# Tutor professional workspace — 2030 direction and release evidence
+
+## Product premise
+
+A tutor should be able to teach, create, manage a sustainable private tutoring practice and build verifiable professional capability without having to expose personal or learner information. Premium pricing must be justified by useful workflows, not by feature count, promised jobs or misleading income claims.
+
+## Release candidate (not production)
+
+- Command centre: a responsive high-contrast visual hierarchy, original deep-green professional shell, direct primary actions for teaching, lesson preparation, business planning and professional growth. All existing authorised tools remain available through a collapsible mobile menu and desktop sidebar.
+- Practice: eight existing self-assessed EdTech activities, fictional original teaching evidence, portfolio export, opt-in external professional profile links and deliberate re-review. No external publishing, scraping, direct minor contact or professional certification.
+- Business Studio: one-hour-session scenario calculator for expected paid utilization, preparation time, hypothetical rate, estimated fixed/variable expenses and a user-selected deduction. It reports gross, contribution, total time, effective contribution per hour and break-even. It never reads or changes live earnings, prices, subscriptions, platform fees or payout approval. No scenario is stored or sent to a provider.
+- Career: private user-authored career materials and official opportunity links, not recruiter-facing publication or verified diplomas. No personal data from learners is required.
+- Premium value: describe currently enabled lesson planning and quiz authoring, display current configured price when available, and direct tutors to the existing terms. Do not invent or change the price.
+
+## What should be next, after user validation
+
+1. **Teaching workspace** — a two-minute session preparation checklist, reusable versioned lesson templates, safe learner feedback after lessons, calendar and session reliability. Keep evidence private and role scoped, including support for limited connectivity; do not assume real-time media quality.
+2. **EdTech capability paths** — expand the self-assessed lab into staged acquire/deepen/create modules; verify CAPS references, formative feedback, low-data alternatives, AI answer validation and an explicit educator review path. No claimed SACE points without authorisation.
+3. **Practice management** — reconcile actual booked/settled data through existing protected earnings surfaces. Provide useful private monthly summaries; do not include unverified bank settlements or create outgoing transactions. Introduce durable account-scoped drafts only after retention and deletion, RLS, consent and account separation are tested.
+4. **Adult recruiter visibility** — propose a separately consented public professional profile with selected fields, accurate credential status, learner-free evidence, adult verification, withdrawal and moderation. No external account connection or automated posting. Do not put private profile links into learner-facing areas.
+5. **Measure value before changing pricing** — evaluate time to prepare a lesson, successful completion of a booking, repeated use of each workflow, tutor retention and voluntary feedback from adult tutors only after readiness approvals. Estimate recurring cost per active tutor and only choose subscription levels after the owner compares cost and real outcomes. Never add pressure or paywall core safety features.
+
+## Research references
+- South African DBE, Professional Development Framework for Digital Learning: https://www.education.gov.za/Portals/0/Documents/Publications/PROFESSIONAL%20DEVELOPMENT%20FRAMEWORK%20FOR%20DIGITAL%20LEARNING-FINAL.pdf
+- UNESCO AI competency framework for teachers (2024): https://unesdoc.unesco.org/ark:/48223/pf0000391104 — human-centred mindset, responsible AI, pedagogy and progressive professional learning.
+- W3C WCAG 2.2: https://www.w3.org/TR/WCAG22/ — keyboard, contrast, reflow and target sizing. This is a design/testing benchmark, not certification.
+
+## Verification gate
+
+The previous draft #226 did not pass its full privilege-denial browser check. This candidate retains the private role boundaries, enhances role-denial tests for career and business routes, adds business arithmetic/invalid input tests, tests responsive navigation, a hypothetical local export and reload clearing. Hosted checks must pass before any approval for release. Local fixture-only builds and tests use no production data or network actions. No production deployments, changes to database, payments, hosting, subscriptions, or approvals are included.
