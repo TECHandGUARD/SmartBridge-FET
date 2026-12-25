@@ -3,10 +3,11 @@ import { supabase,clearQueryCache } from '@/lib/supabaseClient';
 import {queryClientInstance} from '@/lib/query-client';
 import {abortPremiumRequests} from '@/lib/premium-entitlement';
 import { toast } from 'sonner';
+import { createSignInAttemptGate, isSignInRateLimited, SIGN_IN_WAIT_MESSAGE } from './sign-in-wait.js';
 import { ACCOUNT_PROFILE_FIELDS, mergeProfile, editableProfile, withTimeout } from './auth-utils.js';
 
 /** @typedef {{ user: any, role: string, isAuthenticated: boolean, isLoadingAuth: boolean, loading: boolean,
- * authError: any, authChecked: boolean, isLoadingPublicSettings: boolean, appPublicSettings: {enabled: boolean},
+ * authError: any, signInWaitUntil: number, authChecked: boolean, isLoadingPublicSettings: boolean, appPublicSettings: {enabled: boolean},
  * isAdmin: boolean, isTutor: boolean, isStudent: boolean, isParent: boolean,
  * signIn: (email: string, password: string) => Promise<any>, signUp: (email: string, password: string, metadata?: any) => Promise<any>,
  * signInWithGoogle: () => Promise<any>, signOut: () => Promise<void>, updateUserProfile: (updates: any) => Promise<any>,
@@ -17,6 +18,14 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
   const [authError, setAuthError] = useState(null);
+  const [signInWaitUntil,setSignInWaitUntil] = useState(0);
+  const signInGate = useRef(null);
+  if (!signInGate.current) signInGate.current=createSignInAttemptGate();
+  useEffect(() => {
+    if (!signInWaitUntil) return;
+    const timer=setTimeout(()=>setSignInWaitUntil(0),Math.max(0,signInWaitUntil-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[signInWaitUntil]);
   const generation = useRef(0);
   const alive = useRef(true);
   const authIdentity=useRef(undefined);
@@ -103,6 +112,8 @@ export const AuthProvider = ({ children }) => {
     return () => { supabase.removeChannel(channel); };
   }, [user?.id, checkUser]);
   const signIn = async (email, password) => {
+    if (!signInGate.current.begin()) return { success:false, error:new Error('Please wait before trying again.') };
+    let attemptError;
     const startingIdentity=authIdentity.current;let attemptedIdentity=startingIdentity;setIsLoadingAuth(true);
     try {
       const { data, error } = await withTimeout(supabase.auth.signInWithPassword({ email: email.trim(), password }));
@@ -112,16 +123,19 @@ export const AuthProvider = ({ children }) => {
       await hydrate(data.user);
       return { success: true, data };
     } catch (error) {
-      if(authIdentity.current===startingIdentity||authIdentity.current===attemptedIdentity){setAuthError({ type: 'login_failed', message: error.message });toast.error(error.message);}
+      attemptError=error;
+      if(authIdentity.current===startingIdentity||authIdentity.current===attemptedIdentity){const message=isSignInRateLimited(error)?SIGN_IN_WAIT_MESSAGE:error.message;setAuthError({ type: 'login_failed', message });toast.error(message);}
       return { success: false, error };
-    } finally {if(authIdentity.current===startingIdentity||authIdentity.current===attemptedIdentity)setIsLoadingAuth(false);}
+    } finally {setSignInWaitUntil(signInGate.current.finish(attemptError));if(authIdentity.current===startingIdentity||authIdentity.current===attemptedIdentity)setIsLoadingAuth(false);}
   };
   const signInWithGoogle = async () => {
+    if (!signInGate.current.begin()) return {success:false,error:new Error('Please wait before trying again.')};
+    let attemptError;
     try {
       const { data, error } = await withTimeout(supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/auth/callback` } }));
       if (error) throw error;
       return { success: true, data };
-    } catch (error) { toast.error(error.message); return { success: false, error }; }
+    } catch (error) { attemptError=error;toast.error(isSignInRateLimited(error)?SIGN_IN_WAIT_MESSAGE:error.message); return { success: false, error }; } finally {setSignInWaitUntil(signInGate.current.finish(attemptError));}
   };
   const signUp = async (email, password, metadata = {}) => {
     try {
@@ -151,7 +165,7 @@ export const AuthProvider = ({ children }) => {
   };
   const role = user?.is_super_admin ? 'admin' : user?.role || 'user';
   return <AuthContext.Provider value={{ user, role, isAuthenticated: !!user, isLoadingAuth, loading: isLoadingAuth,
-    authError, authChecked: !isLoadingAuth, isLoadingPublicSettings: false, appPublicSettings: { enabled: true },
+    authError, signInWaitUntil, authChecked: !isLoadingAuth, isLoadingPublicSettings: false, appPublicSettings: { enabled: true },
     isAdmin: user?.is_super_admin === true || user?.role === 'admin', isTutor: ['sace_tutor', 'student_tutor', 'tutor'].includes(role), isStudent: role === 'student', isParent: role === 'parent',
     signIn, signUp, signInWithGoogle, signOut, updateUserProfile, checkUser,
     navigateToLogin: () => window.location.assign('/login'), checkAppState: checkUser,

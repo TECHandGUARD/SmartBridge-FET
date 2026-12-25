@@ -24,6 +24,7 @@ const CONFIG = {
 };
 import {meetingSignInDestination,rememberMeetingReturn,pendingMeetingReturn,meetingReturnPath} from '@/lib/meeting-navigation';
 import React, { useState, useEffect } from 'react';
+import { isSignInRateLimited, SIGN_IN_WAIT_MESSAGE } from '@/lib/sign-in-wait';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -36,7 +37,7 @@ export default function Login() {
     signIn,
     signInWithGoogle,
     user,
-    isLoadingAuth
+    isLoadingAuth, signInWaitUntil
   } = useAuth();
   const navigate = useNavigate();
   const location=useLocation();
@@ -46,6 +47,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const waiting = signInWaitUntil > Date.now();
   useEffect(() => {
     if (user && !isLoadingAuth) navigate(meetingSignInDestination(user,meetingPath||pendingMeetingReturn()), {
       replace: true
@@ -59,14 +61,14 @@ export default function Login() {
       toast.error(CONFIG.MESSAGES.MISSING_FIELDS);
       return;
     }
+    if (loading || waiting) return;
     setLoading(true);
     try {
       const result = await signIn(trimmedEmail, trimmedPassword);
       if (result?.success) toast.success(CONFIG.MESSAGES.WELCOME);
       else setLoading(false);
     } catch (error) {
-      console.error('Login error:', error);
-      toast.error(error.message || CONFIG.MESSAGES.FAILED_SIGNIN);
+      if (!isSignInRateLimited(error)) toast.error(error.message || CONFIG.MESSAGES.FAILED_SIGNIN);
       setLoading(false);
     }
   };
@@ -75,13 +77,13 @@ export default function Login() {
       toast.info(CONFIG.MESSAGES.GOOGLE_DISABLED);
       return;
     }
+    if (loading || waiting) return;
     setLoading(true);
     try {
       const result = await signInWithGoogle();
       if (!result.success) setLoading(false);
     } catch (error) {
-      console.error('Google sign in error:', error);
-      toast.error(CONFIG.MESSAGES.FAILED_GOOGLE);
+      if (!isSignInRateLimited(error)) toast.error(CONFIG.MESSAGES.FAILED_GOOGLE);
       setLoading(false);
     }
   };
@@ -128,11 +130,14 @@ export default function Login() {
               </div>
             </div>
 
-            <Button type="submit" className="w-full h-12 gap-2 text-base font-semibold" disabled={loading}>
+            {waiting && <div role="status" className="rounded-lg border bg-muted p-3 text-sm leading-relaxed">
+              {SIGN_IN_WAIT_MESSAGE} <a className="underline" href="mailto:info@techandguard.co.za">Contact support</a>.
+            </div>}
+            <Button type="submit" className="w-full h-12 gap-2 text-base font-semibold" disabled={loading || waiting}>
               {loading ? <>
                   <Loader2 className="w-5 h-5 animate-spin" />
                   Signing in...
-                </> : 'Sign In'}
+                </> : waiting ? 'Please wait before trying again' : 'Sign In'}
             </Button>
           </form>
 <p className="mt-5 text-center text-sm"><Link to="/learn" className="font-medium text-primary underline">Explore free SmartBridge study guides before signing in</Link></p>
@@ -144,7 +149,7 @@ export default function Login() {
                   <span className="bg-background px-4 text-muted-foreground">Or continue with</span>
                 </div>
               </div>
-              <Button type="button" variant="outline" className="w-full h-12 gap-2 text-base" onClick={handleGoogleSignIn} disabled={loading}>
+              <Button type="button" variant="outline" className="w-full h-12 gap-2 text-base" onClick={handleGoogleSignIn} disabled={loading || waiting}>
                 <svg className="w-5 h-5" viewBox="0 0 24 24">
                   <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4" />
                   <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
