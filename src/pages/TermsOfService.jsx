@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
-import { FileText, ShieldCheck, Download, RefreshCw } from 'lucide-react';
+import { FileText, ShieldCheck, Download, RefreshCw, Printer } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
 import { LEGAL_CATEGORIES, downloadLegalFile } from '@/lib/legal-files';
 import { toast } from 'sonner';
+import LegalPrintSheet from '@/components/LegalPrintSheet';
+import { canPrintPublishedLegalTemplate } from '@/lib/legal-presentation';
 
 export default function TermsOfService() {
-  const { user } = useAuth();
+  const { user, isLoadingAuth, authError } = useAuth();
   const [documents, setDocuments] = useState([]);
   const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
@@ -17,11 +19,15 @@ export default function TermsOfService() {
   const [agree, setAgree] = useState(false);
   const [saving, setSaving] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const scope = JSON.stringify([user?.id || null, user?.role || null, user?.is_super_admin === true, user?.staff_access || null, refresh]);
+  const [loadedScope, setLoadedScope] = useState(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
+    setLoadedScope(null);
+    if (isLoadingAuth) return () => { active = false; };
     Promise.resolve(supabase.from('legal_documents')
       .select('id,doc_key,title,content,version,updated_at,is_published,category,audience,owner_user_id,contains_personal_information,file_path,document_sha256')
       .eq('is_published', true)
@@ -35,6 +41,7 @@ export default function TermsOfService() {
           // The database RLS policy is authoritative; only show rows it returned.
           const visible = data || [];
           setDocuments(visible);
+          setLoadedScope(scope);
           setSelected(current => visible.some(item => item.id === current) ? current : (visible[0]?.id || ''));
         }
         setLoading(false);
@@ -46,10 +53,12 @@ export default function TermsOfService() {
         setLoading(false);
       });
     return () => { active = false; };
-  }, [user?.id, refresh]);
+  }, [scope, isLoadingAuth, authError]);
 
   useEffect(() => { setAgree(false); }, [selected, documents]);
-  const document = documents.find(item => item.id === selected);
+  const currentCatalogue = loadedScope === scope && !isLoadingAuth && !loading;
+  const document = currentCatalogue ? documents.find(item => item.id === selected) : undefined;
+  const canPrint = loadedScope === scope && !isLoadingAuth && !authError && canPrintPublishedLegalTemplate(document, loading, error);
   const retry = useCallback(() => setRefresh(count => count + 1), []);
 
   const accept = async () => {
@@ -99,7 +108,8 @@ export default function TermsOfService() {
         <Link to="/privacy" className="mt-4 inline-flex min-h-11 items-center font-semibold text-primary underline">View privacy policy</Link>
       </section>}
 
-      {!!documents.length && !error && (
+      {canPrint && <LegalPrintSheet document={document} />}
+      {currentCatalogue && !!documents.length && !error && (
         <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(230px,300px)_minmax(0,1fr)]">
           <aside className="min-w-0 rounded-2xl border bg-card p-4 sm:p-5" aria-label="Published documents">
             <label htmlFor="legal-document-choice" className="mb-2 block text-sm font-semibold">Choose a document</label>
@@ -129,6 +139,7 @@ export default function TermsOfService() {
                 <h2 id="selected-legal-title" className="break-words text-2xl font-bold sm:text-3xl">{document.title}</h2>
                 <p className="mt-2 text-sm text-muted-foreground">Version {document.version}{document.updated_at ? ` · Updated ${new Date(document.updated_at).toLocaleDateString('en-ZA')}` : ''}</p>
               </div>
+              {canPrint && <Button type="button" variant="outline" className="min-h-11" onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" aria-hidden="true" />Print / Save a copy</Button>}
               {document.file_path && <Button type="button" variant="outline" className="min-h-11" onClick={() => downloadLegalFile(supabase, document).catch(() => toast.error('This PDF is unavailable or your access has changed.'))}><Download className="mr-2 h-4 w-4" aria-hidden="true" />PDF</Button>}
             </div>
             {document.content ? <article className="prose prose-sm mt-6 max-w-none break-words dark:prose-invert sm:prose-base"><ReactMarkdown>{document.content}</ReactMarkdown></article> :

@@ -31,6 +31,7 @@ jobs:
       - run: npm run prepare:edge -- /tmp/verified-edge
       - run: npm run build
       - run: npx playwright install --with-deps chromium
+      - run: node tests/browser-legal-print-reference.cjs
       - run: npm run test:e2e:content
       - run: npm run test:e2e:opportunities
       - run: node tests/browser-nbt-results-integrity.cjs
