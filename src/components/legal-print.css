@@ -1,0 +1,23 @@
+.legal-print-sheet { display: none; }
+@media print {
+  @page legalSheet { size: A4; margin: 18mm 18mm 19mm; }
+  body:has(> .legal-print-sheet) > :not(.legal-print-sheet) { display: none !important; }
+  body:has(> .legal-print-sheet) { width: auto !important; min-height: 0 !important; overflow: visible !important; }
+  body > .legal-print-sheet {
+    page: legalSheet; display: block !important; color: #172b26 !important; background: white !important;
+    font: 11pt/1.5 Arial, sans-serif; overflow-wrap: anywhere; max-width: none;
+  }
+  .legal-print-sheet .legal-print-brand { display: flex; align-items: center; gap: 12pt; border-bottom: 2pt solid #0b6449; padding-bottom: 10pt; }
+  .legal-print-sheet .legal-print-brand img { width: 46pt; height: 46pt; object-fit: contain; }
+  .legal-print-sheet .legal-print-brand strong { font-size: 17pt; color: #0b6449; }
+  .legal-print-sheet .legal-print-version { margin-top: 10pt; font-size: 10pt; color: #465d57; }
+  .legal-print-sheet article h1 { font-size: 19pt; line-height: 1.2; margin: 13pt 0 8pt; }
+  .legal-print-sheet article h2 { font-size: 13pt; font-weight: 700; margin: 14pt 0 5pt; color: #134d3b; }
+  .legal-print-sheet article h3 { font-size: 12pt; font-weight: 700; margin-top: 9pt; }
+  .legal-print-sheet article h1, .legal-print-sheet article h2, .legal-print-sheet article h3 { break-after: avoid; }
+  .legal-print-sheet article p { margin: 7pt 0; orphans: 3; widows: 3; }
+  .legal-print-sheet article ul { list-style: disc; padding-left: 18pt; }
+  .legal-print-sheet article ol { list-style: decimal; padding-left: 18pt; }
+  .legal-print-sheet article li { margin: 4pt 0; }
+  .legal-print-sheet footer { border-top: 1pt solid #a5b5af; font-size: 9pt; margin-top: 15pt; padding-top: 8pt; }
+}
