@@ -4,11 +4,11 @@ const {spawn}=require('node:child_process');
 const {readFile}=require('node:fs/promises');
 const assert=require('node:assert/strict');
 const base='http://127.0.0.1:5291',fixtureHost='smartbridge-test.supabase.co';
-async function contextFor(browser,role,width,idSuffix) {
+async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable=false}={}) {
  const ctx=await browser.newContext({viewport:{width,height:900},acceptDownloads:true});
  const person={id:'00000000-0000-4000-8000-00000000'+idSuffix,email:role+'@example.invalid',full_name:'Fictional Account Canary',role,is_active:true,onboarding_complete:true,is_super_admin:false};
  const user={id:person.id,email:person.email,user_metadata:role==='student'?{learner_study_profile:{grade:'Grade 10',subjects:['Mathematics']}}:{},aud:'authenticated',role:'authenticated'};
- const session={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:person.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'fixture-only',expires_at:4102444800,expires_in:3600,token_type:'bearer',user};
+ const session={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:person.id,exp:4102444800,role:'authenticated',...(role==='admin'?{aal:'aal2',session_id:person.id,amr:[{method:'totp',timestamp:1798060000}]}:{})})).toString('base64url')+'.test',refresh_token:'fixture-only',expires_at:4102444800,expires_in:3600,token_type:'bearer',user};
  const writes=[],unexpectedNetwork=[],requests=[];
  await ctx.addInitScript(s=>localStorage.setItem('sb-smartbridge-test-auth-token',JSON.stringify(s)),session);
  await ctx.route('**/*',r=>{if(['127.0.0.1',fixtureHost].includes(new URL(r.request().url()).hostname))return r.continue();unexpectedNetwork.push(r.request().url());return r.abort();});
@@ -19,6 +19,11 @@ async function contextFor(browser,role,width,idSuffix) {
  if(url.pathname==='/auth/v1/token')data=session;
  if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];
  if(url.pathname.endsWith('/rpc/get_staff_access'))data=null;
+ // Distinguish a fully verified synthetic administrator from an assurance outage.
+ if(url.pathname.endsWith('/rpc/admin_assurance_status')&&role==='admin'){
+  if(adminAssuranceUnavailable){status=503;data={message:'Synthetic assurance unavailable'};}
+  else data={required:true,verified:true};
+ }
  if(url.pathname==='/rest/v1/tutor_profiles')data=url.searchParams.get('select')==='is_verified'?{is_verified:true}:{id:'fixture-'+idSuffix,user_id:person.id,full_name:'Fictional Account Canary',is_verified:true,subjects:['Mathematics'],hourly_rate:100,bio:'Fictional only'};
  if(req.method()==='POST'&&!url.pathname.includes('/rpc/')&&!url.pathname.startsWith('/auth/')){writes.push(url.pathname);status=405;data={message:'Fixture is read-only'};}
  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
@@ -102,7 +107,7 @@ async function contextFor(browser,role,width,idSuffix) {
    try{
     if(role==='tutor_pending')await page.getByRole('heading',{name:'Tutor verification pending'}).waitFor();
     else if(role==='student')await Promise.any([page.waitForURL(url=>url.pathname!=='/tutor-dashboard/'+route),page.getByRole('heading',{name:'Complete your study profile'}).waitFor()]);
-    else if(role==='admin')await page.waitForURL(url=>url.pathname==='/tutor-dashboard');
+    else if(role==='admin'){await page.waitForURL(url=>url.pathname==='/tutor-dashboard');await page.getByRole('heading',{name:/Welcome back/}).waitFor();assert.equal(await page.getByRole('link',{name:'Business Studio',exact:true}).count(),0);assert.equal(await page.getByRole('link',{name:'Career Studio',exact:true}).count(),0);}
     else await page.waitForURL(url=>url.pathname!=='/tutor-dashboard/'+route);
     assert.equal(await page.getByLabel('Professional display name').count(),0,role);
     assert.equal(await page.getByRole('region',{name:'Business scenario assumptions'}).count(),0,role);
@@ -111,6 +116,15 @@ async function contextFor(browser,role,width,idSuffix) {
   }
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await ctx.close();
  }
- console.log('PASS learner, parent, pending tutor and admin cannot open private career or business forms');
+ const outage=await contextFor(browser,'admin',390,'9925',{adminAssuranceUnavailable:true});const outagePage=await outage.ctx.newPage();
+ for(const route of ['career-studio','business-studio']){
+  await outagePage.goto(base+'/tutor-dashboard/'+route);
+  await outagePage.getByRole('heading',{name:'Administrator verification unavailable'}).waitFor();
+  assert.equal(await outagePage.getByLabel('Professional display name').count(),0);
+  assert.equal(await outagePage.getByRole('region',{name:'Business scenario assumptions'}).count(),0);
+  console.log('PASS administrator assurance outage protects private route',route);
+ }
+ assert.deepEqual(outage.writes,[]);await outage.ctx.close();
+ console.log('PASS learner, parent, pending tutor, verified admin and unavailable-assurance admin cannot open private career or business forms');
  }finally{await browser?.close();server.kill('SIGTERM');}
 })().catch(e=>{console.error(e);process.exitCode=1;});
