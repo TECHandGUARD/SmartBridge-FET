@@ -38,7 +38,7 @@ export function TutorCommandCentre({professionalAllowed,draft}){
    </Link>)}
   </div>
   {professionalAllowed&&<div className="mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-   <div className="min-w-0"><h3 className="font-semibold flex gap-2 items-center"><Sparkles size={18} className="shrink-0 text-primary" aria-hidden="true"/>Your learning journey</h3><p className="mt-1 text-sm text-muted-foreground">{modules} of {SKILL_MODULES.length} self-assessed activities complete in this private session. Build evidence as you learn; save your draft to return later.</p><progress aria-label="Private EdTech practice progress" max={SKILL_MODULES.length} value={modules} className="mt-2 w-full max-w-xs h-2 accent-primary"/></div>
+   <div className="min-w-0"><h3 className="font-semibold flex gap-2 items-center"><Sparkles size={18} className="shrink-0 text-primary" aria-hidden="true"/>Your learning journey</h3><p className="mt-1 text-sm text-foreground">{modules} of {SKILL_MODULES.length} self-assessed activities complete in this private session. Build evidence as you learn; save your draft to return later.</p><progress aria-label="Private EdTech practice progress" max={SKILL_MODULES.length} value={modules} className="mt-2 w-full max-w-xs h-2 accent-primary"/></div>
    <Link to="/tutor-dashboard/edtech-skills" className="inline-flex min-h-11 items-center self-start sm:self-center rounded-lg border bg-card px-4 py-2 text-sm font-semibold text-primary whitespace-normal">Continue EdTech Skills Lab <span className="ml-2" aria-hidden="true">→</span></Link>
   </div>}
  </section>;
