@@ -4,9 +4,9 @@ const {spawn}=require('node:child_process');
 const {readFile}=require('node:fs/promises');
 const assert=require('node:assert/strict');
 const base='http://127.0.0.1:5291',fixtureHost='smartbridge-test.supabase.co';
-async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable=false}={}) {
+async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable=false,profileVerified=true,active=true,staffEnabled=false}={}) {
  const ctx=await browser.newContext({viewport:{width,height:900},acceptDownloads:true});
- const person={id:'00000000-0000-4000-8000-00000000'+idSuffix,email:role+'@example.invalid',full_name:'Fictional Account Canary',role,is_active:true,onboarding_complete:true,is_super_admin:false};
+ const person={id:'00000000-0000-4000-8000-00000000'+idSuffix,email:role+'@example.invalid',full_name:'Fictional Account Canary',role,is_active:active,onboarding_complete:true,is_super_admin:false};
  const user={id:person.id,email:person.email,user_metadata:role==='student'?{learner_study_profile:{grade:'Grade 10',subjects:['Mathematics']}}:{},aud:'authenticated',role:'authenticated'};
  const session={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:person.id,exp:4102444800,role:'authenticated',...(role==='admin'?{aal:'aal2',session_id:person.id,amr:[{method:'totp',timestamp:1798060000}]}:{})})).toString('base64url')+'.test',refresh_token:'fixture-only',expires_at:4102444800,expires_in:3600,token_type:'bearer',user};
  const writes=[],unexpectedNetwork=[],requests=[];
@@ -18,14 +18,14 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
  if(url.pathname==='/auth/v1/user')data=user;
  if(url.pathname==='/auth/v1/token')data=session;
  if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];
- if(url.pathname.endsWith('/rpc/get_staff_access'))data=null;
+ if(url.pathname.endsWith('/rpc/get_staff_access'))data=staffEnabled?{enabled:true,permissions:[]}:null;
  // Distinguish a fully verified synthetic administrator from an assurance outage.
  if(url.pathname.endsWith('/rpc/admin_assurance_status')&&role==='admin'){
   if(adminAssuranceUnavailable){status=503;data={message:'Synthetic assurance unavailable'};}
   else data={required:true,verified:true};
  }
- if(url.pathname==='/rest/v1/tutor_profiles')data=url.searchParams.get('select')==='is_verified'?{is_verified:true}:{id:'fixture-'+idSuffix,user_id:person.id,full_name:'Fictional Account Canary',is_verified:true,subjects:['Mathematics'],hourly_rate:100,bio:'Fictional only'};
- if(req.method()==='POST'&&!url.pathname.includes('/rpc/')&&!url.pathname.startsWith('/auth/')){writes.push(url.pathname);status=405;data={message:'Fixture is read-only'};}
+ if(url.pathname==='/rest/v1/tutor_profiles')data=url.searchParams.get('select')==='is_verified'?{is_verified:profileVerified}:{id:'fixture-'+idSuffix,user_id:person.id,full_name:'Fictional Account Canary',is_verified:profileVerified,subjects:['Mathematics'],hourly_rate:100,bio:'Fictional only'};
+ if(['PUT','PATCH','DELETE'].includes(req.method())||req.method()==='POST'&&!url.pathname.includes('/rpc/')&&!url.pathname.startsWith('/auth/')){writes.push(url.pathname);status=405;data={message:'Fixture is read-only'};}
  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
  });
  return {ctx,writes,unexpectedNetwork,requests};
@@ -94,6 +94,19 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   const textEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download editable example'}).click();const textFile=await textEvent;assert.match(await readFile(await textFile.path(),'utf8'),/Fictional objective/);
   const pdfEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download sample PDF'}).click();const pdfFile=await pdfEvent;const pdfBytes=await readFile(await pdfFile.path());assert.equal(pdfBytes.subarray(0,4).toString(),'%PDF');
   const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');const pdf=await getDocument({data:new Uint8Array(pdfBytes)}).promise;const pdfText=[];for(let n=1;n<=pdf.numPages;n++){const p=await pdf.getPage(n);pdfText.push((await p.getTextContent()).items.map(i=>i.str||'').join(' '));}await pdf.destroy();assert.match(pdfText.join(' '),/Fictional objective/);assert.match(pdfText.join(' '),/printable alternative/);assert.doesNotMatch(pdfText.join(' '),/Fictional Account Canary/);
+  // Restore a different fictional sample while the original approval was checked. Fresh review is mandatory.
+  const saveDraftEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Save private draft'}).click();
+  const savedDraft=await saveDraftEvent;const imported=JSON.parse(await readFile(await savedDraft.path(),'utf8'));
+  imported.draft.miniLesson.objective='Fictional objective revised: demonstrate a fresh factorisation example.';
+  await page.getByLabel('Restore private draft').setInputFiles({name:'restored-fictional-draft.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
+  await page.getByText('Private draft restored. Review details before sharing.',{exact:true}).waitFor();
+  await page.getByLabel('Learning objective',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Learning objective',{exact:true}).inputValue(),imported.draft.miniLesson.objective);
+  assert.equal(await page.getByLabel('This is my original or fictional example. I have checked that it contains no confidential or learner information.').isChecked(),false);
+  assert.ok(await page.getByRole('button',{name:'Download sample PDF'}).isDisabled());
+  assert.ok(await page.getByRole('button',{name:'Download editable example'}).isDisabled());
+  await page.getByLabel('This is my original or fictional example. I have checked that it contains no confidential or learner information.').check();
+  assert.ok(await page.getByRole('button',{name:'Download sample PDF'}).isEnabled());
   await page.getByRole('link',{name:'Build a career portfolio'}).click();
   await page.getByLabel('Professional display name').fill('Fictional educator');await page.getByLabel('Career stage').selectOption(stage);await page.getByLabel('Teaching subjects / specialisation').fill('Mathematics');
   await page.getByLabel(/I am 18 or older/).check();assert.doesNotMatch(await page.locator('pre').innerText(),/Fictional objective/);
@@ -102,19 +115,33 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
  }
  for(const [role,id] of [['student','9921'],['parent','9922'],['tutor_pending','9923'],['admin','9924']]){
   const {ctx,writes}=await contextFor(browser,role,390,id);const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  for(const route of ['career-studio','business-studio']){
+  for(const route of ['career-studio','business-studio','sessions']){
    await page.goto(base+'/tutor-dashboard/'+route);
    try{
     if(role==='tutor_pending')await page.getByRole('heading',{name:'Tutor verification pending'}).waitFor();
     else if(role==='student')await Promise.any([page.waitForURL(url=>url.pathname!=='/tutor-dashboard/'+route),page.getByRole('heading',{name:'Complete your study profile'}).waitFor()]);
+    else if(role==='admin'&&route==='sessions'){await page.getByRole('region',{name:'Live sessions workspace'}).waitFor();}
     else if(role==='admin'){await page.waitForURL(url=>url.pathname==='/tutor-dashboard');await page.getByRole('heading',{name:/Welcome back/}).waitFor();assert.equal(await page.getByRole('link',{name:'Business Studio',exact:true}).count(),0);assert.equal(await page.getByRole('link',{name:'Career Studio',exact:true}).count(),0);}
     else await page.waitForURL(url=>url.pathname!=='/tutor-dashboard/'+route);
     assert.equal(await page.getByLabel('Professional display name').count(),0,role);
     assert.equal(await page.getByRole('region',{name:'Business scenario assumptions'}).count(),0,role);
+    assert.equal(await page.getByRole('region',{name:'Session practice workflow'}).count(),0,role);
     console.log('PASS denied private route',role,route);
    }catch(error){console.error('Private route denial did not reach its expected state',role,route,page.url(),(await page.locator('main').first().innerText({timeout:2000}).catch(()=>'' )).slice(0,500));throw error;}
   }
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await ctx.close();
+ }
+ for(const [name,suffix,options] of [['unverified','9951',{profileVerified:false}],['inactive','9952',{active:false}],['delegated staff','9953',{staffEnabled:true}]]){
+  const {ctx,writes}=await contextFor(browser,'tutor',390,suffix,options);const page=await ctx.newPage();
+  for(const route of ['career-studio','business-studio']){
+   await page.goto(base+'/tutor-dashboard/'+route);
+   if(name==='unverified')await page.getByRole('heading',{name:'Tutor verification pending'}).waitFor();
+   else if(name==='inactive')await page.getByRole('alert').getByText('Your account is inactive. Please contact support.').waitFor();
+   else {await page.waitForURL(url=>url.pathname==='/tutor-dashboard');await page.getByRole('heading',{name:/Welcome back/}).waitFor();}
+   assert.equal(await page.getByLabel('Professional display name').count(),0,name);assert.equal(await page.getByRole('region',{name:'Business scenario assumptions'}).count(),0,name);
+   console.log('PASS professional route excluded',name,route);
+  }
+  assert.deepEqual(writes,[]);await ctx.close();
  }
  const outage=await contextFor(browser,'admin',390,'9925',{adminAssuranceUnavailable:true});const outagePage=await outage.ctx.newPage();
  for(const route of ['career-studio','business-studio']){
@@ -128,3 +155,4 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
  console.log('PASS learner, parent, pending tutor, verified admin and unavailable-assurance admin cannot open private career or business forms');
  }finally{await browser?.close();server.kill('SIGTERM');}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+

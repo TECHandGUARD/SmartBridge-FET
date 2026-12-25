@@ -10,16 +10,16 @@ const destinations=[
  {key:'career-studio',title:'Build your career',body:'Develop a private professional portfolio for adult recruiters.',eyebrow:'ADVANCE',Icon:GraduationCap,professional:true},
 ];
 export function TutorCommandHeader({firstName,actions,children}){
- return <header data-tour="dashboard-heading" className="relative isolate overflow-hidden mb-5 rounded-3xl bg-[#102f2d] px-5 py-6 text-white shadow-lg sm:px-8 sm:py-8">
+ return <header data-tour="dashboard-heading" className="relative isolate overflow-hidden mb-5 rounded-3xl bg-[#102f2d] px-4 py-4 text-white shadow-lg sm:px-8 sm:py-8">
   <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-2/5 opacity-40 [background:radial-gradient(ellipse_at_top_right,#31b69b_0%,transparent_68%)]"/>
-  <div className="relative flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+  <div className="relative flex flex-col gap-3 sm:gap-5 lg:flex-row lg:items-start lg:justify-between">
    <div className="min-w-0"><div className="flex items-center gap-2 font-semibold text-xs uppercase tracking-[0.16em] text-emerald-200"><Layers3 size={17} aria-hidden="true"/>SmartBridge FET · Tutor workspace</div>
-    <h1 className="font-playfair mt-3 text-3xl sm:text-4xl font-bold leading-tight break-words">Welcome back, {firstName}.</h1>
-    <p className="mt-3 max-w-xl text-sm sm:text-base leading-relaxed text-emerald-50">Teach with confidence. Build your practice. Develop the digital skills that shape your next professional chapter.</p>
+    <h1 className="font-playfair mt-2 text-2xl sm:mt-3 sm:text-4xl font-bold leading-tight break-words">Welcome back, {firstName}.</h1>
+    <p className="mt-2 sm:mt-3 max-w-xl text-sm sm:text-base leading-relaxed text-emerald-50">Teach with confidence. Build your practice. Develop the digital skills that shape your next professional chapter.</p>
    </div>
    <div className="relative flex min-w-0 max-w-full flex-wrap gap-2 [&>*]:max-w-full [&>*]:whitespace-normal [&>*]:break-words">{actions}</div>
   </div>
-  {children&&<div className="relative mt-5 border-t border-emerald-100/25 pt-3 text-emerald-100">{children}</div>}
+  {children&&<div className="relative mt-3 sm:mt-5 border-t border-emerald-100/25 pt-2 sm:pt-3 text-emerald-100">{children}</div>}
  </header>;
 }
 export function TutorCommandCentre({professionalAllowed,draft}){
@@ -31,10 +31,13 @@ export function TutorCommandCentre({professionalAllowed,draft}){
    {professionalAllowed&&<span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><ShieldCheck size={16} aria-hidden="true"/>Private career work</span>}
   </div>
   <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-   {visible.map(({key,title,body,eyebrow,Icon})=><Link to={'/tutor-dashboard/'+key} key={key} className="group relative flex min-w-0 flex-col justify-between rounded-2xl border bg-card p-4 sm:p-5 transition-colors hover:border-primary/60 hover:bg-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-    <div><div className="flex items-center justify-between gap-2"><div className="w-10 h-10 flex items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon size={21} aria-hidden="true"/></div><ArrowUpRight size={18} className="text-muted-foreground group-hover:text-primary shrink-0" aria-hidden="true"/></div>
-    <p className="text-xs mt-4 tracking-widest font-semibold text-muted-foreground">{eyebrow}</p><h3 className="mt-1 font-semibold text-lg leading-snug">{title}</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p></div>
-    <span className="pt-3 text-sm font-semibold text-primary">Open workspace <span aria-hidden="true">→</span></span>
+   {visible.map(({key,title,body,eyebrow,Icon})=><Link to={'/tutor-dashboard/'+key} key={key} className="group relative min-w-0 rounded-2xl border bg-card p-3 sm:p-5 transition-colors hover:border-primary/60 hover:bg-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+    <div className="flex min-w-0 gap-3 items-center sm:block">
+     <div className="w-10 h-10 flex items-center justify-center rounded-xl bg-primary/10 text-primary shrink-0"><Icon size={21} aria-hidden="true"/></div>
+     <div className="min-w-0 flex-1"><p className="text-[11px] sm:text-xs sm:mt-4 tracking-widest font-semibold text-muted-foreground">{eyebrow}</p><h3 className="font-semibold text-base sm:text-lg leading-snug">{title}</h3><p className="mt-1 sm:mt-2 text-xs sm:text-sm leading-relaxed text-muted-foreground">{body}</p></div>
+     <ArrowUpRight size={18} className="text-muted-foreground group-hover:text-primary shrink-0 sm:absolute sm:top-5 sm:right-5" aria-hidden="true"/>
+    </div>
+    <span className="hidden sm:block pt-3 text-sm font-semibold text-primary">Open workspace <span aria-hidden="true">→</span></span>
    </Link>)}
   </div>
   {professionalAllowed&&<div className="mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
