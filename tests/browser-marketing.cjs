@@ -21,9 +21,9 @@ const {chromium}=require('playwright');const {randomUUID}=require('node:crypto')
  assert.equal(await page.getByRole('link',{name:'Read more',exact:true}).getAttribute('href'),'/news/exam-support');
  assert.equal(await page.locator('a[href*="campaign="]').count(),0);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No news horizontal overflow');
- await page.getByRole('link',{name:'Exam support workshop',exact:true}).click();await page.getByRole('heading',{name:'Exam support workshop'}).waitFor();assert.equal(new URL(page.url()).search,'');
- assert.equal(await page.getByRole('link',{name:'Join SmartBridge',exact:true}).count(),0);assert.equal(await gift.count(),0);
- await page.getByText('A practical workshop to help learners prepare for examinations.').waitFor();
+ await page.getByRole('link',{name:'Exam support workshop',exact:true}).click();await page.waitForURL('**/news/exam-support');await page.getByRole('heading',{name:'Exam support workshop',level:1}).waitFor();
+ await page.getByText('A practical workshop to help learners prepare for examinations.').waitFor();assert.equal(new URL(page.url()).search,'');
+ assert.equal(await page.getByRole('link',{name:'Join SmartBridge',exact:true}).count(),0);await gift.waitFor({state:'detached'});assert.equal(await gift.count(),0);
  assert.equal(await page.locator('a[href*="campaign="]').count(),0);
  const shared=await page.getByRole('link',{name:'Share on WhatsApp'}).getAttribute('href');assert.match(decodeURIComponent(shared),/\/news\/exam-support$/);
  await page.screenshot({path:`/tmp/marketing-post-${width}.png`,fullPage:true});
