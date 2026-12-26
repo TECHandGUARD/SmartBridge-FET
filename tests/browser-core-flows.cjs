@@ -1,3 +1,4 @@
+const {openTutorMenu}=require('./tutor-menu-helper.cjs');
 const { chromium }=require('playwright');
 const {spawn}=require('node:child_process');
 const assert=require('node:assert/strict');
@@ -560,7 +561,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.reload();
  await page.getByRole('alert').filter({hasText:'Opportunities are currently locked.'}).waitFor();
  await page.goto('http://127.0.0.1:5173/tutor-dashboard');
- await page.getByRole('link',{name:'Booking Requests',exact:true}).waitFor();
+ await openTutorMenu(page);await page.getByRole('link',{name:'Booking Requests',exact:true}).waitFor();
  assert.equal(await page.getByRole('link',{name:/Student Opportunities.*Explore/}).count(),0);
  opportunitiesEnabled=true;
  hasPremium=false;
