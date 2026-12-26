@@ -36,7 +36,7 @@ export const teachingTools = [
 export const tutorPages = [...groups.flatMap(group => group.actions), ...teachingTools];
 
 export default function TutorQuickActions({ showProfessionalTools = false }) {
-  const [expanded,setExpanded]=useState(true);
+  const [expanded,setExpanded]=useState(false);
   return (
     <nav aria-label="Tutor workspace sections" className="min-w-0 rounded-2xl border bg-card p-[8px] sm:p-3">
       <button type="button" className="flex xl:hidden min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 font-semibold text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-expanded={expanded} aria-controls="tutor-workspace-menu" onClick={()=>setExpanded(v=>!v)}>All workspace tools<ChevronDown size={19} aria-hidden="true" className={expanded?"rotate-180":""}/></button>
