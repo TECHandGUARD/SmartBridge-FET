@@ -19,22 +19,28 @@ import { TUTOR_ROLES } from '@/lib/navigation';
 
 export default function AppLayout() {
   const { user, isLoadingAuth: loading, checkUser: fetchUser, isAdmin, signOut } = useAuth();
-  const [tutorVerified, setTutorVerified] = useState(null);
-  const [tutorError, setTutorError] = useState(false);
+  const [verification, setVerification] = useState(null);
+  const [verificationAttempt,setVerificationAttempt]=useState(0);
+  const tutorScope=user?.id&&!isAdmin&&TUTOR_ROLES.includes(user.role)?JSON.stringify([user.id,user.role,user.is_active]):null;
+  const currentVerification=verification?.scope===tutorScope?verification:null;
+  const tutorVerified=currentVerification?.verified??null;
+  const tutorError=currentVerification?.failed===true;
+  const retryTutorVerification=async()=>{await fetchUser();setVerificationAttempt(value=>value+1);};
   const reducedMotion = useReducedMotion();
   const main = useRef(null);
   const location = useLocation();
   useEffect(() => {
+    if (!tutorScope) {setVerification(null);return;}
     let cancelled = false;
-    setTutorVerified(null); setTutorError(false);
-    if (!user || isAdmin || !TUTOR_ROLES.includes(user.role)) return;
-    Promise.resolve(withTimeout(supabase.from('tutor_profiles').select('is_verified').eq('user_id', user.id).maybeSingle()).then(({ data, error }) => {
-      if (cancelled) return;
-      if (error) setTutorError(true);
-      else setTutorVerified(data?.is_verified === true && user.role !== 'tutor_pending');
-    })).catch(() => { if (!cancelled) setTutorError(true); });
-    return () => { cancelled = true; };
-  }, [user, isAdmin]);
+    const scope=tutorScope,accountId=user.id,role=user.role;
+    setVerification(null);
+    Promise.resolve(withTimeout(supabase.from('tutor_profiles').select('is_verified').eq('user_id',accountId).maybeSingle()).then(({data,error})=>{
+      if(cancelled)return;
+      if(error||data&&typeof data.is_verified!=='boolean')setVerification({scope,failed:true});
+      else setVerification({scope,verified:data?.is_verified===true&&role!=='tutor_pending'});
+    })).catch(()=>{if(!cancelled)setVerification({scope,failed:true});});
+    return ()=>{cancelled=true;};
+  }, [tutorScope,verificationAttempt,user?.id,user?.role]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -43,9 +49,9 @@ export default function AppLayout() {
 
   if (loading) return <div className="min-h-screen flex items-center justify-center" role="status">Opening your account…</div>;
   if (user && !isAdmin && TUTOR_ROLES.includes(user.role)) {
-    if (tutorError) return <main className="mx-auto max-w-lg p-8 text-center space-y-4" role="alert"><p>Could not check tutor verification. Please retry.</p><button className="rounded-lg border px-4 py-3" onClick={fetchUser}>Retry</button><button className="rounded-lg border px-4 py-3" onClick={signOut}>Sign out</button></main>;
+    if (tutorError) return <main className="mx-auto max-w-lg p-8 text-center space-y-4" role="alert"><p>Could not check tutor verification. Please retry.</p><button className="rounded-lg border px-4 py-3" onClick={retryTutorVerification}>Retry</button><button className="rounded-lg border px-4 py-3" onClick={signOut}>Sign out</button></main>;
     if (tutorVerified === null) return <div className="p-8 text-center" role="status">Checking tutor verification…</div>;
-    if (!tutorVerified) return <TutorPendingScreen onRefresh={fetchUser} />;
+    if (!tutorVerified) return <TutorPendingScreen onRefresh={retryTutorVerification} />;
   }
   const routeContent=<motion.div className="min-w-0" key={location.pathname} initial={{ opacity: reducedMotion ? 1 : 0 }} animate={{ opacity: 1 }} transition={{ duration: reducedMotion ? 0 : 0.15 }}><Outlet context={{ user }} /></motion.div>;
   const withinTutorWorkspace=/^\/tutor-dashboard(?:\/|$)/.test(location.pathname);

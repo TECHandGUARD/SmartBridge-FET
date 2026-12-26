@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BookOpen, BriefcaseBusiness, CheckCircle2, Download, ExternalLink, GraduationCap, ShieldCheck, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Link } from 'react-router-dom';
@@ -10,31 +10,38 @@ function download(content, filename, type) {
  const link=document.createElement('a');link.href=url;link.download=filename;link.hidden=true;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
 function DraftControls({draft,setDraft}) {
- const [status,setStatus]=useState('');
+ const [status,setStatus]=useState('');const importSequence=useRef(0);
+ useEffect(()=>()=>{importSequence.current+=1;},[]);
  const read=async e=>{
-  const file=e.target.files?.[0];e.target.value='';if(!file)return;
-  try{if(file.size>16000)throw Error('Draft file is too large.');setDraft(importDraft(await file.text()));setStatus('Private draft restored. Review details before sharing.');}catch(error){setStatus(error.message||'This draft could not be restored.');}
+  const file=e.target.files?.[0];e.target.value='';if(!file)return;const seq=++importSequence.current;
+  try{if(file.size>16000)throw Error('Draft file is too large.');const restored=importDraft(await file.text());if(seq!==importSequence.current)return;setDraft(restored);setStatus('Private draft restored. Review details before sharing.');}catch(error){if(seq===importSequence.current)setStatus(error.message||'This draft could not be restored.');}
  };
  return <section className="rounded-xl border bg-card p-4 sm:p-5 space-y-3" aria-label="Private draft controls">
   <h2 className="font-semibold">Your private work</h2>
-  <p className="text-sm text-muted-foreground">Work stays in this authenticated workspace while it is open. It is not saved to your account or published. Download a private draft to resume later, and only restore your own file on a trusted device.</p>
+  <p className="text-sm text-muted-foreground">Work stays in this authenticated workspace while it is open. It is not saved to your account or published. Download a private restoration file to resume later, and only restore your own file on a trusted device. It can include all your entered profile information, even links not selected for a portfolio, so keep this file private; downloaded copies can remain on the device.</p>
   <div className="flex flex-wrap gap-2">
    <Button variant="outline" onClick={()=>{download(exportDraft(draft),'SmartBridge-Professional-Draft.json','application/json');setStatus('Private draft downloaded. Keep it secure.');}}><Download size={16} className="mr-2" aria-hidden="true"/>Save private draft</Button>
    <label className="inline-flex min-h-10 cursor-pointer items-center rounded-md border px-3 text-sm font-medium focus-within:outline focus-within:outline-2 focus-within:outline-primary">Restore private draft<input className="sr-only" aria-label="Restore private draft" type="file" accept=".json,application/json" onChange={read}/></label>
-   <Button variant="ghost" onClick={()=>{setDraft(blankProfessionalDraft());setStatus('Current workspace cleared. Previously downloaded files remain on your device.');}}>Clear workspace</Button>
+   <Button variant="ghost" onClick={()=>{importSequence.current+=1;setDraft(blankProfessionalDraft());setStatus('Current workspace cleared. Previously downloaded files remain on your device.');}}>Clear workspace</Button>
   </div>
   {status&&<p role="status" className="text-sm">{status}</p>}
  </section>;
 }
 function SourceLink({href,children}) {return <a className="font-semibold underline underline-offset-4" href={href} target="_blank" rel="noopener noreferrer">{children}<ExternalLink className="inline ml-1" size={14} aria-hidden="true"/></a>;}
 function MiniLessonEvidence({draft,setDraft}) {
- const [reviewed,setReviewed]=useState(false);const [status,setStatus]=useState('');
+ const [reviewedSample,setReviewedSample]=useState(null);const [status,setStatus]=useState('');
  const lesson=draft.miniLesson||{}, sample=buildMiniLesson(lesson);
- const change=(key,value)=>{setReviewed(false);setDraft(d=>({...d,attested:false,includeMiniLesson:false,miniLesson:{...d.miniLesson,[key]:value}}));};
+ const reviewed=!!sample&&reviewedSample===sample;
+ const exportScope=useRef(null);
+ exportScope.current={sample,reviewed};
+ useEffect(()=>()=>{exportScope.current=null;},[]);
+ useEffect(()=>{setReviewedSample(null);},[draft.miniLesson]);
+ const change=(key,value)=>{setReviewedSample(null);setDraft(d=>({...d,attested:false,includeMiniLesson:false,miniLesson:{...d.miniLesson,[key]:value}}));};
  const samplePdf=async()=>{
   if(!reviewed||!sample)return;
   try{
    const {jsPDF}=await import('jspdf');
+   if(exportScope.current?.sample!==sample||!exportScope.current?.reviewed)return;
    const doc=new jsPDF({unit:'mm',format:'a4'});
    doc.setProperties({title:'SmartBridge FET — Fictional mini-lesson sample',subject:'Self-authored practice artifact'});
    const page=()=>{doc.setFillColor(5,90,65);doc.rect(0,0,210,7,'F');doc.setTextColor(5,90,65);doc.setFontSize(11);doc.text('SMARTBRIDGE FET | PROFESSIONAL PORTFOLIO',16,17);doc.setTextColor(30,42,38);};
@@ -45,13 +52,13 @@ function MiniLessonEvidence({draft,setDraft}) {
     doc.text(f.label,16,y);y+=6;doc.setFont('helvetica','normal');doc.text(lines,16,y);y+=lines.length*5+7;
    }
    doc.save('SmartBridge-Mini-Lesson-Sample.pdf');setStatus('Sample PDF downloaded.');
-  }catch{setStatus('PDF export is unavailable. Download the editable text sample instead.');}
+  }catch{if(exportScope.current)setStatus('PDF export is unavailable. Download the editable text sample instead.');}
  };
  return <section className="rounded-xl border border-primary/30 p-4 space-y-3" aria-label="Editable fictional mini-lesson evidence">
   <h3 className="font-semibold">Create a recruiter-ready work sample</h3><p className="text-sm text-muted-foreground">Practise with a fictional Grade 10 algebra example. Make the sample your own; describe your teaching decisions without names, real marks, images or confidential records.</p>
-  <Button variant="outline" type="button" onClick={()=>{setDraft(d=>({...d,miniLesson:{...MINI_LESSON_EXAMPLE},includeMiniLesson:false,attested:false}));setReviewed(false);}}>Load fictional example</Button>
+  <Button variant="outline" type="button" onClick={()=>{setDraft(d=>({...d,miniLesson:{...MINI_LESSON_EXAMPLE},includeMiniLesson:false,attested:false}));setReviewedSample(null);}}>Load fictional example</Button>
   <div className="grid gap-3 sm:grid-cols-2">{MINI_LESSON_FIELDS.map(f=><div key={f.key}><label className="block text-sm font-medium" htmlFor={'mini-lesson-'+f.key}>{f.label}</label><textarea id={'mini-lesson-'+f.key} className={field+' mt-1 min-h-24'} maxLength={f.max} value={lesson[f.key]||''} onChange={e=>change(f.key,e.target.value)}/></div>)}</div>
-  <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 accent-primary" disabled={!sample} checked={reviewed&&!!sample} onChange={e=>setReviewed(e.target.checked)}/>This is my original or fictional example. I have checked that it contains no confidential or learner information.</label>
+  <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 accent-primary" disabled={!sample} checked={reviewed&&!!sample} onChange={e=>setReviewedSample(e.target.checked?sample:null)}/>This is my original or fictional example. I have checked that it contains no confidential or learner information.</label>
   <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!sample||!reviewed} onClick={()=>{download(sample,'SmartBridge-Mini-Lesson-Sample.txt','text/plain;charset=utf-8');setStatus('Editable text sample downloaded.');}}>Download editable example</Button><Button variant="outline" disabled={!sample||!reviewed} onClick={samplePdf}>Download sample PDF</Button></div>
   {status&&<p role="status" className="text-sm">{status}</p>}<p className="text-xs text-muted-foreground">Optional: select the sample in Career Studio for your portfolio. It does not establish teaching practice credit, SACE points or independent verification.</p>
  </section>;

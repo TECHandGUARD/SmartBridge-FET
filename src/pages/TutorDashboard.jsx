@@ -2,6 +2,7 @@ import {TUTOR_PROFILE_EDITOR_FIELDS,TUTOR_RESOURCE_FIELDS,TUTOR_RESOURCE_LIMIT,i
 import { ANNOUNCEMENT_CARD_FIELDS,visibleAnnouncements } from '@/lib/catalogue-privacy';
 import { TutorCommandHeader, TutorCommandCentre } from '@/components/tutor/TutorCommandCentre';
 import TutorBusinessStudio from '@/components/tutor/TutorBusinessStudio';
+import TutorSessionWorkflow from '@/components/tutor/TutorSessionWorkflow';
 import FileLink from '@/components/operations/FileLink';
 import { removePrivate } from '@/lib/private-storage';
 import { parseTutorRate } from '@/lib/tutor-pricing';
@@ -40,7 +41,7 @@ import SimulationLab from '@/components/simulations/SimulationLab';
 import QuizBuilder from '@/components/quiz/QuizBuilder';
 import LessonPlanner from '@/components/tutor/LessonPlanner';
 import { TutorSkillsLab, TutorCareerStudio } from '@/components/tutor/TutorProfessionalWorkspace';
-import { canUseTutorProfessional } from '@/lib/tutor-professional';
+import { canUseTutorProfessional, blankProfessionalDraft } from '@/lib/tutor-professional';
 import { useTutorProfessionalDraft } from '@/components/tutor/TutorProfessionalDraftContext';
 import TutorLessonStudio from '@/components/tutor/TutorLessonStudio';
 import { AnnouncementBanner } from '@/components/admin/AnnouncementManager';
@@ -56,13 +57,16 @@ function TutorWorkspace({user,checkUser}) {
   const subscriptionLabel = Number.isInteger(price) ? `R${(price/100).toFixed(2)}/month` : 'View current price';
   const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading,error:premError,refresh:retryPremium } = usePremiumAccess(user);
   const professionalState=useTutorProfessionalDraft();
-  const professionalAllowed=canUseTutorProfessional(user)&&!!professionalState;
+  const professionalRoleAllowed=canUseTutorProfessional(user)&&!!professionalState;
   const [profile, setProfile] = useState(null);
   const [resources, setResources] = useState([]);
   const [resourcesCapped,setResourcesCapped] = useState(false);
   const [resourcePage,setResourcePage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [profileStatus,setProfileStatus]=useState('loading');
+  const professionalAllowed=professionalRoleAllowed&&profileStatus==='ready'&&profile?.is_verified===true;
+  const setProfessionalDraft=professionalState?.setDraft,setProfessionalChecklist=professionalState?.setChecklist;
+  useEffect(()=>{if(profileStatus==='missing'||profileStatus==='error'||profileStatus==='ready'&&profile?.is_verified!==true){setProfessionalDraft?.(blankProfessionalDraft());setProfessionalChecklist?.({});}},[profileStatus,profile?.is_verified,setProfessionalDraft,setProfessionalChecklist]);
   const [resourcesStatus,setResourcesStatus]=useState('loading');
   const [announcementStatus,setAnnouncementStatus]=useState('loading');
   const generations=useRef({profile:0,resources:0,announcements:0});
@@ -220,7 +224,7 @@ function TutorWorkspace({user,checkUser}) {
     );
   }
 
-  if (['edtech-skills','career-studio','business-studio'].includes(activeSection) && !professionalAllowed) return <Navigate replace to="/tutor-dashboard" />;
+  if (['edtech-skills','career-studio','business-studio'].includes(activeSection) && !professionalRoleAllowed) return <Navigate replace to="/tutor-dashboard" />;
 
   if (loading) {
     return (
@@ -230,6 +234,10 @@ function TutorWorkspace({user,checkUser}) {
     );
   }
 
+  if (['edtech-skills','career-studio','business-studio'].includes(activeSection) && !professionalAllowed) {
+    if(profileStatus==='loading') return <div role="status" aria-label="Checking tutor profile" className="p-8 text-center">Checking tutor profile…</div>;
+    return <Navigate replace to="/tutor-dashboard"/>;
+  }
   const params = new URLSearchParams(location.search);
   const legacy = params.get('section');
   if (legacy || (activeSection && (!page || !isDashboardSectionEnabled('tutor', activeSection)))) {
@@ -270,7 +278,7 @@ function TutorWorkspace({user,checkUser}) {
             ) : null}
           </>}
         >
-          <nav aria-label="Professional workspace tools" className="flex flex-wrap gap-x-5 gap-y-1">
+          <nav aria-label="Professional workspace tools" className="grid grid-cols-2 gap-x-2 gap-y-0 sm:flex sm:flex-wrap sm:gap-x-5 sm:gap-y-1">
             {['tutor', 'sace_tutor', 'student_tutor'].includes(user?.role) &&
               <Link to="/assessments" className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-50 hover:underline">Assessment Centre</Link>}
             <Link to="/meetings" className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-50 hover:underline">Virtual Meetings</Link>
@@ -364,8 +372,9 @@ function TutorWorkspace({user,checkUser}) {
         )}
 
         {activeSection === 'sessions' && (
-          <section aria-label="Live sessions workspace" className="mb-6">
+          <section aria-label="Live sessions workspace" className="mb-6 space-y-5">
             <UpcomingSessionsWidget user={user} />
+            {professionalAllowed&&<TutorSessionWorkflow checked={professionalState.checklist} setChecked={professionalState.setChecklist}/>}
           </section>
         )}
 
