@@ -33,6 +33,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser-legal-print-reference.cjs
       - run: node tests/browser-tutor-professional.cjs
+      - run: node tests/browser-tutor-readability.cjs
       - run: node tests/browser-tutor-session-workflow.cjs
       - run: node tests/browser-tutor-career-action-plan.cjs
       - run: node tests/browser-tutor-private-state.cjs

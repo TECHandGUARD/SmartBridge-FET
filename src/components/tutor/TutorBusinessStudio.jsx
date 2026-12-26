@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import TutorPlanComparison from './TutorPlanComparison';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Calculator, Download, ShieldCheck, Target, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,7 +18,7 @@ const fields=[
  ['deductionPercent','Estimated percentage deduction (%)',0,100,'0.1'],
 ];
 const formatR=n=>new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR',maximumFractionDigits:2}).format(n);
-export default function TutorBusinessStudio(){
+export default function TutorBusinessStudio({prices,premiumAccess,premiumLoading,premiumError,isOnTrial}){
  const [inputs,setInputs]=useState(initial);
  const [status,setStatus]=useState('');
  const [detailsOpen,setDetailsOpen]=useState(false);
@@ -35,6 +36,7 @@ export default function TutorBusinessStudio(){
    <p className="mt-3 max-w-2xl text-sm leading-relaxed text-emerald-50">Explore what sustainable tutoring could look like before making business decisions. Price your time, account for preparation and explore realistic costs without touching your actual earnings or settings.</p>
    <div className="mt-5 flex flex-wrap gap-2"><Button asChild variant="outline" className="bg-white text-[#123b33] hover:bg-emerald-50"><Link to="/tutor-dashboard/earnings"><Wallet size={16} className="mr-2" aria-hidden="true"/>View actual earnings</Link></Button><Button asChild variant="outline" className="bg-white text-[#123b33] hover:bg-emerald-50"><Link to="/tutor-dashboard/availability">Manage schedule<ArrowUpRight size={16} className="ml-2" aria-hidden="true"/></Link></Button></div>
   </section>
+  <TutorPlanComparison {...{prices,premiumAccess,premiumLoading,premiumError,isOnTrial}}/>
   <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
    <section className="min-w-0 rounded-2xl border bg-card p-4 sm:p-6 space-y-4" aria-label="Business scenario assumptions">
     <h2 className="font-semibold text-xl"><Calculator aria-hidden="true" size={21} className="inline mr-2 text-primary"/>Your monthly scenario</h2>

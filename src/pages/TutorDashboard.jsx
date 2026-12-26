@@ -274,8 +274,8 @@ function TutorWorkspace({user,checkUser}) {
   </>;
 
   return (
-    <div className="min-h-screen min-w-0 bg-background py-4 sm:py-8">
-      <div className="mx-auto w-full max-w-7xl min-w-0 px-3 sm:px-6 lg:px-8">
+    <div className={`${professionalRoleAllowed?'tutor-readable':''} min-h-screen min-w-0 bg-background py-4 sm:py-8`}>
+      <div className="mx-auto w-full max-w-7xl min-w-0 px-4 sm:px-6 lg:px-8">
         {page ? <header className="mb-5">
           <Link to="/tutor-dashboard" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">← Tutor Hub</Link>
           <h1 id="tutor-page-title" tabIndex={-1} className="font-playfair text-3xl font-bold">{page.label}</h1>
@@ -294,14 +294,7 @@ function TutorWorkspace({user,checkUser}) {
               </Badge>
             ) : null}
           </>}
-        >
-          <nav aria-label="Professional workspace tools" className="grid grid-cols-2 gap-x-2 gap-y-0 sm:flex sm:flex-wrap sm:gap-x-5 sm:gap-y-1">
-            {['tutor', 'sace_tutor', 'student_tutor'].includes(user?.role) &&
-              <Link to="/assessments" className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-50 hover:underline">Assessment Centre</Link>}
-            <Link to="/meetings" className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-50 hover:underline">Virtual Meetings</Link>
-            <Link to="/presentations" className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-50 hover:underline">Presentation Studio</Link>
-          </nav>
-        </TutorCommandHeader>
+        />
         {profileNotice}
         {/* Platform Announcements */}
         {announcementStatus==='error'&&<div role="alert" className="mb-4 flex flex-wrap items-center gap-2 text-sm"><span>Announcements could not load.</span><Button variant="outline" size="sm" onClick={loadAnnouncements}>Retry announcements</Button></div>}
@@ -313,6 +306,13 @@ function TutorWorkspace({user,checkUser}) {
 
         <a href="#tutor-work-priorities" className="mb-2 inline-flex min-h-11 items-center rounded-lg border bg-card px-3 text-sm font-semibold text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey)document.getElementById('tutor-work-priorities')?.focus({preventScroll:true});}}>Jump to workspace tasks ↓</a>
         <div className="mb-5"><UpcomingSessionsWidget user={user}/></div>
+          <nav aria-label="Professional workspace tools" className="mb-5 flex flex-wrap gap-3 rounded-xl border bg-card p-4">
+            {['tutor', 'sace_tutor', 'student_tutor'].includes(user?.role) &&
+              <Link to="/assessments" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Assessment Centre</Link>}
+            <Link to="/meetings" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Virtual Meetings</Link>
+            <Link to="/presentations" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Presentation Studio</Link>
+          </nav>
+
         <TutorCommandCentre professionalAllowed={professionalAllowed} draft={professionalState?.draft}/>
 
         {['sace_tutor', 'student_tutor', 'tutor'].includes(user?.role) && !featureLoading && featureEnabled('opportunities') && (
@@ -322,7 +322,7 @@ function TutorWorkspace({user,checkUser}) {
           </Link>
         )}
         </>}
-        <div className={page ? "min-w-0" : "grid min-w-0 gap-x-6 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start"}>
+        <div className={page ? "min-w-0" : "grid min-w-0 gap-x-6 xl:grid-cols-[18rem_minmax(0,1fr)] xl:items-start"}>
         {!page && <div data-tour="dashboard-navigation" className="mb-6">
           <a href="#tutor-workspace-content" className="sr-only focus:not-sr-only focus:inline-block focus:p-3">Skip to workspace content</a>
           <TutorQuickActions showProfessionalTools={professionalAllowed} />
@@ -334,7 +334,7 @@ function TutorWorkspace({user,checkUser}) {
         {professionalAllowed && activeSection === 'edtech-skills' && <TutorSkillsLab draft={professionalState.draft} setDraft={professionalState.setDraft} practice={professionalState.skillsPractice} setPractice={professionalState.setSkillsPractice} />}
         {professionalAllowed && activeSection === 'career-studio' && <TutorCareerStudio draft={professionalState.draft} setDraft={professionalState.setDraft} actionPlan={professionalState.actionPlan} setActionPlan={professionalState.setActionPlan} />}
 
-        {professionalAllowed && activeSection === 'business-studio' && <TutorBusinessStudio/>}
+        {professionalAllowed && activeSection === 'business-studio' && <TutorBusinessStudio prices={prices} premiumAccess={isPremium} premiumLoading={premLoading} premiumError={premError} isOnTrial={isOnTrial}/>}
 
         {/* Free lesson design workspace — independent of tutor Pro subscription */}
         {activeSection === 'lesson-studio' && <div id="tutor-panel-lesson-studio" role="region" aria-label="Lesson Studio" className="mb-6 scroll-mt-24"><TutorLessonStudio /></div>}
@@ -434,7 +434,7 @@ function TutorWorkspace({user,checkUser}) {
               </section>
             )}
             <h2 className="font-playfair text-xl font-bold">Resource activity</h2>
-            {resourcesStatus==='loading'?<p role="status">Loading resource activity…</p>:resourcesStatus==='error'?<div role="alert" className="space-y-2"><p>Resource activity could not load. Totals are currently unavailable.</p><Button variant="outline" size="sm" onClick={loadResources}>Retry resources</Button></div>:<div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {resourcesStatus==='loading'?<p role="status">Loading resource activity…</p>:resourcesStatus==='error'?<div role="alert" className="space-y-2"><p>Resource activity could not load. Totals are currently unavailable.</p><Button variant="outline" size="sm" onClick={loadResources}>Retry resources</Button></div>:<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {[
                 { label: resourcesCapped?'Latest Uploads':'Total Uploads', value: resources.length },
                 { label: 'Premium Resources', value: resources.filter(r => r.is_premium).length },
