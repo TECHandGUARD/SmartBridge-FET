@@ -1,3 +1,4 @@
+const {openTutorMenu}=require('./tutor-menu-helper.cjs');
 // Browser fixtures isolate the UI from live accounts. SQL fixtures exercise actual database rules.
 const { chromium }=require('playwright');
 const {spawn}=require('node:child_process');
@@ -66,7 +67,7 @@ const assert=require('node:assert/strict');
   profile.role=role;
   await page.setViewportSize({width,height:900});
   await page.goto('http://127.0.0.1:5173/tutor-dashboard');
-  const workspace=page.getByRole('navigation',{name:'Tutor workspace sections'});
+  const workspace=await openTutorMenu(page);
   await workspace.getByRole('heading',{name:'Schedule & sessions'}).waitFor();
   await workspace.getByRole('heading',{name:'Lesson preparation'}).waitFor();
   await workspace.getByRole('heading',{name:'Learners & practice'}).waitFor();
@@ -75,7 +76,7 @@ const assert=require('node:assert/strict');
   await page.getByText('Edit My Profile',{exact:true}).waitFor();
   await page.getByRole('link',{name:'← Tutor Hub'}).click();
   await page.getByRole('heading',{name:'Complete your tutor listing'}).waitFor();
-  await workspace.getByRole('link',{name:'View Earnings'}).waitFor();await workspace.getByRole('link',{name:'My Students'}).waitFor();
+  await openTutorMenu(page);await workspace.getByRole('link',{name:'View Earnings'}).waitFor();await workspace.getByRole('link',{name:'My Students'}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  }
  const today = await page.evaluate(() => new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
@@ -91,21 +92,39 @@ const assert=require('node:assert/strict');
   const joinLink = liveSessions.getByRole('link', {name:'Join', exact:true});
   await joinLink.waitFor();
   assert.equal(await joinLink.getAttribute('href'), '/live-classroom/confirmed-classroom');
-  assert.equal(await liveSessions.getByText(/Lesson Planner|Quiz Builder/).count(),0);
+  // A private routine may link to a separate gated tool, but never embed or unlock it.
+  assert.equal(await liveSessions.getByRole('region',{name:'Lesson Planner',exact:true}).count(),0);
+  assert.equal(await liveSessions.getByRole('region',{name:'Quiz Builder',exact:true}).count(),0);
+  assert.equal(await liveSessions.getByText(/Quiz Builder/).count(),0);
+  const practice=liveSessions.getByRole('region',{name:'Session practice workflow'});
+  const plannerShortcut=practice.getByRole('link',{name:'Open Lesson Planner (Premium access required)',exact:true});
+  await plannerShortcut.waitFor();
+  assert.equal(await plannerShortcut.getAttribute('href'),'/tutor-dashboard/lesson-planner');
+  const beforeBooking=bookingCalls.length,beforeCheckout=checkoutCalls.length;
+  await plannerShortcut.click();
+  await page.waitForURL('**/tutor-dashboard/lesson-planner');
+  await page.getByRole('heading',{name:'Lesson Planner',level:1,exact:true}).waitFor();
+  await page.getByText('Lesson Planner — Premium',{exact:true}).waitFor();
+  assert.equal(await liveSessions.count(),0);
+  assert.equal(await page.getByRole('button',{name:'New Plan',exact:true}).count(),0);
+  assert.equal(bookingCalls.length,beforeBooking);assert.equal(checkoutCalls.length,beforeCheckout);
+  await page.goBack();await liveSessions.waitFor();await joinLink.waitFor();
   await page.waitForURL('**/tutor-dashboard/sessions');
   assert.equal(await page.getByRole('navigation',{name:'Tutor workspace sections'}).count(),0);
   await page.getByRole('link',{name:'← Tutor Hub'}).click();
-  const menu=page.getByRole('navigation',{name:'Tutor workspace sections'});
+  const menu=await openTutorMenu(page);
   await menu.waitFor();
   const destinations=await menu.getByRole('link').evaluateAll(links=>links.map(link=>[link.textContent.trim(),link.pathname]));
-  assert.equal(destinations.length,10);
+  assert.equal(destinations.length,13);
+  assert.ok(destinations.some(([label,path])=>label==='EdTech Skills Lab'&&path==='/tutor-dashboard/edtech-skills'));
+  assert.ok(destinations.some(([label,path])=>label==='Career Studio'&&path==='/tutor-dashboard/career-studio'));
   for(const [label,path] of destinations){
    await menu.getByRole('link',{name:label,exact:true}).click();
    await page.waitForURL(url=>url.pathname===path);
    await page.getByRole('heading',{name:label,level:1,exact:true}).first().waitFor();
    assert.equal(await menu.count(),0);
    await page.goBack();
-   await menu.waitFor();
+   await openTutorMenu(page);
   }
   await menu.getByRole('link',{name:'Teaching Toolkit',exact:true}).click();
   await page.waitForURL('**/tutor-dashboard/teaching-toolkit');
@@ -119,7 +138,7 @@ const assert=require('node:assert/strict');
   }
   await page.getByRole('link',{name:'← Tutor Hub'}).click();
   await page.getByRole('main').getByRole('link',{name:/Student Opportunities/}).waitFor();
-  await menu.getByRole('link',{name:'My Profile & Reviews',exact:true}).click();
+  await openTutorMenu(page);await menu.getByRole('link',{name:'My Profile & Reviews',exact:true}).click();
   await page.getByText('Edit My Profile',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('SACE Registration Number',{exact:true}).getAttribute('readonly'),'');
   await page.getByLabel('One-on-One Rate (ZAR / Hour)').fill('1200.50');

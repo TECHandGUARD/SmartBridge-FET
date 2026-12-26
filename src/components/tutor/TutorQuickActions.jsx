@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
+import { useState } from 'react';
 import { isDashboardSectionEnabled } from '@/lib/release-scope';
-import { BookOpen, BookOpenCheck, Calendar, ClipboardList, MessageCircle, Star, Upload, Users, Video, Wallet } from 'lucide-react';
+import { BookOpen, BookOpenCheck, BriefcaseBusiness, GraduationCap, Calendar, ClipboardList, MessageCircle, Star, Upload, Users, Video, Wallet, ChevronDown, Calculator } from 'lucide-react';
 
 const groups = [
   { title: 'Schedule & sessions', actions: [
@@ -12,6 +13,11 @@ const groups = [
     { key: 'lesson-studio', label: 'Lesson Studio', icon: ClipboardList },
     { key: 'teaching-toolkit', label: 'Teaching Toolkit', icon: BookOpenCheck },
     { key: 'upload', label: 'Upload Resource', icon: Upload },
+  ] },
+  { title: 'Professional growth', professional: true, actions: [
+    { key: 'edtech-skills', label: 'EdTech Skills Lab', icon: GraduationCap },
+    { key: 'career-studio', label: 'Career Studio', icon: BriefcaseBusiness },
+    { key: 'business-studio', label: 'Business Studio', icon: Calculator },
   ] },
   { title: 'Learners & practice', actions: [
     { key: 'messages', label: 'Messages', icon: MessageCircle },
@@ -29,11 +35,13 @@ export const teachingTools = [
 
 export const tutorPages = [...groups.flatMap(group => group.actions), ...teachingTools];
 
-export default function TutorQuickActions() {
+export default function TutorQuickActions({ showProfessionalTools = false }) {
+  const [expanded,setExpanded]=useState(false);
   return (
-    <nav aria-label="Tutor workspace sections" className="min-w-0 rounded-xl border bg-card p-[8px] sm:p-3">
-      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
-        {groups.map(group => (
+    <nav aria-label="Tutor workspace sections" className="min-w-0 rounded-2xl border bg-card p-[8px] sm:p-3">
+      <button type="button" className="flex xl:hidden min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 font-semibold text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-expanded={expanded} aria-controls="tutor-workspace-menu" onClick={()=>setExpanded(v=>!v)}>All workspace tools<ChevronDown size={19} aria-hidden="true" className={expanded?"rotate-180":""}/></button>
+      <div id="tutor-workspace-menu" className={(expanded?"grid":"hidden")+" xl:grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-1"}>
+        {groups.filter(group => !group.professional || showProfessionalTools).map(group => (
           <section key={group.title} className="border-t pt-3">
             <h2 className="mb-1 px-[8px] text-xs font-semibold text-muted-foreground">{group.title}</h2>
             <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-1">

@@ -8,7 +8,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       VITE_SUPABASE_URL: https://smartbridge-test.supabase.co
       VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test
@@ -32,6 +32,10 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser-legal-print-reference.cjs
+      - run: node tests/browser-tutor-professional.cjs
+      - run: node tests/browser-tutor-session-workflow.cjs
+      - run: node tests/browser-tutor-career-action-plan.cjs
+      - run: node tests/browser-tutor-private-state.cjs
       - run: npm run test:e2e:content
       - run: npm run test:e2e:opportunities
       - run: node tests/browser-nbt-results-integrity.cjs
