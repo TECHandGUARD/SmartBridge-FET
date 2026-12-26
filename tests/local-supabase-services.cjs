@@ -611,4 +611,57 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  console.log('PASS: real staff assignment, learner consent/revocation, scoped roster, daily reminder deduplication and Realtime delivery');
 
 
+ // Fictional local service only: same-role profile verification loss and scoped Realtime.
+ // Use the established disposable Auth workflow, localhost guard and SDK listener.
+ // Earlier tests intentionally deactivate the original tutor; preserve that denial.
+ const controlTutor=await account('student');
+ ok(await moderator.client.rpc('approve_account',{target_id:controlTutor.id,approved_role:'student_tutor'}));
+ const signalOk=(label,result)=>{if(result.error)throw new Error('Tutor signal fixture '+label+': '+result.error.message);return result.data;};
+ const controlBefore=signalOk('control baseline',await controlTutor.client.from('tutor_profiles').select('id,is_verified').eq('user_id',controlTutor.id).single());
+ assert.equal(controlBefore.is_verified,true);
+ assert.equal(signalOk('control active role',await controlTutor.client.from('users').select('role,is_active').eq('id',controlTutor.id).single()).is_active,true);
+ assert.equal(signalOk('control role',await controlTutor.client.from('users').select('role').eq('id',controlTutor.id).single()).role,'student_tutor');
+ // This proves signal delivery/readback, not browser unmounting or reconnect catch-up.
+ const ownVerifiedBefore=signalOk('own baseline',await newTutor.client.from('tutor_profiles').select('id,is_verified').eq('user_id',newTutor.id).single());
+ assert.equal(ownVerifiedBefore.is_verified,true);
+ const roleBefore=signalOk('own role readback',await newTutor.client.from('users').select('role').eq('id',newTutor.id).single()).role;
+ assert.equal(roleBefore,'student_tutor');
+ await newTutor.client.realtime.setAuth(newTutor.token);
+ const tutorEvents=[];
+ let tutorReadyResolve,tutorReadyReject;
+ const tutorReady=new Promise((resolve,reject)=>{tutorReadyResolve=resolve;tutorReadyReject=reject;});
+ const tutorReadyTimer=setTimeout(()=>tutorReadyReject(new Error('Tutor Realtime verification readiness unavailable')),20000);
+ const tutorChannel=newTutor.client.channel('tutor-profile-revocation-local-fixture')
+  .on('system',{},payload=>{if(payload.extension==='postgres_changes'&&payload.status==='ok'){clearTimeout(tutorReadyTimer);tutorReadyResolve();}})
+  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'tutor_profiles',filter:'user_id=eq.'+newTutor.id,select:['id']},payload=>tutorEvents.push(payload.new));
+ tutorChannel.subscribe(state=>{if(state==='CHANNEL_ERROR'){clearTimeout(tutorReadyTimer);tutorReadyReject(new Error('Tutor Realtime subscription failed'));}});
+ async function waitTutorEvents(count){
+  const deadline=Date.now()+20000;
+  while(tutorEvents.length<count&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal(tutorEvents.length,count,'Expected exact count of scoped tutor signals');
+  for(const event of tutorEvents){assert.equal(event.id,ownVerifiedBefore.id);assert.deepEqual(Object.keys(event),['id'],'Only scoped identifier should be delivered');}
+ }
+ try{
+  await tutorReady;
+  // Other fictional tutor is outside the listener scope; benign own change is the positive control.
+  assert.equal(signalOk('control benign update',await admin.from('tutor_profiles').update({updated_at:new Date().toISOString()}).eq('user_id',controlTutor.id).select('id').single()).id,controlBefore.id);
+  await new Promise(resolve=>setTimeout(resolve,300));assert.deepEqual(tutorEvents,[],'No other-tutor event in the bounded observation window');
+  ok(await admin.from('tutor_profiles').update({updated_at:new Date().toISOString()}).eq('user_id',newTutor.id));
+  await waitTutorEvents(1);
+  ok(await admin.from('tutor_profiles').update({is_verified:false,updated_at:new Date().toISOString()}).eq('user_id',newTutor.id));
+  await waitTutorEvents(2);
+  const denied=signalOk('own revocation readback',await newTutor.client.from('tutor_profiles').select('id,is_verified').eq('user_id',newTutor.id).maybeSingle());
+  assert.ok(denied===null||denied.is_verified===false,'Own verification must not read as verified after loss');
+  assert.equal(signalOk('own role readback',await newTutor.client.from('users').select('role').eq('id',newTutor.id).single()).role,roleBefore);
+  ok(await admin.from('tutor_profiles').update({is_verified:true,updated_at:new Date().toISOString()}).eq('user_id',newTutor.id));
+  await waitTutorEvents(3);
+  await new Promise(resolve=>setTimeout(resolve,300));assert.equal(tutorEvents.length,3,'No further event in the bounded observation window');
+  assert.equal(signalOk('own restoration readback',await newTutor.client.from('tutor_profiles').select('is_verified').eq('user_id',newTutor.id).single()).is_verified,true);
+  assert.equal(signalOk('own role readback',await newTutor.client.from('users').select('role').eq('id',newTutor.id).single()).role,roleBefore);
+  assert.deepEqual(signalOk('control final readback',await controlTutor.client.from('tutor_profiles').select('id,is_verified').eq('user_id',controlTutor.id).single()),controlBefore);
+  assert.equal(ok(await tutor.client.rpc('is_tutor',{user_id:tutor.id})),false,'Earlier inactive tutor denial remains in force');
+  assert.deepEqual(signalOk('inactive own profile denial',await tutor.client.from('tutor_profiles').select('id').eq('user_id',tutor.id)),[]);
+  console.log('PASS: disposable same-role tutor profile verification loss/recovery, owner-scoped projected Realtime signal and authoritative readback');
+ }finally{clearTimeout(tutorReadyTimer);await newTutor.client.removeChannel(tutorChannel);}
+
 }finally{worker?.kill('SIGTERM');try{await command(['stop']);}catch{}fs.rmSync(root,{recursive:true,force:true});}})().catch(error=>{console.error(clean(error.message));process.exitCode=1;});
