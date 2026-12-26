@@ -25,7 +25,7 @@ export function TutorCommandHeader({firstName,actions,children}){
 export function TutorCommandCentre({professionalAllowed,draft}){
  const modules=SKILL_MODULES.filter(m=>draft?.completed?.[m.id]===true&&draft?.responses?.[m.id]===m.answer).length;
  const visible=destinations.filter(d=>(!d.professional||professionalAllowed)&&isDashboardSectionEnabled('tutor',d.key));
- return <section aria-label="Tutor work priorities" className="mb-6">
+ return <section id="tutor-work-priorities" tabIndex={-1} aria-label="Tutor work priorities" className="mb-6 scroll-mt-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
    <div><p className="text-xs uppercase tracking-[0.13em] font-semibold text-primary">Your professional command centre</p><h2 className="font-playfair text-2xl font-bold mt-1">What will you work on today?</h2></div>
    {professionalAllowed&&<span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><ShieldCheck size={16} aria-hidden="true"/>Private career work</span>}

@@ -1,6 +1,16 @@
 const {openTutorMenu}=require('./tutor-menu-helper.cjs');
 const {chromium}=require('playwright'),{spawn}=require('node:child_process'),{randomUUID}=require('node:crypto'),assert=require('node:assert/strict');
 const app='http://127.0.0.1:5271';
+function visibleAnchor(id){
+ const node=document.getElementById(id);
+ if(!node||node!==document.activeElement||location.hash!=='#'+id)return false;
+ const headers=[...document.querySelectorAll('header.fixed,header.sticky')].filter(h=>h.getClientRects().length);
+ const tabs=[...document.querySelectorAll('nav.fixed[aria-label="Main navigation"]')].filter(n=>n.getClientRects().length);
+ const top=Math.max(0,...headers.map(h=>h.getBoundingClientRect().bottom));
+ const bottom=Math.min(innerHeight,...tabs.map(n=>n.getBoundingClientRect().top));
+ const y=node.getBoundingClientRect().top;
+ return y>=top&&y<bottom-32;
+}
 (async()=>{const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5271','--strictPort'],{env:{...process.env,VITE_SUPABASE_URL:'https://smartbridge-test.supabase.co',VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test'},stdio:'ignore'});let browser;try{
  for(let i=0;i<100;i++){try{await fetch(app);break;}catch{await new Promise(r=>setTimeout(r,100));}}
  browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
@@ -30,6 +40,8 @@ const app='http://127.0.0.1:5271';
  });
  await page.goto(app+'/login');await page.getByPlaceholder('Email address').fill(person.email);await page.getByPlaceholder('Password',{exact:true}).fill('TestPassword123');await page.getByRole('button',{name:'Sign In',exact:true}).click();await page.waitForURL('**/tutor-dashboard');
  const upcoming=page.getByRole('region',{name:'Upcoming sessions'});await upcoming.getByText('Booked Learner',{exact:false}).first().waitFor();assert.equal(reads[0].from,today);assert.equal(await upcoming.getByRole('link',{name:'Join',exact:true}).count(),1);assert.equal(await upcoming.getByRole('link',{name:'Join',exact:true}).getAttribute('href'),'/live-classroom/'+confirmed.id);await upcoming.getByText('Meeting details are available through Booking Requests.').waitFor();await upcoming.getByText('Classroom opens',{exact:false}).waitFor();assert.equal(await upcoming.getByText('private-child@example.invalid').count(),0);
+ const priorities=page.getByRole('region',{name:'Tutor work priorities'});await priorities.waitFor();assert.equal(await upcoming.count(),1);assert.ok(await upcoming.evaluate(node=>Boolean(node.compareDocumentPosition(document.querySelector('[aria-label="Tutor work priorities"]'))&Node.DOCUMENT_POSITION_FOLLOWING)));assert.ok((await upcoming.boundingBox()).y<(await priorities.boundingBox()).y);
+ const jump=page.getByRole('link',{name:/Jump to workspace tasks/});await jump.press('Enter');await page.waitForFunction(visibleAnchor,'tutor-work-priorities');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  const prior=reads.filter(x=>x.sel===nextFields).length;
  await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'));});
