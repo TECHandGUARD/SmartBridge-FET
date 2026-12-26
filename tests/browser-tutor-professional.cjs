@@ -5,6 +5,30 @@ const {spawn}=require('node:child_process');
 const {readFile}=require('node:fs/promises');
 const assert=require('node:assert/strict');
 const base='http://127.0.0.1:5291',fixtureHost='smartbridge-test.supabase.co';
+function visibleAnchor(id){
+ const node=document.getElementById(id);
+ if(!node||node!==document.activeElement||location.hash!=='#'+id)return false;
+ const headers=[...document.querySelectorAll('header.fixed,header.sticky')].filter(h=>h.getClientRects().length);
+ const tabs=[...document.querySelectorAll('nav.fixed[aria-label="Main navigation"]')].filter(n=>n.getClientRects().length);
+ const top=Math.max(0,...headers.map(h=>h.getBoundingClientRect().bottom));
+ const bottom=Math.min(innerHeight,...tabs.map(n=>n.getBoundingClientRect().top));
+ const y=node.getBoundingClientRect().top;
+ return y>=top&&y<bottom-32;
+}
+async function waitVisibleCareerAnchor(page,id,phase){
+ try{await page.waitForFunction(visibleAnchor,id);}
+ catch(error){
+  const evidence=await page.evaluate(target=>{
+   const node=document.getElementById(target);
+   const rect=r=>({top:r.top,bottom:r.bottom,height:r.height});
+   const headers=[...document.querySelectorAll('header.fixed,header.sticky')].filter(h=>h.getClientRects().length).map(h=>rect(h.getBoundingClientRect()));
+   const tabs=[...document.querySelectorAll('nav.fixed[aria-label="Main navigation"]')].filter(n=>n.getClientRects().length).map(n=>rect(n.getBoundingClientRect()));
+   return {expectedId:target,actualHash:location.hash,activeId:document.activeElement?.id,activeTag:document.activeElement?.tagName,target:node?rect(node.getBoundingClientRect()):null,headers,tabs,scrollY,maxScroll:document.documentElement.scrollHeight-innerHeight,viewport:[innerWidth,innerHeight],scrollMarginTop:node?getComputedStyle(node).scrollMarginTop:null,scrollBehavior:getComputedStyle(document.documentElement).scrollBehavior};
+  },id);
+  console.error('Career fragment focus/visibility check failed',phase,JSON.stringify(evidence));
+  throw error;
+ }
+}
 async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable=false,profileVerified=true,active=true,staffEnabled=false}={}) {
  const ctx=await browser.newContext({viewport:{width,height:900},acceptDownloads:true});
  const person={id:'00000000-0000-4000-8000-00000000'+idSuffix,email:role+'@example.invalid',full_name:'Fictional Account Canary',role,is_active:active,onboarding_complete:true,is_super_admin:false};
@@ -65,11 +89,12 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   assert.match(await readFile(await scenario.path(),'utf8'),/Hypothetical estimates only/);
   const workBudget=page.getByLabel('Personal monthly work-time budget (hours)');await workBudget.fill('10');await results.getByText('Workload review needed',{exact:true}).waitFor({state:'visible'});await results.getByText('Projected paid teaching and preparation exceed your work-time budget.').waitFor();
   await results.getByRole('status').filter({hasText:/Scenario recalculated.*Workload review needed/}).waitFor({state:'attached'});
+  const warning=results.getByText('Workload review needed',{exact:true});assert.ok(await warning.isVisible());assert.ok(await warning.evaluate(node=>Boolean(node.compareDocumentPosition(document.getElementById('business-detailed-results'))&Node.DOCUMENT_POSITION_FOLLOWING)));if(width<1024)assert.equal(await detail.getAttribute('aria-expanded'),'false');
   if(width<1024)await detail.press('Enter');assert.equal(await rows.count(),10);for(const row of await rows.all())assert.ok(await row.isVisible());assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.CI)await page.screenshot({path:'/tmp/premium-tutor-business-workload-'+width+'.png',fullPage:true});
   const warnDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Download private scenario'}).click();const warnFile=await warnDownload;assert.match(await readFile(await warnFile.path(),'utf8'),/exceed your work-time budget/);
   await workBudget.fill('-1');assert.equal(await workBudget.getAttribute('aria-invalid'),'true');assert.equal(await page.getByRole('button',{name:'Download private scenario'}).count(),0);await results.getByRole('status').filter({hasText:'Enter valid assumptions to calculate your scenario.'}).waitFor({state:'attached'});
-  await page.getByRole('button',{name:'Reset scenario'}).click();assert.equal(await workBudget.inputValue(),'');
+  await page.getByRole('button',{name:'Reset scenario'}).click();assert.equal(await workBudget.inputValue(),'');assert.equal(await warning.count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.reload();await page.getByLabel('Hypothetical price per paid teaching hour (R)').waitFor();assert.equal(await page.getByLabel('Hypothetical price per paid teaching hour (R)').inputValue(),'');
   await page.getByRole('link',{name:'← Tutor Hub'}).click();await openTutorMenu(page);await nav.getByRole('link',{name:'EdTech Skills Lab'}).click();
@@ -90,6 +115,14 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   await page.getByRole('button',{name:/Digital organisation and safety/}).click();await page.getByRole('radio',{name:'A fictional lesson-plan example with no learners identified'}).check();await check.check();
   await page.getByRole('link',{name:'Build a career portfolio'}).click();await page.getByRole('heading',{name:'Career Studio',exact:true}).waitFor();
   await page.getByLabel('Professional display name').fill('Fictional Career Canary');await page.getByLabel('Career stage').selectOption('Final-year student teacher');await page.getByLabel('Teaching subjects / specialisation').fill('Mathematics');
+  const careerNav=page.getByRole('navigation',{name:'Career Studio sections'});
+  const sectionLinks=careerNav.getByRole('link');assert.equal(await sectionLinks.count(),6);
+  const ids=await sectionLinks.evaluateAll(links=>links.map(link=>link.hash.slice(1)));assert.equal(new Set(ids).size,6);
+  const careerPath=new URL(page.url()).pathname;
+  for(let i=0;i<ids.length;i++){const id=ids[i];assert.equal(await page.locator('[id="'+id+'"]').count(),1);await sectionLinks.nth(i).focus();await sectionLinks.nth(i).press('Enter');await waitVisibleCareerAnchor(page,id,'keyboard '+width+' '+role);assert.equal(new URL(page.url()).pathname,careerPath);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
+  await page.goBack();await waitVisibleCareerAnchor(page,'career-opportunities','history back '+width+' '+role);assert.equal(await page.getByLabel('Professional display name').inputValue(),'Fictional Career Canary');
+  await page.goForward();await waitVisibleCareerAnchor(page,'career-private-drafts','history forward '+width+' '+role);assert.equal(await page.getByLabel('Professional display name').inputValue(),'Fictional Career Canary');
+  await page.getByRole('link',{name:'Open your 30-day growth plan'}).click();await waitVisibleCareerAnchor(page,'professional-action-plan','hero link '+width+' '+role);await page.getByRole('link',{name:'Open your 30-day growth plan'}).click();await waitVisibleCareerAnchor(page,'professional-action-plan','same fragment '+width+' '+role);
   await page.getByLabel('LinkedIn',{exact:true}).fill('https://www.linkedin.com.evil.invalid/in/fixture');await page.getByText('Enter a supported public profile HTTPS link with no tracking or sign-in details.').waitFor();assert.equal(await page.getByRole('link',{name:'Open my profile'}).count(),0);
   await page.getByLabel('LinkedIn',{exact:true}).fill('https://www.linkedin.com/in/fictional-tutor');await page.getByLabel('Include this link in my exported portfolio').check();
   await page.getByLabel('Indeed',{exact:true}).fill('https://profile.indeed.com/p/fictional-tutor');
@@ -104,6 +137,7 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   assert.deepEqual(writes,[]);assert.ok(!requests.some(s=>s.includes('Fictional Career Canary')||s.includes('/in/fictional-tutor')));assert.deepEqual(errors,[]);
   // A workspace route reload must not recover the memory-only personal draft.
   await page.reload();await page.getByLabel('Professional display name').waitFor();assert.equal(await page.getByLabel('Professional display name').inputValue(),'');
+  await page.goto(base+'/tutor-dashboard/career-studio#professional-action-plan');await waitVisibleCareerAnchor(page,'professional-action-plan','direct fragment '+width+' '+role);assert.equal(await page.getByLabel('Professional display name').inputValue(),'');
   assert.ok(!unexpectedNetwork.some(url=>/linkedin\.com|indeed\.com|instagram\.com|facebook\.com/.test(url)));
   await ctx.close();console.log('PASS',width,role,'self-assessed challenge, nonpublic links, deliberate export, restore, memory-only privacy');
  }

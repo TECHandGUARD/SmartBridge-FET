@@ -77,12 +77,22 @@ function TutorWorkspace({user,checkUser}) {
   useEffect(()=>{if(activeSection!=='upload')setResourcePage(0);},[activeSection]);
   const location = useLocation();
   const page = tutorPages.find(item => item.key === activeSection);
+  const careerAnchor=activeSection==='career-studio'&&['#career-profile','#career-network','#career-review','#professional-action-plan','#career-opportunities','#career-private-drafts'].includes(location.hash)?location.hash:'';
   useEffect(() => {
     if (page && !loading) {
+      if(careerAnchor){
+        const frame=requestAnimationFrame(()=>{
+          const anchor=document.getElementById(careerAnchor.slice(1));
+          if(anchor){anchor.focus({preventScroll:true});anchor.scrollIntoView({block:'start',behavior:'instant'});return;}
+          document.getElementById('tutor-page-title')?.focus({preventScroll:true});
+          window.scrollTo(0,0);
+        });
+        return ()=>cancelAnimationFrame(frame);
+      }
       document.getElementById('tutor-page-title')?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
-  }, [page, loading]);
+  }, [page, loading, careerAnchor]);
   const [announcements, setAnnouncements] = useState([]);
 
 
@@ -258,6 +268,11 @@ function TutorWorkspace({user,checkUser}) {
     !Number.isFinite(hourlyRate) && 'hourly rate',
   ].filter(Boolean);
 
+  const profileNotice=<>
+        {profileStatus==='error'&&<div role="alert" className="mb-4 space-y-2 rounded border p-3"><p>Your tutor profile could not load. Profile-dependent information is unavailable; other workspace tools can still be used where authorised.</p><Button variant="outline" size="sm" onClick={loadProfile}>Retry tutor profile</Button></div>}
+        {profileStatus==='missing'&&<div role="alert" className="mb-4 rounded border p-3">Your tutor profile is not available. Contact SmartBridge support to review your account.</div>}
+  </>;
+
   return (
     <div className="min-h-screen min-w-0 bg-background py-4 sm:py-8">
       <div className="mx-auto w-full max-w-7xl min-w-0 px-3 sm:px-6 lg:px-8">
@@ -287,8 +302,7 @@ function TutorWorkspace({user,checkUser}) {
             <Link to="/presentations" className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-50 hover:underline">Presentation Studio</Link>
           </nav>
         </TutorCommandHeader>
-        <TutorCommandCentre professionalAllowed={professionalAllowed} draft={professionalState?.draft}/>
-
+        {profileNotice}
         {/* Platform Announcements */}
         {announcementStatus==='error'&&<div role="alert" className="mb-4 flex flex-wrap items-center gap-2 text-sm"><span>Announcements could not load.</span><Button variant="outline" size="sm" onClick={loadAnnouncements}>Retry announcements</Button></div>}
         {announcements.length > 0 && (
@@ -296,6 +310,10 @@ function TutorWorkspace({user,checkUser}) {
             {announcements.map(a => <AnnouncementBanner key={a.id} announcement={a} />)}
           </div>
         )}
+
+        <a href="#tutor-work-priorities" className="mb-2 inline-flex min-h-11 items-center rounded-lg border bg-card px-3 text-sm font-semibold text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey)document.getElementById('tutor-work-priorities')?.focus({preventScroll:true});}}>Jump to workspace tasks ↓</a>
+        <div className="mb-5"><UpcomingSessionsWidget user={user}/></div>
+        <TutorCommandCentre professionalAllowed={professionalAllowed} draft={professionalState?.draft}/>
 
         {['sace_tutor', 'student_tutor', 'tutor'].includes(user?.role) && !featureLoading && featureEnabled('opportunities') && (
           <Link to="/opportunities" className="mb-5 flex items-center justify-between gap-4 rounded-xl border border-primary/20 bg-primary/5 p-4 hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
@@ -311,8 +329,7 @@ function TutorWorkspace({user,checkUser}) {
         </div>}
 
         <div id="tutor-workspace-content" tabIndex={-1} className="min-w-0 scroll-mt-20">
-        {profileStatus==='error'&&<div role="alert" className="mb-4 space-y-2 rounded border p-3"><p>Your tutor profile could not load. Profile-dependent information is unavailable; other workspace tools can still be used where authorised.</p><Button variant="outline" size="sm" onClick={loadProfile}>Retry tutor profile</Button></div>}
-        {profileStatus==='missing'&&<div role="alert" className="mb-4 rounded border p-3">Your tutor profile is not available. Contact SmartBridge support to review your account.</div>}
+        {page&&profileNotice}
 
         {professionalAllowed && activeSection === 'edtech-skills' && <TutorSkillsLab draft={professionalState.draft} setDraft={professionalState.setDraft} practice={professionalState.skillsPractice} setPractice={professionalState.setSkillsPractice} />}
         {professionalAllowed && activeSection === 'career-studio' && <TutorCareerStudio draft={professionalState.draft} setDraft={professionalState.setDraft} actionPlan={professionalState.actionPlan} setActionPlan={professionalState.setActionPlan} />}
@@ -416,9 +433,6 @@ function TutorWorkspace({user,checkUser}) {
                 <Button asChild className="mt-3 h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/tutor-dashboard/reviews">Edit my profile</Link></Button>
               </section>
             )}
-            <UpcomingSessionsWidget user={user} />
-
-
             <h2 className="font-playfair text-xl font-bold">Resource activity</h2>
             {resourcesStatus==='loading'?<p role="status">Loading resource activity…</p>:resourcesStatus==='error'?<div role="alert" className="space-y-2"><p>Resource activity could not load. Totals are currently unavailable.</p><Button variant="outline" size="sm" onClick={loadResources}>Retry resources</Button></div>:<div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[

@@ -3,7 +3,7 @@ import { BookOpen, BriefcaseBusiness, CheckCircle2, Download, ExternalLink, Grad
 import { Button } from '@/components/ui/button';
 import TutorCareerActionPlan from './TutorCareerActionPlan';
 import TutorSkillsPracticePathway from './TutorSkillsPracticePathway';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { SKILL_MODULES, PROFILE_PLATFORMS, CAREER_STAGES, normalizeProfileLink, buildTutorPortfolio, exportDraft, importDraft, blankProfessionalDraft, MINI_LESSON_FIELDS, MINI_LESSON_EXAMPLE, buildMiniLesson } from '@/lib/tutor-professional';
 
 const field='w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
@@ -11,7 +11,7 @@ function download(content, filename, type) {
  const url=URL.createObjectURL(new Blob([content],{type}));
  const link=document.createElement('a');link.href=url;link.download=filename;link.hidden=true;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
 }
-function DraftControls({draft,setDraft}) {
+function DraftControls({draft,setDraft,headingId=undefined}) {
  const [status,setStatus]=useState('');const importSequence=useRef(0);
  useEffect(()=>()=>{importSequence.current+=1;},[]);
  const read=async e=>{
@@ -19,7 +19,7 @@ function DraftControls({draft,setDraft}) {
   try{if(file.size>16000)throw Error('Draft file is too large.');const restored=importDraft(await file.text());if(seq!==importSequence.current)return;setDraft(restored);setStatus('Private draft restored. Review details before sharing.');}catch(error){if(seq===importSequence.current)setStatus(error.message||'This draft could not be restored.');}
  };
  return <section className="rounded-xl border bg-card p-4 sm:p-5 space-y-3" aria-label="Private draft controls">
-  <h2 className="font-semibold">Your private work</h2>
+  <h2 id={headingId} tabIndex={headingId?-1:undefined} className="font-semibold scroll-mt-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Your private work</h2>
   <p className="text-sm text-muted-foreground">Profile and mini-lesson draft work stays in this authenticated workspace while it is open. It is not saved to your account or published. Download a private restoration file to resume this profile and mini-lesson draft later. The session checklist, practice pathway and 30-day plan are separate, temporary tools and are not included. Only restore your own file on a trusted device. It can include all your entered profile information, even links not selected for a portfolio, so keep this file private; downloaded copies can remain on the device.</p>
   <div className="flex flex-wrap gap-2">
    <Button variant="outline" onClick={()=>{download(exportDraft(draft),'SmartBridge-Professional-Draft.json','application/json');setStatus('Private draft downloaded. Keep it secure.');}}><Download size={16} className="mr-2" aria-hidden="true"/>Save profile and lesson draft</Button>
@@ -109,6 +109,9 @@ export function TutorSkillsLab({draft,setDraft,practice,setPractice}) {
 }
 export function TutorCareerStudio({draft,setDraft,actionPlan,setActionPlan}) {
  const [status,setStatus]=useState('');
+ const location=useLocation();
+ const anchorTo=id=>({pathname:location.pathname,search:location.search,hash:'#'+id});
+ const repeatAnchor=(event,id)=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||location.hash!=='#'+id)return;const node=document.getElementById(id);if(node){event.preventDefault();node.focus({preventScroll:true});node.scrollIntoView({block:'start',behavior:'instant'});}};
  const set=(name,value)=>setDraft(d=>({...d,[name]:value,attested:false}));
  const setLink=(id,value)=>setDraft(d=>({...d,links:{...d.links,[id]:value},includeLinks:{...d.includeLinks,[id]:false},attested:false}));
  const choose=(id,checked)=>setDraft(d=>({...d,includeLinks:{...d.includeLinks,[id]:checked},attested:false}));
@@ -116,10 +119,13 @@ export function TutorCareerStudio({draft,setDraft,actionPlan,setActionPlan}) {
  const copy=async (value,label)=>{try{await navigator.clipboard.writeText(value);setStatus(label+' copied. Review it before posting.');}catch{setStatus('Copy unavailable in this browser. Select the text below or download the portfolio.');}};
  return <div className="space-y-5 min-w-0">
   <section className="rounded-2xl bg-emerald-950 text-white p-5 sm:p-7">
-   <p className="text-sm text-emerald-100 font-semibold">CAREER DEVELOPMENT</p><h2 className="font-playfair text-2xl sm:text-3xl font-bold mt-2">Your next professional chapter</h2><p className="mt-2 text-emerald-50 max-w-3xl">Prepare a profile, portfolio and introduction for adult recruiters, schools and professional networks. You decide what to disclose and where to share it.</p><a href="#professional-action-plan" className="inline-flex min-h-11 items-center rounded-lg bg-white text-emerald-950 px-4 py-2 font-semibold text-sm mt-4">Open your 30-day growth plan</a>
+   <p className="text-sm text-emerald-100 font-semibold">CAREER DEVELOPMENT</p><h2 className="font-playfair text-2xl sm:text-3xl font-bold mt-2">Your next professional chapter</h2><p className="mt-2 text-emerald-50 max-w-3xl">Prepare a profile, portfolio and introduction for adult recruiters, schools and professional networks. You decide what to disclose and where to share it.</p><Link to={anchorTo('professional-action-plan')} onClick={e=>repeatAnchor(e,'professional-action-plan')} className="inline-flex min-h-11 items-center rounded-lg bg-white text-emerald-950 px-4 py-2 font-semibold text-sm mt-4">Open your 30-day growth plan</Link>
   </section>
+  <nav aria-label="Career Studio sections" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+   {[['career-profile','Profile'],['career-network','Optional links'],['career-review','Review & export'],['professional-action-plan','30-day plan'],['career-opportunities','Opportunities'],['career-private-drafts','Private drafts']].map(([id,label])=><Link key={id} to={anchorTo(id)} className="flex min-h-11 min-w-0 items-center rounded-lg border bg-card px-3 py-2 text-sm font-semibold text-primary [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" onClick={e=>repeatAnchor(e,id)}>{label}</Link>)}
+  </nav>
   <section className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
-   <h2 className="font-playfair text-xl font-bold"><GraduationCap size={22} className="inline mr-2 text-primary" aria-hidden="true"/>Professional profile</h2>
+   <h2 id="career-profile" tabIndex={-1} className="font-playfair text-xl font-bold scroll-mt-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><GraduationCap size={22} className="inline mr-2 text-primary" aria-hidden="true"/>Professional profile</h2>
    <p className="text-sm text-muted-foreground">Enter only information you would choose to share professionally. Do not enter learner information, identity numbers, private references, personal addresses or credentials. Do not claim qualifications you have not earned.</p>
    <div className="grid sm:grid-cols-2 gap-4">
     <label className="text-sm font-medium">Professional display name<input className={field+' mt-1'} value={draft.name} maxLength={120} onChange={e=>set('name',e.target.value)} autoComplete="off"/></label>
@@ -132,7 +138,7 @@ export function TutorCareerStudio({draft,setDraft,actionPlan,setActionPlan}) {
    <p className="text-sm">Your self-assessed practice: <strong>{SKILL_MODULES.filter(m=>draft.completed[m.id]===true&&draft.responses[m.id]===m.answer).length} areas</strong>. <Link to="/tutor-dashboard/edtech-skills" className="underline text-primary">Continue practising</Link>.</p>
   </section>
   <section className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
-   <h2 className="font-playfair text-xl font-bold">Your professional network</h2>
+   <h2 id="career-network" tabIndex={-1} className="font-playfair text-xl font-bold scroll-mt-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Your professional network</h2>
    <p className="text-sm text-muted-foreground">Add only your own public professional profile links. They stay in this private draft and are never placed in the learner directory or automatically sent to any external service. No sign-in integration, scraping, or automatic posting.</p>
    <div className="grid gap-4 sm:grid-cols-2">
     {PROFILE_PLATFORMS.map(p=>{const valid=normalizeProfileLink(p.id,draft.links[p.id]);return <div className="min-w-0 rounded-lg border p-3 space-y-2" key={p.id}><label className="block font-medium text-sm">{p.label}<input className={field+' mt-1'} type="url" value={draft.links[p.id]||''} maxLength={400} placeholder={p.hint} onChange={e=>setLink(p.id,e.target.value)} autoComplete="off" /></label>
@@ -143,7 +149,7 @@ export function TutorCareerStudio({draft,setDraft,actionPlan,setActionPlan}) {
    <p className="text-sm"><SourceLink href="https://www.linkedin.com/help/linkedin/answer/a522735/find-your-linkedin-public-profile-url">Find your LinkedIn public URL</SourceLink> · <SourceLink href="https://za.indeed.com/legal/privacyfaq">Understand Indeed profile visibility</SourceLink>. On each service, review your own privacy settings before sharing. Indeed profile visibility is controlled on Indeed, not by SmartBridge.</p>
   </section>
   <section className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
-   <h2 className="font-playfair text-xl font-bold">Review and export career material</h2>
+   <h2 id="career-review" tabIndex={-1} className="font-playfair text-xl font-bold scroll-mt-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Review and export career material</h2>
    <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1 accent-primary" checked={draft.attested===true} onChange={e=>setDraft(d=>({...d,attested:e.target.checked}))}/>I am 18 or older, my claims are accurate, the links are mine, and I have excluded confidential or learner information. I understand I decide where to share this.</label>
    {!result?<p className="text-sm text-muted-foreground">Complete your name, career stage and teaching subjects, then confirm your sharing review.</p>:<>
     <div className="rounded-lg bg-muted p-3"><h3 className="font-semibold">Profile headline</h3><p className="break-words">{result.headline}</p><Button variant="outline" className="mt-3" onClick={()=>copy(result.headline,'Headline')}><Copy size={16} className="mr-2" aria-hidden="true"/>Copy headline</Button></div>
@@ -156,7 +162,7 @@ export function TutorCareerStudio({draft,setDraft,actionPlan,setActionPlan}) {
   </section>
   <TutorCareerActionPlan plan={actionPlan} setPlan={setActionPlan}/>
   <section className="rounded-xl border bg-card p-4 sm:p-6 space-y-3" aria-label="Trusted career destinations">
-   <h2 className="font-playfair text-xl font-bold">Find suitable opportunities</h2>
+   <h2 id="career-opportunities" tabIndex={-1} className="font-playfair text-xl font-bold scroll-mt-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">Find suitable opportunities</h2>
    <p className="text-sm text-muted-foreground">Explore official educator recruitment and professional job sites. Check eligibility and deadlines directly; SmartBridge does not apply on your behalf or guarantee a vacancy.</p>
    <div className="grid gap-3 sm:grid-cols-2">
     <div className="rounded-lg border p-3"><SourceLink href="https://www.education.gov.za/Informationfor/Teachers/UnemployedEducators.aspx">DBE Qualified Educators Recruitment Database</SourceLink><p className="text-sm mt-1">For appropriately qualified educators seeking public-school employment.</p></div>
@@ -166,6 +172,6 @@ export function TutorCareerStudio({draft,setDraft,actionPlan,setActionPlan}) {
    </div>
    <p className="text-xs text-muted-foreground">Be alert to recruitment scams. The <SourceLink href="https://www.westerncape.gov.za/education/article/wced-warns-public-about-fake-examination-assistant-and-teaching-vacancy-advertisements">WCED warns against fake vacancies</SourceLink> and does not charge for job applications, interviews or appointments.</p>
   </section>
-  <DraftControls draft={draft} setDraft={setDraft}/>
+  <DraftControls draft={draft} setDraft={setDraft} headingId="career-private-drafts"/>
  </div>;
 }
