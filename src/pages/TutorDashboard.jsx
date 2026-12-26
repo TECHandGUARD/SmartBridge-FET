@@ -42,6 +42,7 @@ import QuizBuilder from '@/components/quiz/QuizBuilder';
 import LessonPlanner from '@/components/tutor/LessonPlanner';
 import { TutorSkillsLab, TutorCareerStudio } from '@/components/tutor/TutorProfessionalWorkspace';
 import { canUseTutorProfessional, blankProfessionalDraft } from '@/lib/tutor-professional';
+import { blankActionPlan } from '@/lib/tutor-career-action-plan';
 import { useTutorProfessionalDraft } from '@/components/tutor/TutorProfessionalDraftContext';
 import TutorLessonStudio from '@/components/tutor/TutorLessonStudio';
 import { AnnouncementBanner } from '@/components/admin/AnnouncementManager';
@@ -65,8 +66,8 @@ function TutorWorkspace({user,checkUser}) {
   const [loading, setLoading] = useState(true);
   const [profileStatus,setProfileStatus]=useState('loading');
   const professionalAllowed=professionalRoleAllowed&&profileStatus==='ready'&&profile?.is_verified===true;
-  const setProfessionalDraft=professionalState?.setDraft,setProfessionalChecklist=professionalState?.setChecklist;
-  useEffect(()=>{if(profileStatus==='missing'||profileStatus==='error'||profileStatus==='ready'&&profile?.is_verified!==true){setProfessionalDraft?.(blankProfessionalDraft());setProfessionalChecklist?.({});}},[profileStatus,profile?.is_verified,setProfessionalDraft,setProfessionalChecklist]);
+  const setProfessionalDraft=professionalState?.setDraft,setProfessionalChecklist=professionalState?.setChecklist,setProfessionalActionPlan=professionalState?.setActionPlan;
+  useEffect(()=>{if(profileStatus==='missing'||profileStatus==='error'||profileStatus==='ready'&&profile?.is_verified!==true){setProfessionalDraft?.(blankProfessionalDraft());setProfessionalChecklist?.({});setProfessionalActionPlan?.(blankActionPlan());}},[profileStatus,profile?.is_verified,setProfessionalDraft,setProfessionalChecklist,setProfessionalActionPlan]);
   const [resourcesStatus,setResourcesStatus]=useState('loading');
   const [announcementStatus,setAnnouncementStatus]=useState('loading');
   const generations=useRef({profile:0,resources:0,announcements:0});
@@ -313,7 +314,7 @@ function TutorWorkspace({user,checkUser}) {
         {profileStatus==='missing'&&<div role="alert" className="mb-4 rounded border p-3">Your tutor profile is not available. Contact SmartBridge support to review your account.</div>}
 
         {professionalAllowed && activeSection === 'edtech-skills' && <TutorSkillsLab draft={professionalState.draft} setDraft={professionalState.setDraft} />}
-        {professionalAllowed && activeSection === 'career-studio' && <TutorCareerStudio draft={professionalState.draft} setDraft={professionalState.setDraft} />}
+        {professionalAllowed && activeSection === 'career-studio' && <TutorCareerStudio draft={professionalState.draft} setDraft={professionalState.setDraft} actionPlan={professionalState.actionPlan} setActionPlan={professionalState.setActionPlan} />}
 
         {professionalAllowed && activeSection === 'business-studio' && <TutorBusinessStudio/>}
 
