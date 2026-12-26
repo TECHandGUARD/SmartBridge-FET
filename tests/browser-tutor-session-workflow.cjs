@@ -52,7 +52,11 @@ const base='http://127.0.0.1:5293',fixtureHost='smartbridge-test.supabase.co';
    await first.check();await page.getByRole('link',{name:'← Tutor Hub'}).click();
    const tools=page.getByRole('navigation',{name:'Professional workspace tools'});
    await tools.getByRole('link',{name:'Presentation Studio',exact:true}).click();
-   await page.waitForURL(url=>url.pathname==='/presentations');await page.goBack();
+   await page.waitForURL(url=>url.pathname==='/presentations');
+    // URL alone can update before React commits the route and unmounts the provider.
+    await page.getByRole('heading',{name:'Presentation Studio',exact:true,level:1}).waitFor();
+    await page.getByRole('region',{name:'Tutor work priorities'}).waitFor({state:'detached'});
+    await page.goBack();
    await page.getByRole('region',{name:'Tutor work priorities'}).getByRole('link',{name:/Teach your next lesson/}).click();
    await workflow.waitFor();assert.equal(await first.isChecked(),false);
 
