@@ -9,7 +9,7 @@ const destinations=[
  {key:'business-studio',title:'Plan your practice',body:'Model your time, costs and hypothetical income.',eyebrow:'GROW',Icon:Wallet,professional:true},
  {key:'career-studio',title:'Build your career',body:'Develop a private professional portfolio for adult recruiters.',eyebrow:'ADVANCE',Icon:GraduationCap,professional:true},
 ];
-export function TutorCommandHeader({firstName,actions,children}){
+export function TutorCommandHeader({firstName,actions,children=null}){
  return <header data-tour="dashboard-heading" className="relative isolate overflow-hidden mb-5 rounded-3xl bg-[#102f2d] px-4 py-4 text-white shadow-lg sm:px-8 sm:py-8">
   <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-2/5 opacity-40 [background:radial-gradient(ellipse_at_top_right,#31b69b_0%,transparent_68%)]"/>
   <div className="relative flex flex-col gap-3 sm:gap-5 lg:flex-row lg:items-start lg:justify-between">
