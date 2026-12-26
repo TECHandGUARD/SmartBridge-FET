@@ -15,6 +15,20 @@ function visibleAnchor(id){
  const y=node.getBoundingClientRect().top;
  return y>=top&&y<bottom-32;
 }
+async function waitVisibleCareerAnchor(page,id,phase){
+ try{await page.waitForFunction(visibleAnchor,id);}
+ catch(error){
+  const evidence=await page.evaluate(target=>{
+   const node=document.getElementById(target);
+   const rect=r=>({top:r.top,bottom:r.bottom,height:r.height});
+   const headers=[...document.querySelectorAll('header.fixed,header.sticky')].filter(h=>h.getClientRects().length).map(h=>rect(h.getBoundingClientRect()));
+   const tabs=[...document.querySelectorAll('nav.fixed[aria-label="Main navigation"]')].filter(n=>n.getClientRects().length).map(n=>rect(n.getBoundingClientRect()));
+   return {expectedId:target,actualHash:location.hash,activeId:document.activeElement?.id,activeTag:document.activeElement?.tagName,target:node?rect(node.getBoundingClientRect()):null,headers,tabs,scrollY,maxScroll:document.documentElement.scrollHeight-innerHeight,viewport:[innerWidth,innerHeight],scrollMarginTop:node?getComputedStyle(node).scrollMarginTop:null,scrollBehavior:getComputedStyle(document.documentElement).scrollBehavior};
+  },id);
+  console.error('Career fragment focus/visibility check failed',phase,JSON.stringify(evidence));
+  throw error;
+ }
+}
 async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable=false,profileVerified=true,active=true,staffEnabled=false}={}) {
  const ctx=await browser.newContext({viewport:{width,height:900},acceptDownloads:true});
  const person={id:'00000000-0000-4000-8000-00000000'+idSuffix,email:role+'@example.invalid',full_name:'Fictional Account Canary',role,is_active:active,onboarding_complete:true,is_super_admin:false};
@@ -105,10 +119,10 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   const sectionLinks=careerNav.getByRole('link');assert.equal(await sectionLinks.count(),6);
   const ids=await sectionLinks.evaluateAll(links=>links.map(link=>link.hash.slice(1)));assert.equal(new Set(ids).size,6);
   const careerPath=new URL(page.url()).pathname;
-  for(let i=0;i<ids.length;i++){const id=ids[i];assert.equal(await page.locator('[id="'+id+'"]').count(),1);await sectionLinks.nth(i).focus();await sectionLinks.nth(i).press('Enter');await page.waitForFunction(visibleAnchor,id);assert.equal(new URL(page.url()).pathname,careerPath);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
-  await page.goBack();await page.waitForFunction(visibleAnchor,'career-opportunities');assert.equal(await page.getByLabel('Professional display name').inputValue(),'Fictional Career Canary');
-  await page.goForward();await page.waitForFunction(visibleAnchor,'career-private-drafts');assert.equal(await page.getByLabel('Professional display name').inputValue(),'Fictional Career Canary');
-  await page.getByRole('link',{name:'Open your 30-day growth plan'}).click();await page.waitForFunction(visibleAnchor,'professional-action-plan');
+  for(let i=0;i<ids.length;i++){const id=ids[i];assert.equal(await page.locator('[id="'+id+'"]').count(),1);await sectionLinks.nth(i).focus();await sectionLinks.nth(i).press('Enter');await waitVisibleCareerAnchor(page,id,'keyboard '+width+' '+role);assert.equal(new URL(page.url()).pathname,careerPath);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
+  await page.goBack();await waitVisibleCareerAnchor(page,'career-opportunities','history back '+width+' '+role);assert.equal(await page.getByLabel('Professional display name').inputValue(),'Fictional Career Canary');
+  await page.goForward();await waitVisibleCareerAnchor(page,'career-private-drafts','history forward '+width+' '+role);assert.equal(await page.getByLabel('Professional display name').inputValue(),'Fictional Career Canary');
+  await page.getByRole('link',{name:'Open your 30-day growth plan'}).click();await waitVisibleCareerAnchor(page,'professional-action-plan','hero link '+width+' '+role);await page.getByRole('link',{name:'Open your 30-day growth plan'}).click();await waitVisibleCareerAnchor(page,'professional-action-plan','same fragment '+width+' '+role);
   await page.getByLabel('LinkedIn',{exact:true}).fill('https://www.linkedin.com.evil.invalid/in/fixture');await page.getByText('Enter a supported public profile HTTPS link with no tracking or sign-in details.').waitFor();assert.equal(await page.getByRole('link',{name:'Open my profile'}).count(),0);
   await page.getByLabel('LinkedIn',{exact:true}).fill('https://www.linkedin.com/in/fictional-tutor');await page.getByLabel('Include this link in my exported portfolio').check();
   await page.getByLabel('Indeed',{exact:true}).fill('https://profile.indeed.com/p/fictional-tutor');
@@ -123,7 +137,7 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   assert.deepEqual(writes,[]);assert.ok(!requests.some(s=>s.includes('Fictional Career Canary')||s.includes('/in/fictional-tutor')));assert.deepEqual(errors,[]);
   // A workspace route reload must not recover the memory-only personal draft.
   await page.reload();await page.getByLabel('Professional display name').waitFor();assert.equal(await page.getByLabel('Professional display name').inputValue(),'');
-  await page.goto(base+'/tutor-dashboard/career-studio#professional-action-plan');await page.waitForFunction(visibleAnchor,'professional-action-plan');assert.equal(await page.getByLabel('Professional display name').inputValue(),'');
+  await page.goto(base+'/tutor-dashboard/career-studio#professional-action-plan');await waitVisibleCareerAnchor(page,'professional-action-plan','direct fragment '+width+' '+role);assert.equal(await page.getByLabel('Professional display name').inputValue(),'');
   assert.ok(!unexpectedNetwork.some(url=>/linkedin\.com|indeed\.com|instagram\.com|facebook\.com/.test(url)));
   await ctx.close();console.log('PASS',width,role,'self-assessed challenge, nonpublic links, deliberate export, restore, memory-only privacy');
  }

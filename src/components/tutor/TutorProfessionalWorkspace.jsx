@@ -3,7 +3,7 @@ import { BookOpen, BriefcaseBusiness, CheckCircle2, Download, ExternalLink, Grad
 import { Button } from '@/components/ui/button';
 import TutorCareerActionPlan from './TutorCareerActionPlan';
 import TutorSkillsPracticePathway from './TutorSkillsPracticePathway';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { SKILL_MODULES, PROFILE_PLATFORMS, CAREER_STAGES, normalizeProfileLink, buildTutorPortfolio, exportDraft, importDraft, blankProfessionalDraft, MINI_LESSON_FIELDS, MINI_LESSON_EXAMPLE, buildMiniLesson } from '@/lib/tutor-professional';
 
 const field='w-full min-w-0 rounded-lg border bg-background px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
@@ -109,6 +109,9 @@ export function TutorSkillsLab({draft,setDraft,practice,setPractice}) {
 }
 export function TutorCareerStudio({draft,setDraft,actionPlan,setActionPlan}) {
  const [status,setStatus]=useState('');
+ const location=useLocation();
+ const anchorTo=id=>({pathname:location.pathname,search:location.search,hash:'#'+id});
+ const repeatAnchor=(event,id)=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||location.hash!=='#'+id)return;const node=document.getElementById(id);if(node){event.preventDefault();node.focus({preventScroll:true});node.scrollIntoView({block:'start',behavior:'instant'});}};
  const set=(name,value)=>setDraft(d=>({...d,[name]:value,attested:false}));
  const setLink=(id,value)=>setDraft(d=>({...d,links:{...d.links,[id]:value},includeLinks:{...d.includeLinks,[id]:false},attested:false}));
  const choose=(id,checked)=>setDraft(d=>({...d,includeLinks:{...d.includeLinks,[id]:checked},attested:false}));
@@ -116,10 +119,10 @@ export function TutorCareerStudio({draft,setDraft,actionPlan,setActionPlan}) {
  const copy=async (value,label)=>{try{await navigator.clipboard.writeText(value);setStatus(label+' copied. Review it before posting.');}catch{setStatus('Copy unavailable in this browser. Select the text below or download the portfolio.');}};
  return <div className="space-y-5 min-w-0">
   <section className="rounded-2xl bg-emerald-950 text-white p-5 sm:p-7">
-   <p className="text-sm text-emerald-100 font-semibold">CAREER DEVELOPMENT</p><h2 className="font-playfair text-2xl sm:text-3xl font-bold mt-2">Your next professional chapter</h2><p className="mt-2 text-emerald-50 max-w-3xl">Prepare a profile, portfolio and introduction for adult recruiters, schools and professional networks. You decide what to disclose and where to share it.</p><a href="#professional-action-plan" className="inline-flex min-h-11 items-center rounded-lg bg-white text-emerald-950 px-4 py-2 font-semibold text-sm mt-4">Open your 30-day growth plan</a>
+   <p className="text-sm text-emerald-100 font-semibold">CAREER DEVELOPMENT</p><h2 className="font-playfair text-2xl sm:text-3xl font-bold mt-2">Your next professional chapter</h2><p className="mt-2 text-emerald-50 max-w-3xl">Prepare a profile, portfolio and introduction for adult recruiters, schools and professional networks. You decide what to disclose and where to share it.</p><Link to={anchorTo('professional-action-plan')} onClick={e=>repeatAnchor(e,'professional-action-plan')} className="inline-flex min-h-11 items-center rounded-lg bg-white text-emerald-950 px-4 py-2 font-semibold text-sm mt-4">Open your 30-day growth plan</Link>
   </section>
   <nav aria-label="Career Studio sections" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-   {[['career-profile','Profile'],['career-network','Optional links'],['career-review','Review & export'],['professional-action-plan','30-day plan'],['career-opportunities','Opportunities'],['career-private-drafts','Private drafts']].map(([id,label])=><a key={id} href={'#'+id} className="flex min-h-11 min-w-0 items-center rounded-lg border bg-card px-3 py-2 text-sm font-semibold text-primary [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey)document.getElementById(id)?.focus({preventScroll:true});}}>{label}</a>)}
+   {[['career-profile','Profile'],['career-network','Optional links'],['career-review','Review & export'],['professional-action-plan','30-day plan'],['career-opportunities','Opportunities'],['career-private-drafts','Private drafts']].map(([id,label])=><Link key={id} to={anchorTo(id)} className="flex min-h-11 min-w-0 items-center rounded-lg border bg-card px-3 py-2 text-sm font-semibold text-primary [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" onClick={e=>repeatAnchor(e,id)}>{label}</Link>)}
   </nav>
   <section className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
    <h2 id="career-profile" tabIndex={-1} className="font-playfair text-xl font-bold scroll-mt-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><GraduationCap size={22} className="inline mr-2 text-primary" aria-hidden="true"/>Professional profile</h2>

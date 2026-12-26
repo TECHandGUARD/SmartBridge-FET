@@ -80,8 +80,15 @@ function TutorWorkspace({user,checkUser}) {
   const careerAnchor=activeSection==='career-studio'&&['#career-profile','#career-network','#career-review','#professional-action-plan','#career-opportunities','#career-private-drafts'].includes(location.hash)?location.hash:'';
   useEffect(() => {
     if (page && !loading) {
-      const anchor=careerAnchor?document.getElementById(careerAnchor.slice(1)):null;
-      if(anchor){anchor.focus({preventScroll:true});anchor.scrollIntoView({block:'start'});return;}
+      if(careerAnchor){
+        const frame=requestAnimationFrame(()=>{
+          const anchor=document.getElementById(careerAnchor.slice(1));
+          if(anchor){anchor.focus({preventScroll:true});anchor.scrollIntoView({block:'start',behavior:'instant'});return;}
+          document.getElementById('tutor-page-title')?.focus({preventScroll:true});
+          window.scrollTo(0,0);
+        });
+        return ()=>cancelAnimationFrame(frame);
+      }
       document.getElementById('tutor-page-title')?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
