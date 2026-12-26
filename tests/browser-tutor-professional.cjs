@@ -63,7 +63,7 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   if(width<1024){await detail.press('Enter');assert.equal(await detail.getAttribute('aria-expanded'),'false');}
   const scenarioEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download private scenario'}).click();const scenario=await scenarioEvent;
   assert.match(await readFile(await scenario.path(),'utf8'),/Hypothetical estimates only/);
-  const workBudget=page.getByLabel('Personal monthly work-time budget (hours)');await workBudget.fill('10');await results.getByText('Workload review needed').waitFor();await results.getByText('Projected paid teaching and preparation exceed your work-time budget.').waitFor();
+  const workBudget=page.getByLabel('Personal monthly work-time budget (hours)');await workBudget.fill('10');await results.getByText('Workload review needed',{exact:true}).waitFor({state:'visible'});await results.getByText('Projected paid teaching and preparation exceed your work-time budget.').waitFor();
   await results.getByRole('status').filter({hasText:/Scenario recalculated.*Workload review needed/}).waitFor({state:'attached'});
   if(width<1024)await detail.press('Enter');assert.equal(await rows.count(),10);for(const row of await rows.all())assert.ok(await row.isVisible());assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(process.env.CI)await page.screenshot({path:'/tmp/premium-tutor-business-workload-'+width+'.png',fullPage:true});
