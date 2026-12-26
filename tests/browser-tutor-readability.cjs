@@ -87,7 +87,7 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
    await control.waitFor();const box=await metrics(control,16*(stage==='zoom'?2:1),r.name+' '+width+' '+stage+' action');assert.ok(box.height>=44,r.name+' target too short');
   }
   if(width<1024){
-   const nav=page.getByRole('navigation',{name:'Main navigation'});await nav.waitFor();const labels=await nav.locator('a > span').evaluateAll(els=>els.map(el=>({size:parseFloat(getComputedStyle(el).fontSize),scroll:el.scrollWidth,client:el.clientWidth})));
+   const nav=page.getByRole('navigation',{name:'Main navigation'});await nav.waitFor();const labels=await nav.locator('button > span, a > span').evaluateAll(els=>els.map(el=>({size:parseFloat(getComputedStyle(el).fontSize),scroll:el.scrollWidth,client:el.clientWidth})));
    for(const l of labels){assert.ok(l.size>=14*(stage==='zoom'?2:1)-.01,'mobile label small '+JSON.stringify(l));assert.ok(l.scroll<=l.client+3,'mobile nav label overflow '+JSON.stringify(l));}
    const geometry=await page.evaluate(()=>{const n=document.querySelector('nav[aria-label="Main navigation"]');const main=document.getElementById('main-content');return {nav:n.getBoundingClientRect().height,padding:parseFloat(getComputedStyle(main).paddingBottom)};});
    assert.ok(geometry.padding>=geometry.nav-1,'unreserved mobile navigation '+JSON.stringify(geometry));
@@ -99,6 +99,37 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
    await page.goto(base+'/tutor-dashboard'+(r.key?'/'+r.key:''));
    await page.getByRole('heading',{name:r.heading,exact:typeof r.heading==='string'}).first().waitFor();
    await pageState(page,r,width,'normal');
+   if(r.name==='business'&&width<1024){
+    const nav=page.getByRole('navigation',{name:'Main navigation'});
+    assert.equal(await nav.getByRole('button').count(),4);
+    const growth=nav.getByRole('button',{name:'Professional growth (current section)',exact:true});
+    await growth.click();
+    const panel=page.getByRole('dialog',{name:'Professional growth',exact:true});await panel.waitFor();
+    for(const label of ['EdTech Skills Lab','Career Studio','Business Studio','Tutor Hub overview'])await panel.getByRole('link',{name:label,exact:true}).waitFor();
+    assert.equal(await panel.getByRole('link',{name:'Business Studio',exact:true}).getAttribute('aria-current'),'page');
+    if(width===390){await page.waitForTimeout(300);await page.screenshot({path:out+'/quick-keys-growth-390.png'});}
+    await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
+    assert.ok(await growth.evaluate(el=>document.activeElement===el),'Escape returns focus to quick key');
+    for(const [name,labels] of [
+     ['Schedule & sessions',['Booking Requests','Set Availability','Live Sessions','Virtual Meetings']],
+     ['Lesson preparation',['Lesson Studio','Teaching Toolkit','Upload Resource','Assessment Centre','Presentation Studio','Practice & Assessments','Learning Hub']],
+     ['Learners & practice',['Messages','My Students','My Profile & Reviews','View Earnings','Communication']]
+    ]){
+     const key=nav.getByRole('button',{name:name==='Lesson preparation'?'Teaching — Lesson preparation':name,exact:true});await key.click();const sheet=page.getByRole('dialog',{name,exact:true});await sheet.waitFor();
+     for(const label of labels)await sheet.getByRole('link',{name:label,exact:true}).waitFor();
+     await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
+    }
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await growth.click();await panel.waitFor();
+    const sizes=await panel.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,viewport:innerWidth,rows:[...el.querySelectorAll('a')].map(a=>({height:a.getBoundingClientRect().height,width:a.clientWidth,scroll:a.scrollWidth,font:parseFloat(getComputedStyle(a).fontSize)}))}));
+    assert.ok(sizes.scroll<=sizes.width+1&&sizes.rows.every(row=>row.height>=44&&row.scroll<=row.width+1&&row.font>=32),JSON.stringify(sizes));
+    await panel.getByRole('link',{name:'Business Studio',exact:true}).evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await page.waitForTimeout(100);
+    assert.ok(await panel.getByRole('link',{name:'Business Studio',exact:true}).evaluate(el=>{const b=el.getBoundingClientRect();return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));}),'Enlarged final link is reachable');
+    await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
+    await page.evaluate(()=>document.documentElement.style.fontSize='');
+
+   }
    if(r.name==='business'){
     await page.getByRole('heading',{name:'Basic or Tutor Pro?'}).waitFor();
     await page.getByLabel('Current Tutor Pro catalogue price').waitFor();

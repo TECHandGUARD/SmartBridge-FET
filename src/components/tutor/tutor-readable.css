@@ -73,3 +73,22 @@
   .tutor-readable :is(.p-3,.p-4,.p-5,.p-6) { padding: clamp(12px,4.5vw,18px); }
   .tutor-readable .mx-auto.max-w-7xl { padding-inline: clamp(12px,4vw,16px); }
 }
+
+/* Verified tutor-only bottom quick-key navigation and its accessible sheet. */
+.tutor-mobile-quick-keys button { min-height: 44px; }
+.tutor-mobile-quick-keys button span { font-size: .875rem; line-height: 1.35; }
+.tutor-mobile-quick-keys button:focus-visible { outline-offset: -3px; }
+@media (max-width: 1023.98px) {
+ .tutor-readable-chrome .tutor-mobile-quick-keys button { padding: .5rem .25rem; }
+ @container (max-width: 25rem) {
+  .tutor-readable-chrome .tutor-mobile-quick-keys button { flex-direction: row; justify-content: center; }
+ }
+}
+.tutor-quick-key-panel { font-size: 1rem; line-height: 1.55; overflow-wrap: anywhere; }
+.tutor-quick-key-panel :is(p,a,button,h3) { line-height: 1.5; }
+.tutor-quick-key-panel a { min-width: 0; min-height: 48px; }
+.tutor-quick-key-panel > button { display: grid; place-items: center; width: 44px; height: 44px; }
+.tutor-quick-key-panel :focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) {
+ .tutor-quick-key-panel { animation-duration: 0s !important; transition-duration: 0s !important; }
+}

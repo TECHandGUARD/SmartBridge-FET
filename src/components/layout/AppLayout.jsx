@@ -7,6 +7,7 @@ import NotificationInbox from '@/components/operations/NotificationInbox';
 import Footer from './Footer';
 import MobileHeader from './MobileHeader';
 import MobileBottomTabs from './MobileBottomTabs';
+import TutorMobileQuickKeys from '@/components/tutor/TutorMobileQuickKeys';
 import MobileAppFooter from './MobileAppFooter';
 import { useAuth } from '@/lib/AuthContext';
 import { withTimeout } from '@/lib/auth-utils';
@@ -32,7 +33,7 @@ export default function AppLayout() {
   const shell = useRef(null);
   const location = useLocation();
   const withinTutorWorkspace=/^\/tutor-dashboard(?:\/|$)/.test(location.pathname);
-  const readableTutorChrome=withinTutorWorkspace&&!isAdmin&&TUTOR_ROLES.includes(user?.role)&&tutorVerified===true;
+  const readableTutorChrome=withinTutorWorkspace&&!isAdmin&&canUseTutorProfessional(user)&&tutorVerified===true;
   useEffect(() => {
     if (!tutorScope) {setVerification(null);return;}
     let cancelled = false;
@@ -90,7 +91,7 @@ export default function AppLayout() {
       <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to="/about-tech-guard">About Tech &amp; GUARD</Link>
     </nav>
     <div className="lg:hidden"><MobileAppFooter user={user} /></div>
-    <div className="lg:hidden"><MobileBottomTabs user={user} /></div>
+    <div className="lg:hidden">{readableTutorChrome?<TutorMobileQuickKeys key={user.id+':'+user.role}/>:<MobileBottomTabs user={user} />}</div>
     <div className="hidden lg:block"><Footer /></div>
   </div>;
 }

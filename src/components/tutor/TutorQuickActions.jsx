@@ -3,23 +3,23 @@ import { useState } from 'react';
 import { isDashboardSectionEnabled } from '@/lib/release-scope';
 import { BookOpen, BookOpenCheck, BriefcaseBusiness, GraduationCap, Calendar, ClipboardList, MessageCircle, Star, Upload, Users, Video, Wallet, ChevronDown, Calculator } from 'lucide-react';
 
-const groups = [
-  { title: 'Schedule & sessions', actions: [
+export const tutorQuickGroups = [
+  { id:'schedule', shortLabel:'Schedule', icon:Calendar, title: 'Schedule & sessions', actions: [
     { key: 'bookings', label: 'Booking Requests', icon: BookOpen },
     { key: 'availability', label: 'Set Availability', icon: Calendar },
     { key: 'sessions', label: 'Live Sessions', icon: Video },
   ] },
-  { title: 'Lesson preparation', actions: [
+  { id:'teaching', shortLabel:'Teaching', icon:BookOpenCheck, title: 'Lesson preparation', actions: [
     { key: 'lesson-studio', label: 'Lesson Studio', icon: ClipboardList },
     { key: 'teaching-toolkit', label: 'Teaching Toolkit', icon: BookOpenCheck },
     { key: 'upload', label: 'Upload Resource', icon: Upload },
   ] },
-  { title: 'Professional growth', professional: true, actions: [
+  { id:'growth', shortLabel:'Growth', icon:GraduationCap, title: 'Professional growth', professional: true, actions: [
     { key: 'edtech-skills', label: 'EdTech Skills Lab', icon: GraduationCap },
     { key: 'career-studio', label: 'Career Studio', icon: BriefcaseBusiness },
     { key: 'business-studio', label: 'Business Studio', icon: Calculator },
   ] },
-  { title: 'Learners & practice', actions: [
+  { id:'practice', shortLabel:'Practice', icon:Users, title: 'Learners & practice', actions: [
     { key: 'messages', label: 'Messages', icon: MessageCircle },
     { key: 'students', label: 'My Students', icon: Users },
     { key: 'reviews', label: 'My Profile & Reviews', icon: Star },
@@ -33,7 +33,7 @@ export const teachingTools = [
   { key: 'quiz-builder', label: 'Quiz Builder' },
 ];
 
-export const tutorPages = [...groups.flatMap(group => group.actions), ...teachingTools];
+export const tutorPages = [...tutorQuickGroups.flatMap(group => group.actions), ...teachingTools];
 
 export default function TutorQuickActions({ showProfessionalTools = false }) {
   const [expanded,setExpanded]=useState(false);
@@ -41,7 +41,7 @@ export default function TutorQuickActions({ showProfessionalTools = false }) {
     <nav aria-label="Tutor workspace sections" className="min-w-0 rounded-2xl border bg-card p-[8px] sm:p-3">
       <button type="button" className="flex xl:hidden min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 font-semibold text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-expanded={expanded} aria-controls="tutor-workspace-menu" onClick={()=>setExpanded(v=>!v)}>All workspace tools<ChevronDown size={19} aria-hidden="true" className={expanded?"rotate-180":""}/></button>
       <div id="tutor-workspace-menu" className={(expanded?"grid":"hidden")+" xl:grid gap-3 md:grid-cols-2 xl:grid-cols-1"}>
-        {groups.filter(group => !group.professional || showProfessionalTools).map(group => (
+        {tutorQuickGroups.filter(group => !group.professional || showProfessionalTools).map(group => (
           <section key={group.title} className="border-t pt-3">
             <h2 className="mb-1 px-2 text-base font-semibold text-muted-foreground">{group.title}</h2>
             <div className="grid grid-cols-1">
