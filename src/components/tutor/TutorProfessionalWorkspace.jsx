@@ -65,9 +65,10 @@ function MiniLessonEvidence({draft,setDraft}) {
   {status&&<p role="status" className="text-sm">{status}</p>}<p className="text-xs text-muted-foreground">Optional: select the sample in Career Studio for your portfolio. It does not establish teaching practice credit, SACE points or independent verification.</p>
  </section>;
 }
-export function TutorSkillsLab({draft,setDraft}) {
+export function TutorSkillsLab({draft,setDraft,practice,setPractice}) {
  const completed=SKILL_MODULES.filter(m=>draft.completed[m.id]===true&&draft.responses[m.id]===m.answer).length;
- const [selected,setSelected]=useState(null);
+ const [selected,setSelected]=useState(null);const activityHeading=useRef(null),activityFocus=useRef(false);
+ useEffect(()=>{if(activityFocus.current){activityFocus.current=false;activityHeading.current?.focus();}},[selected]);
  const module=SKILL_MODULES.find(m=>m.id===selected);
  const answer=(id,value)=>setDraft(d=>({...d,attested:false,responses:{...d.responses,[id]:value},completed:{...d.completed,[id]:false}}));
  const toggle=(id,checked)=>setDraft(d=>({...d,attested:false,completed:{...d.completed,[id]:checked}}));
@@ -84,13 +85,13 @@ export function TutorSkillsLab({draft,setDraft}) {
    <p>Development references: <SourceLink href="https://www.education.gov.za/DigitalLearningFrameworkJuly18.aspx">DBE Digital Learning Framework</SourceLink>, <SourceLink href="https://www.unesco.org/en/digital-competencies-skills/ict-cft">UNESCO ICT CFT</SourceLink> and <SourceLink href="https://joint-research-centre.ec.europa.eu/scientific-activities/key-competences-lifelong-learning/digcompedu_en">DigCompEdu</SourceLink>. Explore <SourceLink href="https://www.education.gov.za/Programmes/OnlineTeacherDevelopmentPlatform.aspx">official teacher-development opportunities</SourceLink>.</p>
   </div>
   <section className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="EdTech practice modules">
-   {SKILL_MODULES.map(m=><button type="button" key={m.id} onClick={()=>setSelected(m.id)} aria-pressed={selected===m.id} className={'rounded-xl border p-4 text-left bg-card hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary '+(selected===m.id?'ring-2 ring-primary':'')}>
+   {SKILL_MODULES.map(m=><button type="button" key={m.id} onClick={()=>{if(selected!==m.id){activityFocus.current=true;setSelected(m.id);}else activityHeading.current?.focus();}} aria-pressed={selected===m.id} className={'rounded-xl border p-4 text-left bg-card hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary '+(selected===m.id?'ring-2 ring-primary':'')}>
     <div className="flex items-center justify-between gap-2 text-xs font-semibold text-muted-foreground"><span>{m.area} · {m.level}</span>{draft.completed[m.id]===true&&draft.responses[m.id]===m.answer?<CheckCircle2 className="text-primary shrink-0" aria-label="Self-assessed complete" size={19}/>:<BookOpen size={19} className="shrink-0" aria-hidden="true"/>}</div>
     <h3 className="mt-2 font-semibold text-lg">{m.title}</h3><p className="text-sm text-muted-foreground mt-1">{m.time} practice</p>
    </button>)}
   </section>
   {module&&<section className="rounded-2xl border bg-card p-4 sm:p-6 space-y-4" aria-label={module.title+' activity'}>
-    <h2 className="font-playfair text-xl font-bold">{module.title}</h2>
+    <h2 ref={activityHeading} tabIndex={-1} className="scroll-mt-24 font-playfair text-xl font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{module.title}</h2>
     <div><h3 className="font-semibold">Practical challenge</h3><p className="text-sm mt-1">{module.task}</p></div>
     <div><h3 className="font-semibold">Evidence to prepare</h3><p className="text-sm mt-1">{module.evidence}</p></div>
     <fieldset className="space-y-2"><legend className="font-semibold mb-2">Knowledge check: {module.question}</legend>
@@ -101,7 +102,7 @@ export function TutorSkillsLab({draft,setDraft}) {
     {module.id==='curriculum-design'&&<MiniLessonEvidence draft={draft} setDraft={setDraft}/>}
     <p className="text-xs text-muted-foreground">Use fictional or anonymised work. No evidence uploads or third-party verification in this workspace.</p>
   </section>}
-  <TutorSkillsPracticePathway/>
+  <TutorSkillsPracticePathway practice={practice} setPractice={setPractice}/>
   <div className="flex flex-wrap gap-2"><Button asChild><Link to="/tutor-dashboard/career-studio"><BriefcaseBusiness size={16} className="mr-2" aria-hidden="true"/>Build a career portfolio</Link></Button><Button asChild variant="outline"><Link to="/tutor-dashboard/lesson-studio">Open Lesson Studio</Link></Button><Button asChild variant="outline"><Link to="/presentations">Presentation Studio</Link></Button></div>
   <DraftControls draft={draft} setDraft={setDraft}/>
  </div>;
