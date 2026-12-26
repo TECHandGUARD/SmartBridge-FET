@@ -17,7 +17,7 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
    const sessions=auth.map(u=>({access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:u.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'fixture-only-'+u.id,expires_at:4102444800,expires_in:3600,token_type:'bearer',user:u}));
    let current=0,verified=[true,true],releaseProfile,releaseVerify,profileStarted=false,verifyStarted=false,holdSecond=false,verificationReads=0;
    let profileHold=new Promise(r=>{releaseProfile=r}),verifyHold=new Promise(r=>{releaseVerify=r});
-   const errors=[],writes=[],bodies=[],external=[],requestMetadata=[];
+   const errors=[],writes=[],bodies=[],external=[],requestMetadata=[],diagnostics=[];let phase='initial';
    await ctx.addInitScript(s=>localStorage.setItem('sb-smartbridge-test-auth-token',JSON.stringify(s)),sessions[0]);
    await ctx.routeWebSocket('**/realtime/**',ws=>ws.close());
    await ctx.route('**/*',r=>{if(['127.0.0.1',fixtureHost].includes(new URL(r.request().url()).hostname))return r.continue();external.push(r.request().url());return r.abort();});
@@ -42,11 +42,11 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
     if(url.pathname.endsWith('/rpc/get_staff_access'))data=null;
     const rpc=url.pathname.split('/rpc/')[1];
     if(['PUT','PATCH','DELETE'].includes(req.method())||req.method()==='POST'&&url.pathname!=='/auth/v1/token'&&!readRpcs.has(rpc)){
-     writes.push(url.pathname);status=405;data={message:'Read-only synthetic fixture'};
+     writes.push(url.pathname);if(rpc==='report_client_event'){let code='unknown';try{const value=JSON.parse(req.postData()||'{}').event_code;if(['render_error','unhandled_rejection','request_error'].includes(value))code=value;}catch{}diagnostics.push({phase,event:code});}status=405;data={message:'Read-only synthetic fixture'};
     }
     await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)}).catch(()=>{});
    });
-   const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(app+'/tutor-dashboard');
+   const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('requestfailed',req=>{const url=new URL(req.url());if(url.hostname===fixtureHost)diagnostics.push({phase,path:url.pathname,reason:(req.failure()?.errorText||'unknown').replace(/[^A-Za-z0-9_: .-]/g,'').slice(0,100)});});await page.goto(app+'/tutor-dashboard');
    const priorities=page.getByRole('region',{name:'Tutor work priorities'});
    const career=page.getByRole('region',{name:'30-day professional action plan'});
    const practical=page.getByRole('region',{name:'EdTech practical pathway'});
@@ -72,19 +72,19 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
     await back();await toSession();await session.getByText('0 of 10 checked',{exact:true}).waitFor();assert.equal(await session.getByRole('checkbox',{name:'Review the confirmed booking and South African start time.'}).isChecked(),false);await back();
    };
    await priorities.waitFor();assert.ok(await page.getByText(/Welcome back, FirstFictional/).isVisible());await fillAll();await toCareer();assert.equal(await page.getByLabel('Professional display name').inputValue(),canary);await career.getByText('1 of 12 self-recorded',{exact:true}).waitFor();
-   holdSecond=true;await authSignal(1);
+   phase='switch-to-second';holdSecond=true;await authSignal(1);
    for(let i=0;i<100&&!profileStarted;i++)await new Promise(r=>setTimeout(r,50));assert.equal(profileStarted,true);
    await career.waitFor({state:'detached'});assert.equal(await page.getByLabel('Professional display name').count(),0);releaseProfile();
    for(let i=0;i<100&&!verifyStarted;i++)await new Promise(r=>setTimeout(r,50));assert.equal(verifyStarted,true);
    await page.getByText('Checking tutor verification…',{exact:true}).waitFor();assert.equal(await career.count(),0);releaseVerify();holdSecond=false;
    await career.waitFor();assert.equal(await page.getByLabel('Professional display name').inputValue(),'');await back();await page.getByText(/Welcome back, SecondFictional/).waitFor();await blankAll();
-   await authSignal(0);await page.getByText(/Welcome back, FirstFictional/).waitFor();await blankAll();
-   await fillAll();people[0].role='tutor_pending';verified[0]=false;await authSignal(0);await page.getByRole('heading',{name:'Tutor verification pending',exact:true}).waitFor();
+   phase='return-first';await authSignal(0);await page.getByText(/Welcome back, FirstFictional/).waitFor();await blankAll();
+   await fillAll();phase='pending-verification';people[0].role='tutor_pending';verified[0]=false;await authSignal(0);await page.getByRole('heading',{name:'Tutor verification pending',exact:true}).waitFor();
    assert.equal(await career.count(),0);assert.equal(await practical.count(),0);assert.equal(await session.count(),0);
    people[0].role='student_tutor';const beforeRetry=verificationReads;await page.getByRole('button',{name:'Check verification'}).click();
    for(let i=0;i<100&&verificationReads===beforeRetry;i++)await new Promise(r=>setTimeout(r,50));assert.ok(verificationReads>beforeRetry);await page.getByRole('heading',{name:'Tutor verification pending',exact:true}).waitFor();assert.equal(await priorities.count(),0);
-   verified[0]=true;await page.getByRole('button',{name:'Check verification'}).click();await priorities.waitFor();await blankAll();
-   assert.equal(await page.evaluate(text=>JSON.stringify({...localStorage,...sessionStorage}).includes(text),canary),false);assert.ok(!bodies.some(b=>b.includes(canary)));assert.ok(!requestMetadata.some(m=>m.includes(canary)));assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);assert.ok(external.every(u=>['fonts.googleapis.com','fonts.gstatic.com'].includes(new URL(u).hostname)),JSON.stringify(external));await ctx.close();console.log('PASS',width,'private tutor state account switch, verified/pending recovery, read-only fictional fixture');
+   phase='reverification';verified[0]=true;await page.getByRole('button',{name:'Check verification'}).click();await priorities.waitFor();await blankAll();
+   assert.equal(await page.evaluate(text=>JSON.stringify({...localStorage,...sessionStorage}).includes(text),canary),false);assert.ok(!bodies.some(b=>b.includes(canary)));assert.ok(!requestMetadata.some(m=>m.includes(canary)));assert.deepEqual(writes,[],JSON.stringify(diagnostics));assert.deepEqual(errors,[]);assert.ok(external.every(u=>['fonts.googleapis.com','fonts.gstatic.com'].includes(new URL(u).hostname)),JSON.stringify(external));await ctx.close();console.log('PASS',width,'private tutor state account switch, verified/pending recovery, read-only fictional fixture');
   }
  }finally{await browser?.close();server.kill('SIGTERM');}
 })().catch(e=>{console.error(e);process.exitCode=1;});
