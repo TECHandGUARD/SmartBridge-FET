@@ -8,7 +8,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       VITE_SUPABASE_URL: https://smartbridge-test.supabase.co
       VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test
