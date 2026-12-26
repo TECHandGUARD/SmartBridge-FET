@@ -338,6 +338,7 @@ export default function OpportunitiesContentReview() {
   const [guides, setGuides] = useState([]);
   const [prospectuses, setProspectuses] = useState([]);
   const [flaggedPosts, setFlaggedPosts] = useState([]);
+  const [forumError,setForumError]=useState('');
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(null);
   const [processingId, setProcessingId] = useState(null);
@@ -369,14 +370,12 @@ export default function OpportunitiesContentReview() {
       const {
         data: flaggedData,
         error: flaggedError
-      } = await supabase.from('forum_posts').select('*').eq('is_flagged', true).eq('is_removed', false).order('created_at', {
-        ascending: false
-      });
-      if (flaggedError) throw flaggedError;
+      } = await supabase.rpc('forum_legacy_flags_v2');
+      setForumError(flaggedError?'Legacy forum flags could not be verified. Retry this panel.':'');
       setDeadlines(deadlinesData || []);
       setGuides(guidesData || []);
       setProspectuses(prospectusesData || []);
-      setFlaggedPosts(flaggedData || []);
+      setFlaggedPosts(flaggedError?[]:(flaggedData || []));
     } catch (err) {
       console.error('Failed to load data:', err);
       toast.error(`Failed to load: ${err.message}`);
@@ -449,37 +448,13 @@ export default function OpportunitiesContentReview() {
       setProcessingId(null);
     }
   };
-  const handleRemoveFlaggedPost = async postId => {
-    try {
-      const {
-        error
-      } = await supabase.from('forum_posts').update({
-        is_removed: true,
-        updated_at: new Date().toISOString()
-      }).eq('id', postId);
-      if (error) throw error;
-      setFlaggedPosts(prev => prev.filter(p => p.id !== postId));
-      toast.success('Post removed successfully');
-    } catch (err) {
-      console.error('Remove error:', err);
-      toast.error(`Failed to remove post: ${err.message}`);
-    }
-  };
-  const handleDismissFlag = async postId => {
-    try {
-      const {
-        error
-      } = await supabase.from('forum_posts').update({
-        is_flagged: false,
-        updated_at: new Date().toISOString()
-      }).eq('id', postId);
-      if (error) throw error;
-      setFlaggedPosts(prev => prev.filter(p => p.id !== postId));
-      toast.success('Flag dismissed');
-    } catch (err) {
-      console.error('Dismiss error:', err);
-      toast.error(`Failed to dismiss flag: ${err.message}`);
-    }
+  const resolveFlaggedItem=async(post,decision)=>{
+    const reason=prompt('Record the reason for your moderation decision (at least 10 characters).');
+    if(!reason||reason.trim().length<10)return;
+    try{const {data,error}=await supabase.rpc('forum_resolve_legacy_flag_v2',{p_kind:post.kind,p_id:post.id,p_decision:decision,p_reason:reason.trim()});
+      if(error||data!==true)throw error||new Error('Decision could not be confirmed');
+      setFlaggedPosts(prev=>prev.filter(p=>p.id!==post.id));toast.success(decision==='remove'?'Contribution removed.':'Flag dismissed.');
+    }catch{toast.error('Moderation action could not be confirmed. Retry.');}
   };
   const ActionButtons = ({
     type,
@@ -529,7 +504,7 @@ export default function OpportunitiesContentReview() {
             <GraduationCap className="w-3.5 h-3.5" /> Prospectuses <Badge className="ml-1 h-5 min-w-5 text-xs">{prospectuses.length}</Badge>
           </TabsTrigger>
           <TabsTrigger value="forum" className="flex-1 gap-1.5">
-            <Flag className="w-3.5 h-3.5" /> Flagged Posts <Badge className="ml-1 h-5 min-w-5 text-xs">{flaggedPosts.length}</Badge>
+            <Flag className="w-3.5 h-3.5" /> Legacy Flags <Badge className="ml-1 h-5 min-w-5 text-xs">{flaggedPosts.length}</Badge>
           </TabsTrigger>
         </TabsList>
 
@@ -604,17 +579,20 @@ export default function OpportunitiesContentReview() {
         </TabsContent>
 
         <TabsContent value="forum" className="space-y-3 mt-4">
-          {flaggedPosts.length === 0 ? <p className="text-center text-muted-foreground py-8">No flagged forum posts.</p> : flaggedPosts.map(post => <div key={post.id} className="border border-orange-200 rounded-xl p-4 bg-orange-50/30">
+          <p className="text-sm text-muted-foreground">New member reports and suspension reviews are handled in the <a href="/forum" className="font-medium underline">Community Forum moderation queue</a>. This panel preserves older flags.</p>
+          {forumError?<p role="alert">{forumError} <Button size="sm" variant="outline" onClick={loadAll}>Retry</Button></p>:null}
+          {!forumError&&flaggedPosts.length === 0 ? <p className="text-center text-muted-foreground py-8">No legacy flagged contributions.</p> : flaggedPosts.map(post => <div key={post.id} className="border border-orange-200 rounded-xl p-4 bg-orange-50/30">
                 <Badge className="bg-orange-100 text-orange-700 mb-2">Flagged</Badge>
                 <p className="font-semibold">{post.title}</p>
                 <p className="text-sm text-muted-foreground mt-1 line-clamp-3">{post.body}</p>
-                <p className="text-xs text-muted-foreground mt-1">By: {post.author_name || 'Unknown'} · {post.category || 'General'}</p>
+                <p className="text-xs text-muted-foreground mt-1">By: {post.author_name || 'Unknown'} · {post.kind === 'reply' ? 'Reply' : 'Post'} · {post.category || 'General'}</p>
+                <p className="text-xs text-muted-foreground break-all">Account reference: {post.author_id || 'Unavailable'}</p>
                 {post.flag_reason && <p className="text-xs text-orange-600 mt-1">Reason: {post.flag_reason}</p>}
                 <div className="flex gap-2 mt-3">
-                  <Button size="sm" variant="destructive" className="gap-1.5" onClick={() => handleRemoveFlaggedPost(post.id)}>
-                    <XCircle className="w-3.5 h-3.5" /> Remove Post
+                  <Button size="sm" variant="destructive" className="gap-1.5" onClick={() => resolveFlaggedItem(post,'remove')}>
+                    <XCircle className="w-3.5 h-3.5" /> Remove contribution
                   </Button>
-                  <Button size="sm" variant="outline" className="gap-1.5" onClick={() => handleDismissFlag(post.id)}>
+                  <Button size="sm" variant="outline" className="gap-1.5" onClick={() => resolveFlaggedItem(post,'dismiss')}>
                     <CheckCircle className="w-3.5 h-3.5" /> Dismiss Flag
                   </Button>
                 </div>

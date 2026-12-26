@@ -25,12 +25,14 @@ const {randomUUID}=require('node:crypto');
     if(url.pathname==='/auth/v1/token')data=session;
     if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?user:[user];
     if(url.pathname==='/rest/v1/tutor_profiles')data={id:'profile',user_id:user.id,is_verified:true,is_active:true,subjects:['Mathematics'],grades:['Grade 12'],metadata:{}};
-    if(url.pathname==='/rest/v1/forum_posts'){assert.equal(req.method(),'GET','Reply count must be updated by the server');data=[forumPost];}
-    if(url.pathname==='/rest/v1/forum_comments')data=comments;
-    if(url.pathname==='/rest/v1/rpc/submit_forum_comment'){
-     commentAttempts.push(args);data=comments.find(c=>c.client_request_id===args.client_request_id);
-     if(!data){data={id:randomUUID(),post_id:forumPost.id,body:args.comment_text,author_id:user.id,author_email:user.email,author_name:user.full_name,client_request_id:args.client_request_id,created_at:new Date().toISOString(),liked_by:[]};comments.push(data);forumPost.comment_count=comments.length;}
-     if(loseCommentAcknowledgement){loseCommentAcknowledgement=false;status=503;data={message:'Reply connection failure'};}
+    if(['/rest/v1/forum_posts','/rest/v1/forum_comments','/rest/v1/rpc/submit_forum_comment'].includes(url.pathname))throw Error('Legacy raw forum call');
+    if(url.pathname==='/rest/v1/rpc/forum_page_v2'){const {author_email,author_id,...safe}=forumPost;data=[{...safe,is_mine:author_id===user.id,viewer_liked:false}];}
+    if(url.pathname==='/rest/v1/rpc/forum_reply_page_v2')data=comments.map(({author_email,author_id,client_request_id,...safe})=>({...safe,is_mine:author_id===user.id,viewer_liked:false}));
+    if(url.pathname==='/rest/v1/rpc/forum_reply_v2'){
+      commentAttempts.push(args);let saved=comments.find(c=>c.client_request_id===args.p_request);
+      if(!saved){saved={id:randomUUID(),body:args.p_body,author_id:user.id,author_name:user.full_name,client_request_id:args.p_request,created_at:new Date().toISOString(),likes:0};comments.push(saved);forumPost.comment_count=comments.length;}
+      data={id:saved.id,duplicate:commentAttempts.length>1};
+      if(loseCommentAcknowledgement){loseCommentAcknowledgement=false;status=503;data={message:'Reply connection failure'};}
     }
     if(url.pathname==='/rest/v1/rpc/messaging_contacts')data=people.filter(p=>p.id!==user.id).map(p=>({user_id:p.id,full_name:p.full_name,role:p.role,can_send:true,unread_count:messages.filter(m=>m.sender_id===p.id&&m.recipient_id===user.id&&!m.read_at).length}));
     if(url.pathname==='/rest/v1/rpc/read_direct_thread')data=messages.filter(m=>(m.sender_id===user.id&&m.recipient_id===args.other_user)||(m.recipient_id===user.id&&m.sender_id===args.other_user)).slice().reverse();
@@ -66,9 +68,9 @@ const {randomUUID}=require('node:crypto');
   }
   for(const page of [learner,tutor,parent])assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Inbox fits mobile and desktop');
   await parent.goto('http://127.0.0.1:5177/forum');await parent.getByText('Ordinary forum discussion body',{exact:true}).waitFor();await parent.getByText(forumPost.title,{exact:true}).click();
-  await parent.getByPlaceholder('Share your knowledge...').fill('Free parent forum answer');await parent.getByRole('button',{name:'Post Comment',exact:true}).click();
-  await parent.getByText('Failed to post comment',{exact:true}).first().waitFor();assert.equal(await parent.getByPlaceholder('Share your knowledge...').inputValue(),'Free parent forum answer');
-  await parent.getByRole('button',{name:'Post Comment',exact:true}).click();await parent.getByText('Free parent forum answer',{exact:true}).waitFor();assert.equal(commentAttempts[0].client_request_id,commentAttempts[1].client_request_id);assert.equal(comments.length,1);
+  await parent.getByLabel('Your reply',{exact:true}).fill('Free parent forum answer');await parent.getByRole('button',{name:'Post reply',exact:true}).click();
+  await parent.getByText('Reply was not confirmed. Your draft is still here. Please retry.',{exact:true}).first().waitFor();assert.equal(await parent.getByLabel('Your reply',{exact:true}).inputValue(),'Free parent forum answer');
+  await parent.getByRole('button',{name:'Post reply',exact:true}).click();await parent.getByText('Free parent forum answer',{exact:true}).waitFor();assert.equal(commentAttempts[0].p_request,commentAttempts[1].p_request);assert.equal(comments.length,1);
   assert.deepEqual(errors,[]);
   console.log('PASS: free cross-role inboxes, lost acknowledgement retry without duplicates, kept drafts, replies, reload persistence, read receipts, mobile/desktop and no AI calls');
  }finally{if(browser)await browser.close();server.kill();}

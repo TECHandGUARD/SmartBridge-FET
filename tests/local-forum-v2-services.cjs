@@ -1,0 +1,132 @@
+// Genuine disposable local Supabase Auth/PostgREST integration for the forum prototype.
+// Never applies to a hosted instance. No providers, real identities, data, mail or payments.
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {execFile}=require('node:child_process'),{promisify}=require('node:util'),{randomUUID}=require('node:crypto'),assert=require('node:assert/strict');
+const {createClient}=require('@supabase/supabase-js');const execute=promisify(execFile);
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'smartbridge-forum-native-'));const cli=process.env.SUPABASE_TEST_CLI||'supabase';
+const clean=text=>String(text).replace(/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/g,'[redacted]').split('\n').filter(line=>!/key|secret|token|password/i.test(line)).slice(-25).join('\n');
+const cmd=async args=>{const label=args.slice(0,2).join(' ');console.log('LOCAL CLI:',label);try{return await execute(cli,[...args,'--workdir',root],{maxBuffer:20*1024*1024,timeout:600000});}catch(e){throw Error('Local Supabase '+label+' failed ('+String(e.code||e.signal||'unknown')+'): '+clean(e.stderr||e.stdout||e.message));}};
+const ok=r=>{if(r.error)throw Error('Local REST request failed: '+r.error.message);return r.data;};
+const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
+let attemptedStart=false;
+(async()=>{try{
+ fs.cpSync(path.resolve('supabase'),path.join(root,'supabase'),{recursive:true});
+ // The repository's historical COO cron migration contains a hosted callback.
+ // Neutralize only that URL in this disposable copy before any local services start.
+ const cronFile=path.join(root,'supabase','migrations','20261025220000_coo_autonomous_schedule_and_reporting.sql');
+ const cronSql=fs.readFileSync(cronFile,'utf8');const hostedCallback='https://bbhrnidzjeccggununzq.supabase.co/functions/v1/coo-tutor-onboarding';
+ assert.equal(cronSql.split(hostedCallback).length,2,'Review changed scheduler fixture before starting services');
+ fs.writeFileSync(cronFile,cronSql.replace(hostedCallback,'http://127.0.0.1:9/disabled-in-local-tests'));
+ const config=path.join(root,'supabase/config.toml');fs.appendFileSync(config,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
+ const dir=path.join(root,'supabase','migrations'),existing=fs.readdirSync(dir);
+ // This is a disposable fixture file, NOT a production migration. Append a deterministic late version
+ // without invoking the CLI migration-new command (the previous runner timed out before any diagnostic).
+ const fixture='20991231235959_forum_v2_disposable_test.sql';assert.ok(fixture>[...existing].sort().at(-1),'Prototype must replay after baseline');
+ console.log('FORUM NATIVE: write test-only disposable migration');
+ const additiveOnly=process.env.FORUM_ADDITIVE_COMPATIBILITY==='1';
+ // Test mirror of the already-live anonymous SELECT revocation and production raw publication, not production DDL instructions.
+ const mirror=`revoke select on table public.forum_posts, public.forum_comments from anon;
+ do $$declare relation_name text;begin
+  if not exists(select 1 from pg_publication where pubname='supabase_realtime') then raise exception 'Local Realtime publication unavailable';end if;
+  foreach relation_name in array array['forum_posts','forum_comments'] loop
+   if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename=relation_name) then execute format('alter publication supabase_realtime add table public.%I',relation_name);end if;
+  end loop;
+ end$$;`;
+ const prototype=['projection.sql','posting.sql','pagination.sql'].map(f=>fs.readFileSync(path.join('db','prototypes','forum-v2',f),'utf8')).join('\n');
+ const cutover=additiveOnly?'':fs.readFileSync(path.join('db','prototypes','forum-v2','deny-legacy-test-only.sql'),'utf8');
+ fs.writeFileSync(path.join(dir,fixture),[mirror,prototype,cutover].join('\n'),{flag:'wx'});
+ console.log('FORUM NATIVE: start isolated local services (no hosted callback)');attemptedStart=true;await cmd(['start','--exclude','studio,imgproxy,postgres-meta,logflare,vector,supavisor']);
+ console.log('FORUM NATIVE: services started; verify loopback URL');const status=JSON.parse((await cmd(['status','-o','json'])).stdout),api=new URL(status.API_URL);assert.ok(['localhost','127.0.0.1','[::1]'].includes(api.hostname),'Refuse hosted API');assert.ok(status.ANON_KEY&&status.SERVICE_ROLE_KEY);const url=api.origin;
+ const admin=createClient(url,status.SERVICE_ROLE_KEY,options),anon=createClient(url,status.ANON_KEY,options);
+ const account=async(role,name)=>{const client=createClient(url,status.ANON_KEY,options),email=randomUUID()+'@example.invalid',password='Local-'+randomUUID()+'-9!';const signup=ok(await client.auth.signUp({email,password,options:{data:{full_name:name}}}));assert.ok(signup.session);ok(await client.rpc('complete_onboarding',{requested_role:role==='admin'?'student':role,sace_number:role==='sace_tutor'?'TEST-SACE':'',policy_accepted:true,tutor_agreement_accepted:role==='sace_tutor'}));if(role==='student')ok(await client.auth.updateUser({data:{learner_study_profile:{grade:'Grade 11',subjects:['math']}}}));if(role==='admin')ok(await admin.from('users').update({role:'admin'}).eq('id',signup.user.id));return {client,id:signup.user.id,email,password,role};};
+ const learner=await account('student','Learner A'),tutor=await account('sace_tutor','Tutor A'),parent=await account('parent','Parent A'),offender=await account('student','Same Name'),other=await account('student','Same Name'),moderator=await account('admin','Moderator A'),pending=await account('sace_tutor','Pending Tutor');
+ ok(await admin.from('users').update({role:'sace_tutor',is_verified:true}).eq('id',tutor.id));ok(await admin.from('tutor_profiles').update({is_verified:true,is_active:true}).eq('user_id',tutor.id));
+ if(additiveOnly){
+  console.log('ADDITIVE COMPATIBILITY: legacy and new clients, loopback only');
+  assert.equal((await anon.from('forum_posts').select('id').limit(1)).error?.code,'42501');
+  const legacy=ok(await learner.client.from('forum_posts').insert({title:'Synthetic old-client discussion',body:'Disposable compatibility question',category:'General',university_tag:null,author_email:learner.email,author_name:'Learner A',author_id:learner.id,likes:0,liked_by:[],comment_count:0,is_flagged:false,is_removed:false,is_pinned:false,created_at:new Date().toISOString()}).select('id').single());
+  const legacyComment=ok(await tutor.client.rpc('submit_forum_comment',{target_post:legacy.id,comment_text:'Synthetic old-client tutor reply',client_request_id:randomUUID()}));
+  assert.ok(legacyComment);
+  assert.ok(ok(await parent.client.from('forum_posts').select('id').eq('id',legacy.id)).some(x=>x.id===legacy.id));
+  const safe=ok(await parent.client.rpc('forum_page_v2',{p_post:legacy.id}));assert.equal(safe[0].author_name,'Learner A');assert.equal(Number(safe[0].comment_count),1);assert.ok(!('author_email' in safe[0]));
+  const safeReply=ok(await parent.client.rpc('forum_reply_page_v2',{p_post:legacy.id}));assert.equal(safeReply[0].author_name,'Tutor A');assert.ok(!('author_id' in safeReply[0])&&!('author_email' in safeReply[0]));
+  const newPost=ok(await parent.client.rpc('forum_create_v2',{p_title:'Synthetic new API topic',p_body:'Compatible with older clients',p_category:'General',p_university:null,p_request:randomUUID()}));
+  assert.ok(ok(await learner.client.from('forum_posts').select('id').eq('id',newPost.id)).some(x=>x.id===newPost.id));
+  const newReply=ok(await tutor.client.rpc('forum_reply_v2',{p_post:newPost.id,p_body:'Synthetic new API reply',p_request:randomUUID()}));
+  assert.ok(ok(await learner.client.from('forum_comments').select('id').eq('id',newReply.id)).some(x=>x.id===newReply.id));
+  // Control: the mirrored pre-cutover raw publication really emits a synthetic event to an eligible signed-in subscriber.
+  await parent.client.realtime.setAuth((await parent.client.auth.getSession()).data.session.access_token);
+  let signal,observed,readyResolve,readyReject;const event=new Promise(resolve=>{signal=resolve;});const ready=new Promise((resolve,reject)=>{readyResolve=resolve;readyReject=reject;});
+  const readyTimer=setTimeout(()=>readyReject(Error('Additive Realtime replication readiness unavailable')),20000);
+  // A WebSocket join can precede replication readiness; use the confirmed system event.
+  const ch=parent.client.channel('additive-compatibility-'+randomUUID()).on('system',{},payload=>{if(payload.extension==='postgres_changes'&&payload.status==='ok'){clearTimeout(readyTimer);readyResolve();}}).on('postgres_changes',{event:'INSERT',schema:'public',table:'forum_posts'},payload=>{if(payload.new?.title==='Synthetic realtime compatibility topic'){observed=payload.new.id;signal();}});
+  let eventTimer;
+  try{
+   ch.subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){clearTimeout(readyTimer);readyReject(Error('Additive Realtime subscription '+status));}});await ready;
+   const sent=ok(await learner.client.rpc('forum_create_v2',{p_title:'Synthetic realtime compatibility topic',p_body:'Synthetic publication control',p_category:'General',p_university:null,p_request:randomUUID()}));
+   await Promise.race([event,new Promise((_,reject)=>{eventTimer=setTimeout(()=>reject(Error('Expected local pre-cutover raw event did not arrive')),20000);})]);assert.equal(observed,sent.id);
+  }finally{clearTimeout(readyTimer);clearTimeout(eventTimer);await parent.client.removeChannel(ch);}
+  console.log('PASS: actual disposable additive phase preserves old signed-in reads/post/comments and raw subscription, new named APIs and no anonymous SELECT. No production data or provider calls.');return;
+ }
+  for(const client of [anon,learner.client,tutor.client,parent.client,moderator.client]){for(const table of ['forum_posts','forum_comments']){assert.equal((await client.from(table).select('author_email').limit(1)).error?.code,'42501');assert.equal((await client.from(table).insert({id:randomUUID()})).error?.code,'42501');assert.equal((await client.from(table).update({id:randomUUID()}).eq('id',randomUUID())).error?.code,'42501');}assert.equal((await client.rpc('submit_forum_comment',{target_post:randomUUID(),comment_text:'Legacy raw access',client_request_id:randomUUID()})).error?.code,'42501');}
+ // Local Realtime after the cutover: explicit absence of publication verified in migration, and no raw event reaches a signed-in subscriber.
+ await parent.client.realtime.setAuth((await parent.client.auth.getSession()).data.session.access_token);
+ const rawEvents=[];let denied=false;const rawChannel=parent.client.channel('cutover-raw-'+randomUUID()).on('postgres_changes',{event:'INSERT',schema:'public',table:'forum_posts'},payload=>rawEvents.push(payload.new?.id));
+ try{
+  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Cutover Realtime handshake timed out')),10000);rawChannel.subscribe((status)=>{if(status==='SUBSCRIBED'){clearTimeout(timer);resolve();}else if(status==='CHANNEL_ERROR'){denied=true;clearTimeout(timer);resolve();}else if(status==='TIMED_OUT'){clearTimeout(timer);reject(Error('Cutover Realtime handshake timed out'));}});});
+  ok(await other.client.rpc('forum_create_v2',{p_title:'Synthetic cutover raw event control',p_body:'Named API posting must not broadcast raw identity',p_category:'General',p_university:null,p_request:randomUUID()}));
+  await new Promise(resolve=>setTimeout(resolve,1500));assert.deepEqual(rawEvents,[]);
+  console.log('PASS: native raw forum Realtime publication removed and no signed-in raw INSERT delivery (subscription '+(denied?'denied':'no payload')+').');
+ }finally{await parent.client.removeChannel(rawChannel);}
+  assert.equal((await anon.rpc('forum_list_v2')).error?.code,'42501');assert.equal((await pending.client.rpc('forum_list_v2')).error?.code,'42501');
+ const args={p_title:'How do I apply to university?',p_body:'I would like official application guidance.',p_category:'University Questions',p_university:null,p_request:randomUUID()};
+ const post=ok(await learner.client.rpc('forum_create_v2',args));assert.equal(post.duplicate,false);assert.equal(ok(await learner.client.rpc('forum_create_v2',args)).duplicate,true);
+ assert.ok((await learner.client.rpc('forum_create_v2',{...args,p_request:randomUUID(),p_body:'Email me at synthetic@example.invalid'})).error);
+ const reply=async(actor,body)=>ok(await actor.client.rpc('forum_reply_v2',{p_post:post.id,p_body:body,p_request:randomUUID()}));
+ const helpful=await reply(tutor,'A tutor volunteers guidance at https://example.invalid/applications.');const harmful=await reply(offender,'Synthetic inappropriate reply for review.');const sameNameHelpful=await reply(other,'A constructive answer by a different account.');
+ for(const actor of [learner,tutor,parent]){const rows=ok(await actor.client.rpc('forum_list_v2'));const row=rows.find(x=>x.id===post.id);assert.equal(row.author_name,'Learner A');assert.equal(Number(row.comment_count),3);assert.equal('author_email' in row,false);assert.equal('author_id' in row,false);assert.equal('liked_by' in row,false);const rs=ok(await actor.client.rpc('forum_replies_v2',{p_post:post.id}));assert.equal(rs.find(x=>x.id===helpful.id).author_name,'Tutor A');assert.equal(rs.find(x=>x.id===harmful.id).author_name,'Same Name');assert.ok(rs.every(x=>!('author_email' in x)&&!('author_id' in x)&&!('liked_by' in x)));}
+ assert.deepEqual(ok(await parent.client.rpc('forum_set_like_v2',{p_kind:'reply',p_id:helpful.id,p_liked:true})),{liked:true,likes:1});assert.deepEqual(ok(await parent.client.rpc('forum_set_like_v2',{p_kind:'reply',p_id:helpful.id,p_liked:true})),{liked:true,likes:1});
+ const reporting={p_kind:'reply',p_id:harmful.id,p_reason:'harassment',p_details:'Disposable report'};assert.deepEqual(ok(await parent.client.rpc('report_forum_item_v2',reporting)),{received:true,duplicate:false});assert.deepEqual(ok(await parent.client.rpc('report_forum_item_v2',reporting)),{received:true,duplicate:true});
+ assert.equal((await parent.client.rpc('forum_moderation_queue_v2')).error?.code,'42501');const queue=ok(await moderator.client.rpc('forum_moderation_queue_v2'));const r=queue.find(x=>x.target_id===harmful.id);assert.equal(r.target_author_id,offender.id);assert.notEqual(r.target_author_id,other.id);assert.equal(r.target_author_name,'Same Name');
+ const decision={p_report:r.report_id,p_decision:'removed',p_reason:'Synthetic moderator review'};assert.equal((await parent.client.rpc('decide_forum_report_v2',decision)).error?.code,'42501');assert.equal(ok(await moderator.client.rpc('decide_forum_report_v2',decision)),true);
+ const remaining=ok(await parent.client.rpc('forum_replies_v2',{p_post:post.id}));assert.deepEqual(remaining.map(x=>x.id).sort(),[helpful.id,sameNameHelpful.id].sort());assert.ok(ok(await parent.client.rpc('forum_list_v2')).some(x=>x.id===post.id));
+ assert.equal(ok(await moderator.client.rpc('forum_membership_action_v2',{p_report:r.report_id,p_action:'suspend',p_reason:'Reviewed harmful reply'})),true);assert.equal((await offender.client.rpc('forum_list_v2')).error?.code,'42501');assert.ok(ok(await other.client.rpc('forum_list_v2')).length>0);assert.equal(ok(await moderator.client.rpc('forum_suspended_members_v2'))[0].target_author_id,offender.id);
+ assert.equal(ok(await moderator.client.rpc('forum_membership_action_v2',{p_report:r.report_id,p_action:'restore',p_reason:'Synthetic reviewed restoration'})),true);assert.ok(ok(await offender.client.rpc('forum_list_v2')).length>0);
+ ok(await admin.from('forum_comments').update({is_flagged:true,flag_reason:'Synthetic legacy flag'}).eq('id',sameNameHelpful.id));assert.equal((await parent.client.rpc('forum_legacy_flags_v2')).error?.code,'42501');const legacy=ok(await moderator.client.rpc('forum_legacy_flags_v2')).find(x=>x.id===sameNameHelpful.id);assert.equal(legacy.kind,'reply');assert.equal(legacy.author_id,other.id);assert.ok(!('author_email' in legacy));assert.equal(ok(await moderator.client.rpc('forum_resolve_legacy_flag_v2',{p_kind:'reply',p_id:sameNameHelpful.id,p_decision:'dismiss',p_reason:'Synthetic historical flag review'})),true);assert.ok(!ok(await moderator.client.rpc('forum_legacy_flags_v2')).some(x=>x.id===sameNameHelpful.id));assert.ok(ok(await parent.client.rpc('forum_replies_v2',{p_post:post.id})).some(x=>x.id===sameNameHelpful.id));
+ if(process.env.FORUM_NATIVE_BROWSER==='1')await require('./native-forum-browser-fixture.cjs')({url,anonKey:status.ANON_KEY,learner,tutor,parent,offender,other,moderator,ok,fixtureAdmin:admin});
+ // Long-thread pagination uses disposable synthetic fixture rows only, not provider APIs.
+ const pagePost=ok(await learner.client.rpc('forum_create_v2',{p_title:'Synthetic long discussion',p_body:'Disposable pagination fixture',p_category:'General',p_university:null,p_request:randomUUID()}));
+ const older='2026-12-02T00:00:00Z';const synthetic=Array.from({length:125},(_,i)=>({post_id:pagePost.id,body:'Synthetic reply '+(i+1),author_id:tutor.id,author_email:tutor.email,author_name:'Tutor A',created_at:i===0?null:older,is_hidden:i===124,is_removed:i===123}));
+ ok(await admin.from('forum_comments').insert(synthetic));
+ const firstPage=ok(await parent.client.rpc('forum_reply_page_v2',{p_post:pagePost.id,p_limit:51}));assert.equal(firstPage.length,51);const cursor=firstPage[49];
+ const fresh=ok(await tutor.client.rpc('forum_reply_v2',{p_post:pagePost.id,p_body:'New voluntary guidance while paging',p_request:randomUUID()}));
+ const secondPage=ok(await parent.client.rpc('forum_reply_page_v2',{p_post:pagePost.id,p_limit:51,p_before_at:cursor.sort_at,p_before_id:cursor.id}));assert.ok(secondPage.every(row=>!firstPage.slice(0,50).some(x=>x.id===row.id)));assert.ok(!secondPage.some(x=>x.id===fresh.id));
+ const firstAfter=ok(await parent.client.rpc('forum_reply_page_v2',{p_post:pagePost.id,p_limit:51}));assert.equal(firstAfter[0].id,fresh.id);assert.equal(firstAfter[0].author_name,'Tutor A');assert.ok(!('author_email' in firstAfter[0]));
+ const selectedPost=ok(await parent.client.rpc('forum_page_v2',{p_post:pagePost.id,p_limit:1}));assert.equal(selectedPost[0].id,pagePost.id);assert.equal(Number(selectedPost[0].comment_count),124);
+ assert.equal((await anon.rpc('forum_page_v2')).error?.code,'42501');assert.equal((await pending.client.rpc('forum_reply_page_v2',{p_post:pagePost.id})).error?.code,'42501');
+ console.log('PASS: native long-thread bounded pages, fresh reply and stable cursor, hidden/removed content excluded, member gate.');
+ // Legacy item identity and lifecycle regressions: only local synthetic accounts/records.
+ const orphan=ok(await admin.from('forum_posts').insert({title:'Synthetic orphan discussion',body:'Legacy author unavailable',category:'General',author_id:null,author_email:'orphan@example.invalid',author_name:'Old client name',is_removed:false,is_hidden:false}).select('id').single());
+ const invalid=await account('student','Invalid Name Fixture');
+ ok(await admin.from('users').update({full_name:'not-a-name@example.invalid'}).eq('id',invalid.id));
+ const badName=ok(await admin.from('forum_posts').insert({title:'Synthetic invalid name',body:'Legacy invalid identity',category:'General',author_id:invalid.id,author_email:invalid.email,author_name:'Untrusted client name',is_removed:false,is_hidden:false}).select('id').single());
+ const orphanReply=ok(await admin.from('forum_comments').insert({post_id:pagePost.id,body:'Legacy orphan reply',author_id:null,author_email:'orphan@example.invalid',author_name:'Unverified legacy name',is_removed:false,is_hidden:false}).select('id').single());
+ for(const id of [orphan.id,badName.id]){assert.deepEqual(ok(await parent.client.rpc('forum_page_v2',{p_post:id})),[]);assert.ok((await parent.client.rpc('forum_reply_v2',{p_post:id,p_body:'Unavailable',p_request:randomUUID()})).error);assert.ok((await parent.client.rpc('forum_set_like_v2',{p_kind:'post',p_id:id,p_liked:true})).error);}
+ assert.ok(!ok(await parent.client.rpc('forum_reply_page_v2',{p_post:pagePost.id})).some(x=>x.id===orphanReply.id));
+ assert.equal(Number(ok(await parent.client.rpc('forum_page_v2',{p_post:pagePost.id,p_limit:1}))[0].comment_count),124);
+ assert.ok((await invalid.client.rpc('forum_create_v2',{p_title:'Invalid name',p_body:'Not eligible',p_category:'General',p_university:null,p_request:randomUUID()})).error);
+ // A separate disposable learner creates one reply, is reported and suspended, then its Auth account is deleted.
+ // Revoke new audit actor linkage without obstructing legitimate account erasure or fabricating a public name.
+ const retiring=await account('student','Synthetic retiring account');
+ const retiringReply=ok(await retiring.client.rpc('forum_reply_v2',{p_post:pagePost.id,p_body:'Synthetic lifecycle proof',p_request:randomUUID()}));
+ ok(await parent.client.rpc('report_forum_item_v2',{p_kind:'reply',p_id:retiringReply.id,p_reason:'other',p_details:'Disposable moderation evidence'}));
+ const retiringReport=ok(await moderator.client.rpc('forum_moderation_queue_v2')).find(x=>x.target_id===retiringReply.id);assert.equal(retiringReport.target_author_id,retiring.id);
+ assert.equal(ok(await moderator.client.rpc('decide_forum_report_v2',{p_report:retiringReport.report_id,p_decision:'removed',p_reason:'Synthetic lifecycle decision'})),true);
+ assert.equal(ok(await moderator.client.rpc('forum_membership_action_v2',{p_report:retiringReport.report_id,p_action:'suspend',p_reason:'Synthetic lifecycle suspension'})),true);
+ ok(await admin.auth.admin.deleteUser(retiring.id));
+ assert.ok(!ok(await moderator.client.rpc('forum_suspended_members_v2')).some(x=>x.target_author_id===retiring.id));
+ assert.ok(!ok(await parent.client.rpc('forum_reply_page_v2',{p_post:pagePost.id})).some(x=>x.id===retiringReply.id));
+ assert.equal(ok(await admin.from('forum_comments').select('author_id').eq('id',retiringReply.id).single()).author_id,null);
+ console.log('PASS: native legacy unlinked and invalid names hidden without deletion, named posts retained, moderation exact, disposable Auth account deletion does not strand forum suspension FKs.');
+ console.log('PASS: native isolated forum Auth/REST named participation, private projection, legacy raw reads/writes denied, exact same-name report, moderation, suspension/restoration and idempotent likes. No external providers.');
+}finally{console.log('FORUM NATIVE: stop disposable services');if(attemptedStart)try{await cmd(['stop']);}catch{}fs.rmSync(root,{recursive:true,force:true});}})().catch(e=>{console.error(clean(e.message));process.exitCode=1;});
