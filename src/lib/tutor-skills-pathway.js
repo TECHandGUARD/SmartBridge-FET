@@ -24,3 +24,5 @@ export function buildPracticeSummary(selections){
  if(!selected.length)return null;
  return ['SMARTBRIDGE FET — PRIVATE EDTECH PRACTICE SUMMARY','Fictional/self-assessed practice; not a verified qualification, accredited CPD, SACE award or employment guarantee.','','Keep any original work separately. This summary contains fixed check selections, not work sample content or learner records.','',...PRACTICE_STAGES.flatMap(s=>[s.stage+' — '+s.title,...s.checks.map((c,i)=>(selections?.[s.id]?.[i]===true?'[x] ':'[ ] ')+c),'Suggested evidence: '+s.evidence,''])].join('\n');
 }
+
+export const blankSkillsPractice=()=>({stage:PRACTICE_STAGES[0].id,checked:{},revealed:{}});

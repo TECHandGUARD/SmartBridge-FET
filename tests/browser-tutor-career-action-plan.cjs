@@ -30,6 +30,10 @@ const base='http://127.0.0.1:5295',fixtureHost='smartbridge-test.supabase.co';
    });
    const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/tutor-dashboard/career-studio');
    const plan=page.getByRole('region',{name:'30-day professional action plan'});await plan.waitFor();
+   // Keyboard jump must bring the actual plan into view, not just change the fragment.
+   await page.getByRole('link',{name:'Open your 30-day growth plan',exact:true}).press('Enter');
+   await page.waitForURL(url=>url.hash==='#professional-action-plan');
+   await page.waitForFunction(()=>{const el=document.getElementById('professional-action-plan');if(!el)return false;const y=el.getBoundingClientRect().top;return y>=0&&y<innerHeight-80;});
    const path=plan.getByLabel('Choose your starting point');
    await path.selectOption('student-teacher');await plan.getByText('0 of 12 self-recorded').waitFor();
    assert.ok(await plan.getByRole('button',{name:'Download private plan'}).isDisabled());
