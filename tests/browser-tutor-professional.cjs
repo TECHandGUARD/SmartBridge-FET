@@ -72,9 +72,9 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   assert.equal(await page.getByRole('button',{name:'Download portfolio'}).count(),0);
   await page.getByLabel(/I am 18 or older/).check();const preview=page.locator('pre');await preview.waitFor();assert.match(await preview.innerText(),/Digital organisation and safety/);assert.match(await preview.innerText(),/linkedin\.com\/in\/fictional-tutor/);assert.doesNotMatch(await preview.innerText(),/indeed\.com|Fictional Account Canary|example\.invalid/);
   const downloadEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download portfolio'}).click();const download=await downloadEvent;assert.equal(download.suggestedFilename(),'SmartBridge-Career-Portfolio.txt');assert.match(await readFile(await download.path(),'utf8'),/Self-assessed SmartBridge/);
-  const draftEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Save private draft'}).click();const privateDraft=await draftEvent;const bytes=await readFile(await privateDraft.path());assert.equal(JSON.parse(bytes.toString()).draft.attested,false);
-  await page.getByRole('button',{name:'Clear workspace'}).click();assert.equal(await page.getByLabel('Professional display name').inputValue(),'');
-  await page.getByLabel('Restore private draft').setInputFiles({name:'draft.json',mimeType:'application/json',buffer:bytes});await page.getByText('Private draft restored. Review details before sharing.').waitFor();assert.equal(await page.getByLabel('Professional display name').inputValue(),'Fictional Career Canary');assert.equal(await page.getByRole('button',{name:'Download portfolio'}).count(),0);
+  const draftEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Save profile and lesson draft'}).click();const privateDraft=await draftEvent;const bytes=await readFile(await privateDraft.path());assert.equal(JSON.parse(bytes.toString()).draft.attested,false);
+  await page.getByRole('button',{name:'Clear profile and lesson draft'}).click();assert.equal(await page.getByLabel('Professional display name').inputValue(),'');
+  await page.getByLabel('Restore profile and lesson draft').setInputFiles({name:'draft.json',mimeType:'application/json',buffer:bytes});await page.getByText('Private draft restored. Review details before sharing.').waitFor();assert.equal(await page.getByLabel('Professional display name').inputValue(),'Fictional Career Canary');assert.equal(await page.getByRole('button',{name:'Download portfolio'}).count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.equal(await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}).includes('Fictional Career Canary')),false);
   assert.deepEqual(writes,[]);assert.ok(!requests.some(s=>s.includes('Fictional Career Canary')||s.includes('/in/fictional-tutor')));assert.deepEqual(errors,[]);
@@ -95,10 +95,10 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   const pdfEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download sample PDF'}).click();const pdfFile=await pdfEvent;const pdfBytes=await readFile(await pdfFile.path());assert.equal(pdfBytes.subarray(0,4).toString(),'%PDF');
   const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');const pdf=await getDocument({data:new Uint8Array(pdfBytes)}).promise;const pdfText=[];for(let n=1;n<=pdf.numPages;n++){const p=await pdf.getPage(n);pdfText.push((await p.getTextContent()).items.map(i=>i.str||'').join(' '));}await pdf.destroy();assert.match(pdfText.join(' '),/Fictional objective/);assert.match(pdfText.join(' '),/printable alternative/);assert.doesNotMatch(pdfText.join(' '),/Fictional Account Canary/);
   // Restore a different fictional sample while the original approval was checked. Fresh review is mandatory.
-  const saveDraftEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Save private draft'}).click();
+  const saveDraftEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Save profile and lesson draft'}).click();
   const savedDraft=await saveDraftEvent;const imported=JSON.parse(await readFile(await savedDraft.path(),'utf8'));
   imported.draft.miniLesson.objective='Fictional objective revised: demonstrate a fresh factorisation example.';
-  await page.getByLabel('Restore private draft').setInputFiles({name:'restored-fictional-draft.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
+  await page.getByLabel('Restore profile and lesson draft').setInputFiles({name:'restored-fictional-draft.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
   await page.getByText('Private draft restored. Review details before sharing.',{exact:true}).waitFor();
   await page.getByLabel('Learning objective',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Learning objective',{exact:true}).inputValue(),imported.draft.miniLesson.objective);

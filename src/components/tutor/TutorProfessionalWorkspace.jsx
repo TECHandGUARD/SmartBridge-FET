@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, BriefcaseBusiness, CheckCircle2, Download, ExternalLink, GraduationCap, ShieldCheck, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import TutorCareerActionPlan from './TutorCareerActionPlan';
 import { Link } from 'react-router-dom';
 import { SKILL_MODULES, PROFILE_PLATFORMS, CAREER_STAGES, normalizeProfileLink, buildTutorPortfolio, exportDraft, importDraft, blankProfessionalDraft, MINI_LESSON_FIELDS, MINI_LESSON_EXAMPLE, buildMiniLesson } from '@/lib/tutor-professional';
 
@@ -18,11 +19,11 @@ function DraftControls({draft,setDraft}) {
  };
  return <section className="rounded-xl border bg-card p-4 sm:p-5 space-y-3" aria-label="Private draft controls">
   <h2 className="font-semibold">Your private work</h2>
-  <p className="text-sm text-muted-foreground">Work stays in this authenticated workspace while it is open. It is not saved to your account or published. Download a private restoration file to resume later, and only restore your own file on a trusted device. It can include all your entered profile information, even links not selected for a portfolio, so keep this file private; downloaded copies can remain on the device.</p>
+  <p className="text-sm text-muted-foreground">Profile and mini-lesson draft work stays in this authenticated workspace while it is open. It is not saved to your account or published. Download a private restoration file to resume this profile and mini-lesson draft later. The session checklist and 30-day plan are separate, temporary tools and are not included. Only restore your own file on a trusted device. It can include all your entered profile information, even links not selected for a portfolio, so keep this file private; downloaded copies can remain on the device.</p>
   <div className="flex flex-wrap gap-2">
-   <Button variant="outline" onClick={()=>{download(exportDraft(draft),'SmartBridge-Professional-Draft.json','application/json');setStatus('Private draft downloaded. Keep it secure.');}}><Download size={16} className="mr-2" aria-hidden="true"/>Save private draft</Button>
-   <label className="inline-flex min-h-10 cursor-pointer items-center rounded-md border px-3 text-sm font-medium focus-within:outline focus-within:outline-2 focus-within:outline-primary">Restore private draft<input className="sr-only" aria-label="Restore private draft" type="file" accept=".json,application/json" onChange={read}/></label>
-   <Button variant="ghost" onClick={()=>{importSequence.current+=1;setDraft(blankProfessionalDraft());setStatus('Current workspace cleared. Previously downloaded files remain on your device.');}}>Clear workspace</Button>
+   <Button variant="outline" onClick={()=>{download(exportDraft(draft),'SmartBridge-Professional-Draft.json','application/json');setStatus('Private draft downloaded. Keep it secure.');}}><Download size={16} className="mr-2" aria-hidden="true"/>Save profile and lesson draft</Button>
+   <label className="inline-flex min-h-10 cursor-pointer items-center rounded-md border px-3 text-sm font-medium focus-within:outline focus-within:outline-2 focus-within:outline-primary">Restore profile and lesson draft<input className="sr-only" aria-label="Restore profile and lesson draft" type="file" accept=".json,application/json" onChange={read}/></label>
+   <Button variant="ghost" onClick={()=>{importSequence.current+=1;setDraft(blankProfessionalDraft());setStatus('Profile and mini-lesson draft cleared. Session checklist and action plan are unchanged. Previously downloaded files remain on your device.');}}>Clear profile and lesson draft</Button>
   </div>
   {status&&<p role="status" className="text-sm">{status}</p>}
  </section>;
@@ -102,7 +103,7 @@ export function TutorSkillsLab({draft,setDraft}) {
   <DraftControls draft={draft} setDraft={setDraft}/>
  </div>;
 }
-export function TutorCareerStudio({draft,setDraft}) {
+export function TutorCareerStudio({draft,setDraft,actionPlan,setActionPlan}) {
  const [status,setStatus]=useState('');
  const set=(name,value)=>setDraft(d=>({...d,[name]:value,attested:false}));
  const setLink=(id,value)=>setDraft(d=>({...d,links:{...d.links,[id]:value},includeLinks:{...d.includeLinks,[id]:false},attested:false}));
@@ -111,7 +112,7 @@ export function TutorCareerStudio({draft,setDraft}) {
  const copy=async (value,label)=>{try{await navigator.clipboard.writeText(value);setStatus(label+' copied. Review it before posting.');}catch{setStatus('Copy unavailable in this browser. Select the text below or download the portfolio.');}};
  return <div className="space-y-5 min-w-0">
   <section className="rounded-2xl bg-emerald-950 text-white p-5 sm:p-7">
-   <p className="text-sm text-emerald-100 font-semibold">CAREER DEVELOPMENT</p><h2 className="font-playfair text-2xl sm:text-3xl font-bold mt-2">Your next professional chapter</h2><p className="mt-2 text-emerald-50 max-w-3xl">Prepare a profile, portfolio and introduction for adult recruiters, schools and professional networks. You decide what to disclose and where to share it.</p>
+   <p className="text-sm text-emerald-100 font-semibold">CAREER DEVELOPMENT</p><h2 className="font-playfair text-2xl sm:text-3xl font-bold mt-2">Your next professional chapter</h2><p className="mt-2 text-emerald-50 max-w-3xl">Prepare a profile, portfolio and introduction for adult recruiters, schools and professional networks. You decide what to disclose and where to share it.</p><a href="#professional-action-plan" className="inline-flex min-h-11 items-center rounded-lg bg-white text-emerald-950 px-4 py-2 font-semibold text-sm mt-4">Open your 30-day growth plan</a>
   </section>
   <section className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
    <h2 className="font-playfair text-xl font-bold"><GraduationCap size={22} className="inline mr-2 text-primary" aria-hidden="true"/>Professional profile</h2>
@@ -149,6 +150,7 @@ export function TutorCareerStudio({draft,setDraft}) {
    {status&&<p role="status" className="text-sm">{status}</p>}
    <p className="text-xs text-muted-foreground">Self-authored professional materials, not independently verified credentials, accredited training or a job placement guarantee. No automatic external action is taken. Downloaded files and clipboard contents can remain on this device.</p>
   </section>
+  <TutorCareerActionPlan plan={actionPlan} setPlan={setActionPlan}/>
   <section className="rounded-xl border bg-card p-4 sm:p-6 space-y-3" aria-label="Trusted career destinations">
    <h2 className="font-playfair text-xl font-bold">Find suitable opportunities</h2>
    <p className="text-sm text-muted-foreground">Explore official educator recruitment and professional job sites. Check eligibility and deadlines directly; SmartBridge does not apply on your behalf or guarantee a vacancy.</p>
