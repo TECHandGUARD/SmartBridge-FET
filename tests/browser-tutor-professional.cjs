@@ -55,6 +55,10 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   await results.getByText(/2[\s,.]300[,.]00/).first().waitFor();
   const scenarioEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download private scenario'}).click();const scenario=await scenarioEvent;
   assert.match(await readFile(await scenario.path(),'utf8'),/Hypothetical estimates only/);
+  const workBudget=page.getByLabel('Personal monthly work-time budget (hours)');await workBudget.fill('10');await results.getByText('Workload review needed').waitFor();await results.getByText('Projected paid teaching and preparation exceed your work-time budget.').waitFor();
+  const warnDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Download private scenario'}).click();const warnFile=await warnDownload;assert.match(await readFile(await warnFile.path(),'utf8'),/exceed your work-time budget/);
+  await workBudget.fill('-1');assert.equal(await workBudget.getAttribute('aria-invalid'),'true');assert.equal(await page.getByRole('button',{name:'Download private scenario'}).count(),0);
+  await page.getByRole('button',{name:'Reset scenario'}).click();assert.equal(await workBudget.inputValue(),'');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.reload();await page.getByLabel('Hypothetical price per paid teaching hour (R)').waitFor();assert.equal(await page.getByLabel('Hypothetical price per paid teaching hour (R)').inputValue(),'');
   await page.getByRole('link',{name:'← Tutor Hub'}).click();await nav.getByRole('link',{name:'EdTech Skills Lab'}).click();
