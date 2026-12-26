@@ -1,3 +1,4 @@
+const {openTutorMenu}=require('./tutor-menu-helper.cjs');
 const { chromium }=require('playwright');
 const {spawn}=require('node:child_process');
 const assert=require('node:assert/strict');
@@ -560,7 +561,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.reload();
  await page.getByRole('alert').filter({hasText:'Opportunities are currently locked.'}).waitFor();
  await page.goto('http://127.0.0.1:5173/tutor-dashboard');
- await page.getByRole('link',{name:'Booking Requests',exact:true}).waitFor();
+ await openTutorMenu(page);await page.getByRole('link',{name:'Booking Requests',exact:true}).waitFor();
  assert.equal(await page.getByRole('link',{name:/Student Opportunities.*Explore/}).count(),0);
  opportunitiesEnabled=true;
  hasPremium=false;
@@ -638,7 +639,8 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
    if(route==='/admin') {
     await adminTools.waitFor();
     assert.equal(await adminTools.getByRole('group').count(),5);
-    assert.equal(await adminTools.getByRole('tab').count(),32);
+    assert.equal(await adminTools.getByRole('tab').count(),33);
+    assert.equal(await adminTools.getByRole('tab',{name:'Privacy requests',exact:true}).count(),1);
    }
    const tabs=await (route==='/admin'?adminTools.getByRole('tab'):page.getByRole('tab')).all();
    for(const tab of tabs) {await tab.click();await page.waitForFunction(()=>document.body.innerText.trim().length>20 && !document.body.innerText.includes('Loading SmartBridge FET...'));

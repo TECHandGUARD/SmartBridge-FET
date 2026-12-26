@@ -1,3 +1,4 @@
+const {openTutorMenu}=require('./tutor-menu-helper.cjs');
 // Fictional-only browser coverage. No requests to live services.
 const {chromium}=require('playwright');
 const {spawn}=require('node:child_process');
@@ -46,22 +47,32 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   if(process.env.CI)await page.screenshot({path:'/tmp/premium-tutor-workspace-'+width+'.png',fullPage:true});
   // Mobile menu can be hidden and reopened without hiding primary task cards.
   const toggle=nav.getByRole('button',{name:'All workspace tools'});
-  if(width<1280){await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await nav.getByRole('link',{name:'Business Studio'}).count(),0);await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'true');}
+  if(width<1280){assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await nav.getByRole('link',{name:'Business Studio'}).count(),0);await toggle.press('Enter');assert.equal(await toggle.getAttribute('aria-expanded'),'true');await nav.getByRole('link',{name:'Business Studio'}).waitFor();await toggle.press('Enter');assert.equal(await toggle.getAttribute('aria-expanded'),'false');}
   await priorities.getByRole('link',{name:/Plan your practice/}).click();
   await page.getByRole('heading',{name:'Business Studio',exact:true,level:1}).waitFor();
   assert.ok(await page.getByText('Enter all assumptions within the indicated ranges').isVisible());
   await page.getByRole('button',{name:'Load fictional example'}).click();
   const results=page.getByRole('region',{name:'Business scenario results'});
   await results.getByText(/2[\s,.]300[,.]00/).first().waitFor();
+  const detail=results.locator('button[aria-controls="business-detailed-results"]');
+  const rows=results.locator('#business-detailed-results > div');
+  if(width<1024){assert.equal(await detail.getAttribute('aria-expanded'),'false');await detail.press('Enter');assert.equal(await detail.getAttribute('aria-expanded'),'true');assert.ok(await detail.evaluate(b=>b===document.activeElement));}
+  assert.equal(await rows.count(),10);for(const row of await rows.all())assert.ok(await row.isVisible());
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await results.getByRole('status').filter({hasText:/Scenario recalculated.*Workload fits selected time budget/}).waitFor({state:'attached'});
+  if(width<1024){await detail.press('Enter');assert.equal(await detail.getAttribute('aria-expanded'),'false');}
   const scenarioEvent=page.waitForEvent('download');await page.getByRole('button',{name:'Download private scenario'}).click();const scenario=await scenarioEvent;
   assert.match(await readFile(await scenario.path(),'utf8'),/Hypothetical estimates only/);
-  const workBudget=page.getByLabel('Personal monthly work-time budget (hours)');await workBudget.fill('10');await results.getByText('Workload review needed').waitFor();await results.getByText('Projected paid teaching and preparation exceed your work-time budget.').waitFor();
+  const workBudget=page.getByLabel('Personal monthly work-time budget (hours)');await workBudget.fill('10');await results.getByText('Workload review needed',{exact:true}).waitFor({state:'visible'});await results.getByText('Projected paid teaching and preparation exceed your work-time budget.').waitFor();
+  await results.getByRole('status').filter({hasText:/Scenario recalculated.*Workload review needed/}).waitFor({state:'attached'});
+  if(width<1024)await detail.press('Enter');assert.equal(await rows.count(),10);for(const row of await rows.all())assert.ok(await row.isVisible());assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.CI)await page.screenshot({path:'/tmp/premium-tutor-business-workload-'+width+'.png',fullPage:true});
   const warnDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Download private scenario'}).click();const warnFile=await warnDownload;assert.match(await readFile(await warnFile.path(),'utf8'),/exceed your work-time budget/);
-  await workBudget.fill('-1');assert.equal(await workBudget.getAttribute('aria-invalid'),'true');assert.equal(await page.getByRole('button',{name:'Download private scenario'}).count(),0);
+  await workBudget.fill('-1');assert.equal(await workBudget.getAttribute('aria-invalid'),'true');assert.equal(await page.getByRole('button',{name:'Download private scenario'}).count(),0);await results.getByRole('status').filter({hasText:'Enter valid assumptions to calculate your scenario.'}).waitFor({state:'attached'});
   await page.getByRole('button',{name:'Reset scenario'}).click();assert.equal(await workBudget.inputValue(),'');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.reload();await page.getByLabel('Hypothetical price per paid teaching hour (R)').waitFor();assert.equal(await page.getByLabel('Hypothetical price per paid teaching hour (R)').inputValue(),'');
-  await page.getByRole('link',{name:'← Tutor Hub'}).click();await nav.getByRole('link',{name:'EdTech Skills Lab'}).click();
+  await page.getByRole('link',{name:'← Tutor Hub'}).click();await openTutorMenu(page);await nav.getByRole('link',{name:'EdTech Skills Lab'}).click();
   await page.getByRole('heading',{name:'EdTech Skills Lab',exact:true}).waitFor();
   await page.getByRole('button',{name:/Digital organisation and safety/}).click();
   const check=page.getByLabel('I completed the practical challenge and checked my evidence. Record as self-assessed practice.');
@@ -69,6 +80,7 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   await page.getByRole('radio',{name:'A fictional lesson-plan example with no learners identified'}).check();await check.check();
   await page.getByText('1 of 8 self-assessed activities complete',{exact:true}).waitFor();
   const practical=page.getByRole('region',{name:'EdTech practical pathway'});await practical.waitFor();await page.getByRole('link',{name:'Open practical pathway',exact:true}).press('Enter');await page.waitForURL(url=>url.hash==='#edtech-practice-pathway');await page.waitForFunction(()=>{const el=document.getElementById('edtech-practice-pathway');if(!el)return false;const y=el.getBoundingClientRect().top;return y>=0&&y<innerHeight-80;});assert.ok(await practical.getByRole('button',{name:'Download practice summary'}).isDisabled());await practical.getByRole('button',{name:'Reveal reference answer'}).click();await practical.getByText(/expands to x² \+ 7x \+ 6/).waitFor();await practical.getByRole('checkbox',{name:'CAPS source and objective recorded.'}).check();await practical.getByRole('button',{name:/Deepen/}).click();await practical.getByRole('checkbox',{name:'Separate text answer key checked.'}).check();await practical.getByRole('button',{name:/Create/}).click();await practical.getByRole('heading',{name:'Build a professional teaching work sample'}).waitFor();await page.waitForFunction(()=>document.activeElement?.textContent==='Build a professional teaching work sample');assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Build a professional teaching work sample');await practical.getByRole('checkbox',{name:'Diagnostic, independent and exit answers checked.'}).check();
+  if(process.env.CI)await practical.screenshot({path:'/tmp/premium-tutor-skills-pathway-'+width+'.png'});
   await practical.getByRole('link',{name:'Open Lesson Studio'}).click();await page.getByRole('region',{name:'Tutor Lesson Studio'}).waitFor();
   await page.getByRole('link',{name:'← Tutor Hub'}).click();await page.getByRole('link',{name:/Continue EdTech Skills Lab/}).click();await practical.waitFor();
   assert.ok(await practical.getByRole('checkbox',{name:'Diagnostic, independent and exit answers checked.'}).isChecked());await practical.getByRole('button',{name:/Acquire/}).click();assert.ok(await practical.getByRole('checkbox',{name:'CAPS source and objective recorded.'}).isChecked());
@@ -133,7 +145,7 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
     if(role==='tutor_pending')await page.getByRole('heading',{name:'Tutor verification pending'}).waitFor();
     else if(role==='student')await Promise.any([page.waitForURL(url=>url.pathname!=='/tutor-dashboard/'+route),page.getByRole('heading',{name:'Complete your study profile'}).waitFor()]);
     else if(role==='admin'&&route==='sessions'){await page.getByRole('region',{name:'Live sessions workspace'}).waitFor();}
-    else if(role==='admin'){await page.waitForURL(url=>url.pathname==='/tutor-dashboard');await page.getByRole('heading',{name:/Welcome back/}).waitFor();assert.equal(await page.getByRole('link',{name:'Business Studio',exact:true}).count(),0);assert.equal(await page.getByRole('link',{name:'Career Studio',exact:true}).count(),0);}
+    else if(role==='admin'){await page.waitForURL(url=>url.pathname==='/tutor-dashboard');await page.getByRole('heading',{name:/Welcome back/}).waitFor();await openTutorMenu(page);assert.equal(await page.getByRole('link',{name:'Business Studio',exact:true}).count(),0);assert.equal(await page.getByRole('link',{name:'Career Studio',exact:true}).count(),0);}
     else await page.waitForURL(url=>url.pathname!=='/tutor-dashboard/'+route);
     assert.equal(await page.getByLabel('Professional display name').count(),0,role);
     assert.equal(await page.getByRole('region',{name:'Business scenario assumptions'}).count(),0,role);
