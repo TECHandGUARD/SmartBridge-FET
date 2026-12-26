@@ -49,7 +49,7 @@ export default function TutorSessionWorkflow({checked,setChecked}){
     </li>)}</ul>
    </section>)}
   </div>
-  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t pt-4">
+  <div className="flex flex-col gap-3 border-t pt-4">
    <p className="flex items-start gap-2 text-sm text-muted-foreground"><ShieldCheck size={18} className="shrink-0 text-primary" aria-hidden="true"/>No names, marks, notes or account data are collected. Reset before your next session. Downloaded checklists remain on your device. Checklist selection stays only within this signed-in tutor workspace until reload, exit or account change; it does not confirm readiness or change booking, attendance or payout states.</p>
    <div className="flex flex-wrap gap-2"><Button variant="outline" className="min-h-11" onClick={save}>Download checklist</Button><Button variant="ghost" className="min-h-11" onClick={reset}>Reset</Button></div>
   </div>

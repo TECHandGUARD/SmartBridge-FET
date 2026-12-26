@@ -38,9 +38,9 @@ export default function TutorCareerActionPlan({plan,setPlan}){
     </li>)}</ul><p className="mt-3 text-sm rounded-lg border bg-muted/40 p-3"><strong>Evidence to keep:</strong> {week.evidence}</p>
    </article>)}</div></>:<div className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground"><Sparkles size={18} className="inline mr-2 text-primary" aria-hidden="true"/>Select a path to see your four-week plan and self-recorded actions.</div>}
   {!valid&&path&&<p role="status" className="text-sm text-muted-foreground">Enter valid weekly hours and an optional budget within the indicated range to export.</p>}
-  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t pt-4">
+  <div className="flex flex-col gap-3 border-t pt-4">
    <p className="text-xs leading-relaxed text-muted-foreground flex items-start gap-2"><ShieldCheck size={18} className="shrink-0 text-primary" aria-hidden="true"/>Your plan is temporary: reloading, leaving the tutor workspace or switching accounts clears it. Download a readable copy to keep your progress; it cannot be imported. Nothing is sent to recruiters, posted or stored in your account. Downloaded copies remain on your device. Completion is self-recorded practice, not accredited CPD, verified competence, a booking or employment guarantee.</p>
-   <div className="flex gap-2 flex-wrap shrink-0"><Button variant="outline" onClick={exportPlan} disabled={!valid}><Download size={16} className="mr-2" aria-hidden="true"/>Download private plan</Button><Button variant="ghost" onClick={()=>{setPlan(blankActionPlan());setStatus('Action plan reset.');}}>Reset action plan</Button></div>
+   <div className="flex gap-2 flex-wrap min-w-0"><Button variant="outline" onClick={exportPlan} disabled={!valid}><Download size={16} className="mr-2" aria-hidden="true"/>Download private plan</Button><Button variant="ghost" onClick={()=>{setPlan(blankActionPlan());setStatus('Action plan reset.');}}>Reset action plan</Button></div>
   </div>
   <p role="status" className="text-sm">{status}</p>
  </section>;

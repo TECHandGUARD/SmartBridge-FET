@@ -16,6 +16,7 @@ import { TutorProfessionalDraftProvider } from '@/components/tutor/TutorProfessi
 import { canUseTutorProfessional } from '@/lib/tutor-professional';
 
 import { TUTOR_ROLES } from '@/lib/navigation';
+import '@/components/tutor/tutor-readable.css';
 
 export default function AppLayout() {
   const { user, isLoadingAuth: loading, checkUser: fetchUser, isAdmin, signOut } = useAuth();
@@ -28,7 +29,10 @@ export default function AppLayout() {
   const retryTutorVerification=async()=>{await fetchUser();setVerificationAttempt(value=>value+1);};
   const reducedMotion = useReducedMotion();
   const main = useRef(null);
+  const shell = useRef(null);
   const location = useLocation();
+  const withinTutorWorkspace=/^\/tutor-dashboard(?:\/|$)/.test(location.pathname);
+  const readableTutorChrome=withinTutorWorkspace&&!isAdmin&&TUTOR_ROLES.includes(user?.role)&&tutorVerified===true;
   useEffect(() => {
     if (!tutorScope) {setVerification(null);return;}
     let cancelled = false;
@@ -47,6 +51,23 @@ export default function AppLayout() {
     main.current?.focus({ preventScroll: true });
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (!readableTutorChrome || !shell.current) return;
+    const root=shell.current;
+    const top=root.querySelector('header.fixed');
+    const bottom=root.querySelector('nav[aria-label="Main navigation"]');
+    const measure=()=>{
+      const height=node=>node?.getClientRects().length?Math.ceil(node.getBoundingClientRect().height):0;
+      root.style.setProperty('--tutor-header-height',height(top)+'px');
+      root.style.setProperty('--tutor-tabs-height',height(bottom)+'px');
+    };
+    measure();
+    const observer=typeof ResizeObserver==='function'?new ResizeObserver(measure):null;
+    if(top)observer?.observe(top);if(bottom)observer?.observe(bottom);
+    window.addEventListener('resize',measure);
+    return()=>{observer?.disconnect();window.removeEventListener('resize',measure);root.style.removeProperty('--tutor-header-height');root.style.removeProperty('--tutor-tabs-height');};
+  }, [readableTutorChrome,loading]);
+
   if (loading) return <div className="min-h-screen flex items-center justify-center" role="status">Opening your account…</div>;
   if (user && !isAdmin && TUTOR_ROLES.includes(user.role)) {
     if (tutorError) return <main className="mx-auto max-w-lg p-8 text-center space-y-4" role="alert"><p>Could not check tutor verification. Please retry.</p><button className="rounded-lg border px-4 py-3" onClick={retryTutorVerification}>Retry</button><button className="rounded-lg border px-4 py-3" onClick={signOut}>Sign out</button></main>;
@@ -54,9 +75,8 @@ export default function AppLayout() {
     if (!tutorVerified) return <TutorPendingScreen onRefresh={retryTutorVerification} />;
   }
   const routeContent=<motion.div className="min-w-0" key={location.pathname} initial={{ opacity: reducedMotion ? 1 : 0 }} animate={{ opacity: 1 }} transition={{ duration: reducedMotion ? 0 : 0.15 }}><Outlet context={{ user }} /></motion.div>;
-  const withinTutorWorkspace=/^\/tutor-dashboard(?:\/|$)/.test(location.pathname);
   const professionalScope=withinTutorWorkspace&&canUseTutorProfessional(user)&&tutorVerified===true;
-  return <div className="mobile-app-shell flex min-h-screen min-w-0 flex-col bg-background">
+  return <div ref={shell} className={`mobile-app-shell flex min-h-screen min-w-0 flex-col bg-background ${readableTutorChrome?'tutor-readable-chrome':''}`}>
     <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-primary focus:p-3 focus:text-primary-foreground">Skip to content</a>
     <div className="hidden lg:block"><Navbar user={user} /></div>
     <div className="lg:hidden"><MobileHeader user={user} /></div>
