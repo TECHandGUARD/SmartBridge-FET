@@ -1,6 +1,8 @@
 import {TUTOR_PROFILE_EDITOR_FIELDS,TUTOR_RESOURCE_FIELDS,TUTOR_RESOURCE_LIMIT,isOwnTutorProfile,ownTutorResourceSample} from '@/lib/tutor-workspace-projections';
 import { ANNOUNCEMENT_CARD_FIELDS,visibleAnnouncements } from '@/lib/catalogue-privacy';
-import WorkspaceHeader from '@/components/dashboard/WorkspaceHeader';
+import { TutorCommandHeader, TutorCommandCentre } from '@/components/tutor/TutorCommandCentre';
+import TutorBusinessStudio from '@/components/tutor/TutorBusinessStudio';
+import TutorSessionWorkflow from '@/components/tutor/TutorSessionWorkflow';
 import FileLink from '@/components/operations/FileLink';
 import { removePrivate } from '@/lib/private-storage';
 import { parseTutorRate } from '@/lib/tutor-pricing';
@@ -38,6 +40,11 @@ import TutorVerificationBadge from '@/components/tutor/TutorVerificationBadge';
 import SimulationLab from '@/components/simulations/SimulationLab';
 import QuizBuilder from '@/components/quiz/QuizBuilder';
 import LessonPlanner from '@/components/tutor/LessonPlanner';
+import { TutorSkillsLab, TutorCareerStudio } from '@/components/tutor/TutorProfessionalWorkspace';
+import { canUseTutorProfessional, blankProfessionalDraft } from '@/lib/tutor-professional';
+import { blankActionPlan } from '@/lib/tutor-career-action-plan';
+import { blankSkillsPractice } from '@/lib/tutor-skills-pathway';
+import { useTutorProfessionalDraft } from '@/components/tutor/TutorProfessionalDraftContext';
 import TutorLessonStudio from '@/components/tutor/TutorLessonStudio';
 import { AnnouncementBanner } from '@/components/admin/AnnouncementManager';
 
@@ -51,12 +58,17 @@ function TutorWorkspace({user,checkUser}) {
   const price = prices.data?.find(row=>row.product==='tutor_pro')?.amount_cents;
   const subscriptionLabel = Number.isInteger(price) ? `R${(price/100).toFixed(2)}/month` : 'View current price';
   const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading,error:premError,refresh:retryPremium } = usePremiumAccess(user);
+  const professionalState=useTutorProfessionalDraft();
+  const professionalRoleAllowed=canUseTutorProfessional(user)&&!!professionalState;
   const [profile, setProfile] = useState(null);
   const [resources, setResources] = useState([]);
   const [resourcesCapped,setResourcesCapped] = useState(false);
   const [resourcePage,setResourcePage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [profileStatus,setProfileStatus]=useState('loading');
+  const professionalAllowed=professionalRoleAllowed&&profileStatus==='ready'&&profile?.is_verified===true;
+  const setProfessionalDraft=professionalState?.setDraft,setProfessionalChecklist=professionalState?.setChecklist,setProfessionalActionPlan=professionalState?.setActionPlan,setProfessionalSkillsPractice=professionalState?.setSkillsPractice;
+  useEffect(()=>{if(profileStatus==='missing'||profileStatus==='error'||profileStatus==='ready'&&profile?.is_verified!==true){setProfessionalDraft?.(blankProfessionalDraft());setProfessionalChecklist?.({});setProfessionalActionPlan?.(blankActionPlan());setProfessionalSkillsPractice?.(blankSkillsPractice());}},[profileStatus,profile?.is_verified,setProfessionalDraft,setProfessionalChecklist,setProfessionalActionPlan,setProfessionalSkillsPractice]);
   const [resourcesStatus,setResourcesStatus]=useState('loading');
   const [announcementStatus,setAnnouncementStatus]=useState('loading');
   const generations=useRef({profile:0,resources:0,announcements:0});
@@ -65,12 +77,22 @@ function TutorWorkspace({user,checkUser}) {
   useEffect(()=>{if(activeSection!=='upload')setResourcePage(0);},[activeSection]);
   const location = useLocation();
   const page = tutorPages.find(item => item.key === activeSection);
+  const careerAnchor=activeSection==='career-studio'&&['#career-profile','#career-network','#career-review','#professional-action-plan','#career-opportunities','#career-private-drafts'].includes(location.hash)?location.hash:'';
   useEffect(() => {
     if (page && !loading) {
+      if(careerAnchor){
+        const frame=requestAnimationFrame(()=>{
+          const anchor=document.getElementById(careerAnchor.slice(1));
+          if(anchor){anchor.focus({preventScroll:true});anchor.scrollIntoView({block:'start',behavior:'instant'});return;}
+          document.getElementById('tutor-page-title')?.focus({preventScroll:true});
+          window.scrollTo(0,0);
+        });
+        return ()=>cancelAnimationFrame(frame);
+      }
       document.getElementById('tutor-page-title')?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
-  }, [page, loading]);
+  }, [page, loading, careerAnchor]);
   const [announcements, setAnnouncements] = useState([]);
 
 
@@ -214,6 +236,8 @@ function TutorWorkspace({user,checkUser}) {
     );
   }
 
+  if (['edtech-skills','career-studio','business-studio'].includes(activeSection) && !professionalRoleAllowed) return <Navigate replace to="/tutor-dashboard" />;
+
   if (loading) {
     return (
       <div role="status" aria-label="Loading tutor profile" className="min-h-screen flex items-center justify-center">
@@ -222,6 +246,10 @@ function TutorWorkspace({user,checkUser}) {
     );
   }
 
+  if (['edtech-skills','career-studio','business-studio'].includes(activeSection) && !professionalAllowed) {
+    if(profileStatus==='loading') return <div role="status" aria-label="Checking tutor profile" className="p-8 text-center">Checking tutor profile…</div>;
+    return <Navigate replace to="/tutor-dashboard"/>;
+  }
   const params = new URLSearchParams(location.search);
   const legacy = params.get('section');
   if (legacy || (activeSection && (!page || !isDashboardSectionEnabled('tutor', activeSection)))) {
@@ -240,19 +268,23 @@ function TutorWorkspace({user,checkUser}) {
     !Number.isFinite(hourlyRate) && 'hourly rate',
   ].filter(Boolean);
 
+  const profileNotice=<>
+        {profileStatus==='error'&&<div role="alert" className="mb-4 space-y-2 rounded border p-3"><p>Your tutor profile could not load. Profile-dependent information is unavailable; other workspace tools can still be used where authorised.</p><Button variant="outline" size="sm" onClick={loadProfile}>Retry tutor profile</Button></div>}
+        {profileStatus==='missing'&&<div role="alert" className="mb-4 rounded border p-3">Your tutor profile is not available. Contact SmartBridge support to review your account.</div>}
+  </>;
+
   return (
-    <div className="min-h-screen min-w-0 bg-background py-4 sm:py-8">
-      <div className="mx-auto w-full max-w-7xl min-w-0 px-3 sm:px-6 lg:px-8">
+    <div className={`${professionalRoleAllowed?'tutor-readable':''} min-h-screen min-w-0 bg-background py-4 sm:py-8`}>
+      <div className="mx-auto w-full max-w-7xl min-w-0 px-4 sm:px-6 lg:px-8">
         {page ? <header className="mb-5">
           <Link to="/tutor-dashboard" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">← Tutor Hub</Link>
           <h1 id="tutor-page-title" tabIndex={-1} className="font-playfair text-3xl font-bold">{page.label}</h1>
         </header> : <>
-        <WorkspaceHeader
-          title={<>Welcome back, {user.full_name?.split(' ')[0] || 'Tutor'}</>}
-          description="Your teaching workspace for bookings, lesson preparation and learner support."
+        <TutorCommandHeader
+          firstName={user.full_name?.split(' ')[0] || 'Tutor'}
           actions={<>
             {profileStatus==='ready'&&profile?.is_verified && <Badge className="bg-blue-100 text-blue-700 border-blue-200 gap-1.5"><CheckCircle className="w-3.5 h-3.5" /> Admin Verified</Badge>}
-            {premLoading?<Badge variant="outline">Checking premium access…</Badge>:premError?<Button variant="outline" size="sm" onClick={retryPremium}>Retry premium access</Button>:isPremium && !isOnTrial ? (
+            {premLoading?<Badge variant="outline" className="bg-emerald-50 text-emerald-950 border-emerald-100">Checking premium access…</Badge>:premError?<Button variant="outline" size="sm" onClick={retryPremium}>Retry premium access</Button>:isPremium && !isOnTrial ? (
               <Badge className="bg-secondary/20 text-amber-700 border-amber-200 gap-1.5">
                 <Star className="w-3.5 h-3.5 fill-current" /> Pro Member
               </Badge>
@@ -262,15 +294,8 @@ function TutorWorkspace({user,checkUser}) {
               </Badge>
             ) : null}
           </>}
-        >
-          <nav aria-label="Professional workspace tools" className="flex flex-wrap gap-x-5 gap-y-1">
-            {['tutor', 'sace_tutor', 'student_tutor'].includes(user?.role) &&
-              <Link to="/assessments" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Assessment Centre</Link>}
-            <Link to="/meetings" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Virtual Meetings</Link>
-            <Link to="/presentations" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Presentation Studio</Link>
-          </nav>
-        </WorkspaceHeader>
-
+        />
+        {profileNotice}
         {/* Platform Announcements */}
         {announcementStatus==='error'&&<div role="alert" className="mb-4 flex flex-wrap items-center gap-2 text-sm"><span>Announcements could not load.</span><Button variant="outline" size="sm" onClick={loadAnnouncements}>Retry announcements</Button></div>}
         {announcements.length > 0 && (
@@ -279,6 +304,17 @@ function TutorWorkspace({user,checkUser}) {
           </div>
         )}
 
+        <a href="#tutor-work-priorities" className="mb-2 inline-flex min-h-11 items-center rounded-lg border bg-card px-3 text-sm font-semibold text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey)document.getElementById('tutor-work-priorities')?.focus({preventScroll:true});}}>Jump to workspace tasks ↓</a>
+        <div className="mb-5"><UpcomingSessionsWidget user={user}/></div>
+          <nav aria-label="Professional workspace tools" className="mb-5 flex flex-wrap gap-3 rounded-xl border bg-card p-4">
+            {['tutor', 'sace_tutor', 'student_tutor'].includes(user?.role) &&
+              <Link to="/assessments" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Assessment Centre</Link>}
+            <Link to="/meetings" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Virtual Meetings</Link>
+            <Link to="/presentations" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Presentation Studio</Link>
+          </nav>
+
+        <TutorCommandCentre professionalAllowed={professionalAllowed} draft={professionalState?.draft}/>
+
         {['sace_tutor', 'student_tutor', 'tutor'].includes(user?.role) && !featureLoading && featureEnabled('opportunities') && (
           <Link to="/opportunities" className="mb-5 flex items-center justify-between gap-4 rounded-xl border border-primary/20 bg-primary/5 p-4 hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
             <span><strong className="block">Student Opportunities</strong><span className="text-sm text-muted-foreground">University applications, bursaries and NBT preparation</span></span>
@@ -286,15 +322,19 @@ function TutorWorkspace({user,checkUser}) {
           </Link>
         )}
         </>}
-        <div className={page ? "min-w-0" : "grid min-w-0 gap-x-6 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start"}>
+        <div className={page ? "min-w-0" : "grid min-w-0 gap-x-6 xl:grid-cols-[18rem_minmax(0,1fr)] xl:items-start"}>
         {!page && <div data-tour="dashboard-navigation" className="mb-6">
           <a href="#tutor-workspace-content" className="sr-only focus:not-sr-only focus:inline-block focus:p-3">Skip to workspace content</a>
-          <TutorQuickActions />
+          <TutorQuickActions showProfessionalTools={professionalAllowed} />
         </div>}
 
         <div id="tutor-workspace-content" tabIndex={-1} className="min-w-0 scroll-mt-20">
-        {profileStatus==='error'&&<div role="alert" className="mb-4 space-y-2 rounded border p-3"><p>Your tutor profile could not load. Profile-dependent information is unavailable; other workspace tools can still be used where authorised.</p><Button variant="outline" size="sm" onClick={loadProfile}>Retry tutor profile</Button></div>}
-        {profileStatus==='missing'&&<div role="alert" className="mb-4 rounded border p-3">Your tutor profile is not available. Contact SmartBridge support to review your account.</div>}
+        {page&&profileNotice}
+
+        {professionalAllowed && activeSection === 'edtech-skills' && <TutorSkillsLab draft={professionalState.draft} setDraft={professionalState.setDraft} practice={professionalState.skillsPractice} setPractice={professionalState.setSkillsPractice} />}
+        {professionalAllowed && activeSection === 'career-studio' && <TutorCareerStudio draft={professionalState.draft} setDraft={professionalState.setDraft} actionPlan={professionalState.actionPlan} setActionPlan={professionalState.setActionPlan} />}
+
+        {professionalAllowed && activeSection === 'business-studio' && <TutorBusinessStudio prices={prices} premiumAccess={isPremium} premiumLoading={premLoading} premiumError={premError} isOnTrial={isOnTrial}/>}
 
         {/* Free lesson design workspace — independent of tutor Pro subscription */}
         {activeSection === 'lesson-studio' && <div id="tutor-panel-lesson-studio" role="region" aria-label="Lesson Studio" className="mb-6 scroll-mt-24"><TutorLessonStudio /></div>}
@@ -351,8 +391,9 @@ function TutorWorkspace({user,checkUser}) {
         )}
 
         {activeSection === 'sessions' && (
-          <section aria-label="Live sessions workspace" className="mb-6">
+          <section aria-label="Live sessions workspace" className="mb-6 space-y-5">
             <UpcomingSessionsWidget user={user} />
+            {professionalAllowed&&<TutorSessionWorkflow checked={professionalState.checklist} setChecked={professionalState.setChecklist}/>}
           </section>
         )}
 
@@ -392,10 +433,8 @@ function TutorWorkspace({user,checkUser}) {
                 <Button asChild className="mt-3 h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/tutor-dashboard/reviews">Edit my profile</Link></Button>
               </section>
             )}
-            <UpcomingSessionsWidget user={user} />
-
             <h2 className="font-playfair text-xl font-bold">Resource activity</h2>
-            {resourcesStatus==='loading'?<p role="status">Loading resource activity…</p>:resourcesStatus==='error'?<div role="alert" className="space-y-2"><p>Resource activity could not load. Totals are currently unavailable.</p><Button variant="outline" size="sm" onClick={loadResources}>Retry resources</Button></div>:<div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {resourcesStatus==='loading'?<p role="status">Loading resource activity…</p>:resourcesStatus==='error'?<div role="alert" className="space-y-2"><p>Resource activity could not load. Totals are currently unavailable.</p><Button variant="outline" size="sm" onClick={loadResources}>Retry resources</Button></div>:<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {[
                 { label: resourcesCapped?'Latest Uploads':'Total Uploads', value: resources.length },
                 { label: 'Premium Resources', value: resources.filter(r => r.is_premium).length },
@@ -417,8 +456,8 @@ function TutorWorkspace({user,checkUser}) {
               <div className="bg-gradient-to-r from-primary/10 to-green-dark/10 border border-primary/20 rounded-2xl p-[12px] sm:p-5 flex min-w-0 flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-4">
                 <div className="flex-1">
                   <p className="font-playfair font-bold text-lg text-foreground">Go Tutor Pro — {subscriptionLabel}</p>
-                  <p className="text-sm text-foreground/80 mt-0.5">Review the current Tutor Pro benefits and booking fee terms.</p>
-                  <p className="text-xs text-foreground/80 mt-1">See the available payment options on the Premium page.</p>
+                  <p className="text-sm text-foreground/80 mt-0.5">Compare the included Lesson Planner and Quiz Builder workflows with your current teaching practice before subscribing.</p>
+                  <p className="text-xs text-foreground/80 mt-1">Check the current terms, renewal and payment options on the Premium page. A subscription does not guarantee learners, bookings or income.</p>
                 </div>
                 <Button asChild className="bg-primary gap-2 h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/premium"><Star className="w-[16px] h-[16px] fill-current" aria-hidden="true"/> <span className="min-w-0 [overflow-wrap:anywhere]">Upgrade to Pro</span></Link></Button>
               </div>

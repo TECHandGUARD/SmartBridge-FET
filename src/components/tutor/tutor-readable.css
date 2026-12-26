@@ -1,0 +1,94 @@
+/* Readability standard scoped to the tutor workspace. No other role or route is altered. */
+.tutor-readable {
+  font-size: 1rem;
+  line-height: 1.55;
+  --muted-foreground: 220 17% 33%;
+  overflow-wrap: break-word;
+}
+.dark .tutor-readable {
+  --muted-foreground: 220 12% 77%;
+}
+.tutor-readable :is(.text-xs,[class~="text-[8px]"],[class~="text-[9px]"],[class~="text-[10px]"],[class~="text-[11px]"],[class~="text-[12px]"],[class~="sm:text-xs"],[class~="md:text-xs"]) {
+  font-size: .875rem; line-height: 1.5;
+}
+.tutor-readable :is(.text-sm,[class~="sm:text-sm"],[class~="md:text-sm"]) { font-size: 1rem; line-height: 1.55; }
+.tutor-readable :is(p,li,dt,label,legend,summary):is(.text-xs,.text-sm,[class~="text-[8px]"],[class~="text-[9px]"],[class~="text-[10px]"],[class~="text-[11px]"],[class~="text-[12px]"],[class~="sm:text-xs"],[class~="sm:text-sm"]) {
+  font-size: 1rem; line-height: 1.55;
+}
+.tutor-readable .tutor-body-copy { font-size: 1.0625rem; line-height: 1.6; }
+.tutor-readable :is(h1,h2,h3,h4,h5,h6) { line-height: 1.35; overflow-wrap: break-word; }
+.tutor-readable h1 { font-size: clamp(1.875rem,3.5vw,2.25rem); }
+.tutor-readable :is(h2,h3,h4):is(.text-xs,.text-sm,.text-base,.text-lg) { font-size: 1.25rem; }
+.tutor-readable :is(button,[role="button"],[role="combobox"],a.inline-flex,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]),select,textarea):not(.sr-only) {
+  font-size: 1rem; line-height: 1.5; max-width: 100%; min-height: 44px;
+}
+.tutor-readable :is(button,[role="button"],[role="combobox"],a.inline-flex):not(.sr-only) {
+  height: auto; white-space: normal; overflow-wrap: anywhere;
+}
+.tutor-readable :is(input,select,textarea):not(.sr-only) { min-width: 0; }
+.tutor-readable :is(input[type=checkbox],input[type=radio]) { min-width: 1.125rem; min-height: 1.125rem; }
+.tutor-readable :is([role=status],[role=alert]):not(.sr-only) { line-height: 1.55; }
+.tutor-readable .text-destructive { color: #9b2525; }
+.dark .tutor-readable .text-destructive { color: #ff9c9c; }
+.tutor-readable :focus-visible { outline-offset: 3px; }
+.tutor-priority-card { min-height: 7rem; }
+.tutor-readable-chrome :is(a,button,input,select,textarea,[tabindex]) { scroll-margin-top: max(6rem, calc(var(--tutor-header-height, 56px) + 12px)); scroll-margin-bottom: calc(var(--tutor-tabs-height, 64px) + 12px); }
+@media (max-width: 1023.98px) {
+  .tutor-readable-chrome .app-main { padding-top: var(--tutor-header-height, calc(3.5rem + env(safe-area-inset-top))); padding-bottom: var(--tutor-tabs-height, calc(4rem + env(safe-area-inset-bottom))); }
+  .tutor-readable-chrome .mobile-app-footer { padding-bottom: calc(var(--tutor-tabs-height,64px) + 1.5rem) !important; }
+  .tutor-readable-chrome nav[aria-label="Main navigation"] .text-\[0\.6875rem\] {font-size: .875rem; line-height: 1.35;}
+  .tutor-readable-chrome nav[aria-label="Main navigation"] {container-type: inline-size;}
+  .tutor-readable-chrome nav[aria-label="Main navigation"] a {min-height: 44px; padding: .5rem .125rem; }
+  .tutor-readable-chrome nav[aria-label="Main navigation"] a > span {overflow-wrap: anywhere; white-space: normal;}
+}
+@media (max-width: 767px) {
+  .tutor-priority-card > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .tutor-priority-card > div > div:first-child { grid-column: 1; }
+  .tutor-priority-card > div > div:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .tutor-priority-card > div > svg { grid-column: 2; grid-row: 1; }
+}
+/* When text is enlarged, the four fixed links may need two rows rather than tiny labels. */
+@container (max-width: 25rem) {
+  .tutor-readable-chrome nav[aria-label="Main navigation"] > div { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  .tutor-readable-chrome nav[aria-label="Main navigation"] a { flex-direction: row; justify-content: center; }
+}
+/* Keep the tutor guide button in the document flow, not over the agenda. */
+.tutor-readable-chrome button:is([aria-label="Take a tour of SmartBridge"],[aria-label="Tour running"]) {
+  position: static;
+  min-height: 44px;
+  font-size: 1rem;
+  line-height: 1.5;
+  white-space: normal;
+  max-width: 100%;
+}
+.tutor-readable-chrome :is(.mobile-app-footer,nav[aria-label="Mobile legal and company information"]) :is(.text-xs,.text-sm) {
+  font-size: .875rem; line-height: 1.5;
+}
+.tutor-readable-chrome nav[aria-label="Mobile legal and company information"] { font-size: .875rem; line-height: 1.5; }
+.tutor-readable fieldset { min-inline-size: 0; max-inline-size: 100%; }
+.tutor-readable legend { max-inline-size: 100%; overflow-wrap: anywhere; }
+.tutor-readable label > :is(span,div) { min-inline-size: 0; overflow-wrap: anywhere; }
+.tutor-readable label > input:is([type="checkbox"],[type="radio"]) { flex-shrink: 0; }
+@media (max-width: 480px) {
+  .tutor-readable :is(.p-3,.p-4,.p-5,.p-6) { padding: clamp(12px,4.5vw,18px); }
+  .tutor-readable .mx-auto.max-w-7xl { padding-inline: clamp(12px,4vw,16px); }
+}
+
+/* Verified tutor-only bottom quick-key navigation and its accessible sheet. */
+.tutor-mobile-quick-keys button { min-height: 44px; }
+.tutor-mobile-quick-keys button span { font-size: .875rem; line-height: 1.35; }
+.tutor-mobile-quick-keys button:focus-visible { outline-offset: -3px; }
+@media (max-width: 1023.98px) {
+ .tutor-readable-chrome .tutor-mobile-quick-keys button { padding: .5rem .25rem; }
+ @container (max-width: 25rem) {
+  .tutor-readable-chrome .tutor-mobile-quick-keys button { flex-direction: row; justify-content: center; }
+ }
+}
+.tutor-quick-key-panel { font-size: 1rem; line-height: 1.55; overflow-wrap: anywhere; }
+.tutor-quick-key-panel :is(p,a,button,h3) { line-height: 1.5; }
+.tutor-quick-key-panel a { min-width: 0; min-height: 48px; }
+.tutor-quick-key-panel > button { display: grid; place-items: center; width: 44px; height: 44px; }
+.tutor-quick-key-panel :focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) {
+ .tutor-quick-key-panel { animation-duration: 0s !important; transition-duration: 0s !important; }
+}
