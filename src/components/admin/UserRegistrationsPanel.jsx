@@ -1,3 +1,4 @@
+import TutorLegalEvidence from '@/components/admin/TutorLegalEvidence';
 import TutorNameReviewQueue from '@/components/admin/TutorNameReviewQueue';
 import TutorApplicationDetails from '@/components/admin/TutorApplicationDetails';
 import {REGISTRATION_ACCOUNT_FIELDS,REGISTRATION_TUTOR_FIELDS,tutorApplication} from '@/lib/tutor-application';
@@ -61,13 +62,15 @@ export default function UserRegistrationsPanel() {
   const [users, setUsers] = useState([]);
   const [tutorProfiles, setTutorProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [legalReady,setLegalReady]=useState({});
+  const onLegalReady=(id,ready)=>setLegalReady(prev=>({...prev,[id]:ready}));
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [processingId, setProcessingId] = useState(null);
   const [rejectingUserId, setRejectingUserId] = useState(null);
   const [rejectionReasons, setRejectionReasons] = useState({});
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoading(true);setLegalReady({});
     try {
       const {
         data: usersData,
@@ -113,7 +116,7 @@ export default function UserRegistrationsPanel() {
     try {
       const profile = tutorProfiles.find(p => p.user_id === u.id);
       const details=tutorApplication(u,profile);
-      if(!details.canApprove) throw new Error('Application credentials or account link are incomplete.');
+      if(!details.canApprove||!legalReady[u.id]) throw new Error('Application credentials or account link are incomplete.');
       const newRole = details.category;
       const result = await approveAccount(u.id, newRole);
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, role: newRole, is_verified: true } : x));
@@ -282,6 +285,7 @@ export default function UserRegistrationsPanel() {
                       </p>
                       {}
                       {(isPendingTutor||['sace_tutor','student_tutor','tutor'].includes(u.role))&&<TutorApplicationDetails account={u} profile={profile}/>}
+                      {(isPendingTutor||['sace_tutor','student_tutor','tutor'].includes(u.role))&&<TutorLegalEvidence key={u.id} account={u} onReady={onLegalReady}/>}
                       {profile && <div className="mt-1.5 text-xs text-muted-foreground bg-muted/60 rounded-lg px-3 py-1.5 space-y-0.5">
                           {profile.qualifications && typeof profile.qualifications === 'string' && <p>Qualifications: <span className="font-medium text-foreground">{profile.qualifications}</span></p>}
                           {profile.qualifications && Array.isArray(profile.qualifications) && <p>Qualifications: <span className="font-medium text-foreground">{profile.qualifications.join(', ')}</span></p>}
@@ -304,7 +308,7 @@ export default function UserRegistrationsPanel() {
                           </Button>
                         </>}
                       {}
-                      {isPendingTutor && !isVerifiedTutor && <Button size="sm" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] text-xs bg-primary gap-1" disabled={!!processingId||!details.canApprove} onClick={() => verifyTutor(u)}>
+                      {isPendingTutor && !isVerifiedTutor && <Button size="sm" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] text-xs bg-primary gap-1" disabled={!!processingId||!details.canApprove||!legalReady[u.id]} onClick={() => verifyTutor(u)}>
                           <CheckCircle className="w-3 h-3" />
                           {processingId === u.id + 'verify' ? 'Verifying…' : 'Verify & Activate'}
                         </Button>}
