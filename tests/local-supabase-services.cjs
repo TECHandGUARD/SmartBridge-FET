@@ -541,6 +541,22 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  assert.ok((await moderator.client.rpc('approve_account',{target_id:student.id,approved_role:'student_tutor'})).error);
  assert.ok((await moderator.client.rpc('approve_account',{target_id:newTutor.id,approved_role:'sace_tutor'})).error);
  assert.ok((await student.client.rpc('save_tutor_name',{p_first:'Synthetic',p_surname:'Student'})).error);
+ // Only active administrator can inspect selected tutor's onboarding and document evidence.
+ const legalEvidence=ok(await moderator.client.rpc('tutor_application_legal_evidence',{p_user:newTutor.id}));
+ assert.equal(legalEvidence.user_id,newTutor.id);assert.equal(legalEvidence.native_signing_active,false);
+ assert.deepEqual(legalEvidence.consents.map(x=>x.consent_type).sort(),['privacy_and_terms','tutor_service_agreement']);
+ assert.ok(legalEvidence.consents.every(x=>x.consent_given===true&&x.consent_date));
+ assert.equal(legalEvidence.consents.find(x=>x.consent_type==='tutor_service_agreement').version,'1.0.0');
+ assert.ok(!JSON.stringify(legalEvidence).includes('ip_address')&&!JSON.stringify(legalEvidence).includes('user_agent'));
+ assert.equal(legalEvidence.documents.length,8);
+ assert.ok(legalEvidence.documents.every(x=>!x.current_acceptance));
+ assert.ok((await student.client.rpc('tutor_application_legal_evidence',{p_user:newTutor.id})).error);
+ assert.ok((await newTutor.client.rpc('tutor_application_legal_evidence',{p_user:newTutor.id})).error);
+ assert.ok((await moderator.client.rpc('tutor_application_legal_evidence',{p_user:student.id})).error);
+ const noConsentTutor=await account('student_tutor');
+ ok(await admin.from('user_consents').delete().eq('user_id',noConsentTutor.id));
+ assert.deepEqual(ok(await moderator.client.rpc('tutor_application_legal_evidence',{p_user:noConsentTutor.id})).consents,[]);
+ assert.ok((await moderator.client.rpc('approve_account',{target_id:noConsentTutor.id,approved_role:'student_tutor'})).error);
  const approval=ok(await moderator.client.rpc('approve_account',{target_id:newTutor.id,approved_role:'student_tutor'}));
  assert.equal(ok(await moderator.client.rpc('approve_account',{target_id:newTutor.id,approved_role:'student_tutor'})).notification_id,approval.notification_id);
  assert.equal(ok(await newTutor.client.from('tutor_profiles').select('user_id,is_verified').eq('user_id',newTutor.id).single()).is_verified,true);
