@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { CheckCircle, XCircle, Clock, ExternalLink, Shield, GraduationCap, RefreshCw, AlertTriangle, UserPlus, User, Loader2 } from 'lucide-react';
+import { CheckCircle, XCircle, Clock, Shield, RefreshCw, AlertTriangle, UserPlus, User, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 function timeSince(dateStr) {
   if (!dateStr) return 'Just now';
