@@ -33,15 +33,16 @@ delete from public.tutor_profiles where user_id='00000000-0000-4000-8000-0000000
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002012","role":"authenticated"}',true);
 do $$begin
- begin perform public.review_pending_tutor(auth.uid(),'recover_profile','Synthetic recovery');raise exception 'FAIL self recovery';exception when insufficient_privilege then null;end;
+ begin perform public.review_pending_tutor(auth.uid(),'recover_profile','Synthetic recovery',(select updated_at from public.users where id='00000000-0000-4000-8000-000000002012'));raise exception 'FAIL self recovery';exception when insufficient_privilege then null;end;
 end;$$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002013","role":"authenticated"}',true);
 do $$declare r jsonb;begin
- r:=public.review_pending_tutor('00000000-0000-4000-8000-000000002012','recover_profile','Synthetic recovery');
+ begin perform public.review_pending_tutor('00000000-0000-4000-8000-000000002012','recover_profile','Synthetic stale recovery','2000-01-01T00:00:00Z');raise exception 'FAIL stale decision';exception when raise_exception then if sqlerrm like 'FAIL%' then raise;end if;end;
+ r:=public.review_pending_tutor('00000000-0000-4000-8000-000000002012','recover_profile','Synthetic recovery',(select updated_at from public.users where id='00000000-0000-4000-8000-000000002012'));
  if r->>'outcome'<>'profile_recovered' or r->>'profile_id' is null then raise exception 'FAIL recovery';end if;
  if exists(select 1 from public.tutor_profiles where user_id='00000000-0000-4000-8000-000000002012' and is_verified) then raise exception 'FAIL recovery granted approval';end if;
- begin perform public.review_pending_tutor('00000000-0000-4000-8000-000000002012','reject','x');raise exception 'FAIL blank reason';exception when raise_exception then if sqlerrm like 'FAIL%' then raise;end if;end;
- r:=public.review_pending_tutor('00000000-0000-4000-8000-000000002012','reject','Synthetic correction requested');
+ begin perform public.review_pending_tutor('00000000-0000-4000-8000-000000002012','reject','x',(select updated_at from public.users where id='00000000-0000-4000-8000-000000002012'));raise exception 'FAIL blank reason';exception when raise_exception then if sqlerrm like 'FAIL%' then raise;end if;end;
+ r:=public.review_pending_tutor('00000000-0000-4000-8000-000000002012','reject','Synthetic correction requested',(select updated_at from public.users where id='00000000-0000-4000-8000-000000002012'));
  if r->>'outcome'<>'rejected' or r->>'notification_id' is null then raise exception 'FAIL rejection notification';end if;
 end;$$;
 reset role;
@@ -55,7 +56,7 @@ select public.complete_onboarding('student_tutor','','Corrected Synthetic Univer
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002013","role":"authenticated"}',true);
 select public.approve_account('00000000-0000-4000-8000-000000002012','student_tutor');
 do $$begin
- begin perform public.review_pending_tutor('00000000-0000-4000-8000-000000002012','reject','Synthetic cannot reject approved');raise exception 'FAIL approved rejection';exception when raise_exception then if sqlerrm like 'FAIL%' then raise;end if;end;
+ begin perform public.review_pending_tutor('00000000-0000-4000-8000-000000002012','reject','Synthetic cannot reject approved',(select updated_at from public.users where id='00000000-0000-4000-8000-000000002012'));raise exception 'FAIL approved rejection';exception when raise_exception then if sqlerrm like 'FAIL%' then raise;end if;end;
 end;$$;
 select public.approve_account('00000000-0000-4000-8000-000000002012','student_tutor');
 do $$begin

@@ -134,8 +134,9 @@ export default function UserRegistrationsPanel() {
     if(u.role!=='tutor_pending'||reason.length<5||reason.length>300)return;
     setProcessingId(u.id+'reject');
     try{
-      const {data,error}=await supabase.rpc('review_pending_tutor',{target_id:u.id,action:'reject',reason});
-      if(error||data?.user_id!==u.id||data.outcome!=='rejected'||!data.decision_id)throw Error('Rejection could not be confirmed');
+      const {data,error}=await supabase.rpc('review_pending_tutor',{target_id:u.id,action:'reject',reason,expected_updated_at:u.updated_at});
+      if(error)throw Error(error.message||'Decision unavailable; refresh before deciding.');
+      if(data?.user_id!==u.id||data.outcome!=='rejected'||!data.decision_id)throw Error('Rejection could not be confirmed');
       const email=data.notification_id?await dispatchNotifications([data.notification_id]):{status:'queued'};
       setRejectingUserId(null);setRejectionReasons(prev=>({...prev,[u.id]:''}));await load();
       toast.success('Application rejected. '+(email.status==='accepted'?'Email accepted by provider.':'Email queued; delivery needs attention.'));
@@ -291,7 +292,7 @@ export default function UserRegistrationsPanel() {
 
                   {}
                   {rejectingUserId === u.id && <div className="mt-3 pt-3 border-t border-red-200 space-y-2">
-                      <p className="text-xs font-medium text-red-700">Reason for rejection (will be emailed to the user):</p>
+                      <p className="text-xs font-medium text-red-700">Reason for rejection (recorded and queued for notification; delivery is not guaranteed):</p>
                       <Textarea className="text-xs min-h-[70px] border-red-200 focus-visible:ring-red-300" placeholder="e.g. We could not verify your SACE registration number. Please correct and resubmit with a valid number." maxLength={300} value={rejectionReasons[u.id] || ''} onChange={e => setRejectionReasons(prev => ({
                   ...prev,
                   [u.id]: e.target.value

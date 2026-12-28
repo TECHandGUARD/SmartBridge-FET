@@ -92,15 +92,16 @@ export default function TutorVerificationHub() {
     if(!decision||reason.trim().length<5||reason.trim().length>300)return;
     setProcessing(decision.id);
     try{
-      const {data,error}=await supabase.rpc('review_pending_tutor',{target_id:decision.id,action:decision.action,reason:reason.trim()});
-      if(error||data?.user_id!==decision.id||!data.decision_id||data.outcome!==(decision.action==='reject'?'rejected':'profile_recovered'))throw Error('Decision could not be confirmed');
+      const {data,error}=await supabase.rpc('review_pending_tutor',{target_id:decision.id,action:decision.action,reason:reason.trim(),expected_updated_at:decision.updatedAt});
+      if(error)throw Error(error.message||'Decision unavailable; refresh before deciding.');
+      if(data?.user_id!==decision.id||!data.decision_id||data.outcome!==(decision.action==='reject'?'rejected':'profile_recovered'))throw Error('Decision could not be confirmed');
       const email=data.notification_id?await dispatchNotifications([data.notification_id]):null;
       toast.success(data.outcome==='rejected'?'Application rejected. '+(email?.status==='accepted'?'Email accepted by provider.':'Email queued; delivery needs attention.'):'Exact linked pending profile recovered; approval is still required.');
       setDecision(null);setReason('');await loadData();
     }catch(error){toast.error(error.message||'Decision unavailable');}
     finally{setProcessing(null);}
   };
-  const selectDecision=(id,action)=>{setDecision({id,action});setReason('');};
+  const selectDecision=(id,action)=>{const selected=accounts.find(a=>a.id===id);if(!selected?.updated_at){toast.error('Application version unavailable; refresh before deciding.');return;}setDecision({id,action,updatedAt:selected.updated_at});setReason('');};
   const totalPending = pendingProfiles.length + pendingUsers.length;
   if (loading) {
     return <div className="flex items-center justify-center py-16">

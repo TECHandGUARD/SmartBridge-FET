@@ -1,5 +1,5 @@
 // Application identity is collected by onboarding on the account, not inferred from a profile number.
-export const REGISTRATION_ACCOUNT_FIELDS='id,email,full_name,role,onboarding_complete,is_verified,is_active,created_at,tutor_type,sace_number,university,student_number';
+export const REGISTRATION_ACCOUNT_FIELDS='id,email,full_name,role,onboarding_complete,is_verified,is_active,created_at,updated_at,tutor_type,sace_number,university,student_number';
 export const REGISTRATION_TUTOR_FIELDS='id,user_id,user_email,full_name,is_verified,qualifications,subjects,created_at';
 const clean=value=>typeof value==='string'?value.trim():'';
 export function tutorApplication(account,profile){
