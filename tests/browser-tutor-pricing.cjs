@@ -115,13 +115,21 @@ const assert=require('node:assert/strict');
   const menu=await openTutorMenu(page);
   await menu.waitFor();
   const destinations=await menu.getByRole('link').evaluateAll(links=>links.map(link=>[link.textContent.trim(),link.pathname]));
-  assert.equal(destinations.length,13);
-  assert.ok(destinations.some(([label,path])=>label==='EdTech Skills Lab'&&path==='/tutor-dashboard/edtech-skills'));
-  assert.ok(destinations.some(([label,path])=>label==='Career Studio'&&path==='/tutor-dashboard/career-studio'));
+  const expectedDestinations=[
+   ['Booking Requests','/tutor-dashboard/bookings'],['Set Availability','/tutor-dashboard/availability'],['Live Sessions','/tutor-dashboard/sessions'],['Virtual Meetings','/meetings'],
+   ['Lesson Studio','/tutor-dashboard/lesson-studio'],['Teaching Toolkit','/tutor-dashboard/teaching-toolkit'],['Upload Resource','/tutor-dashboard/upload'],
+   ['Lesson Planner','/tutor-dashboard/lesson-planner'],['STEM simulations','/tutor-dashboard/stem-simulations'],['Quiz Builder','/tutor-dashboard/quiz-builder'],
+   ['Assessment Centre','/assessments'],['Practice & Assessments','/practice-hub'],['Presentation Studio','/presentations'],['Learning Hub','/learning-hub'],
+   ['EdTech Skills Lab','/tutor-dashboard/edtech-skills'],['Career Studio','/tutor-dashboard/career-studio'],['Business Studio','/tutor-dashboard/business-studio'],
+   ['Messages','/tutor-dashboard/messages'],['My Students','/tutor-dashboard/students'],['My Profile & Reviews','/tutor-dashboard/reviews'],['View Earnings','/tutor-dashboard/earnings'],['Communication','/communication']
+  ];
+  assert.deepEqual(destinations,expectedDestinations,'All intended workspace links appear once on this surface');
+  assert.equal(new Set(destinations.map(([,path])=>path)).size,destinations.length,'No duplicate workspace routes');
+  const headings={'/meetings':'A space to connect.','/communication':'Communication Hub'};
   for(const [label,path] of destinations){
    await menu.getByRole('link',{name:label,exact:true}).click();
    await page.waitForURL(url=>url.pathname===path);
-   await page.getByRole('heading',{name:label,level:1,exact:true}).first().waitFor();
+   await page.getByRole('heading',{name:headings[path]||label,level:1,exact:true}).first().waitFor();
    assert.equal(await menu.count(),0);
    await page.goBack();
    await openTutorMenu(page);

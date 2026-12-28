@@ -542,7 +542,11 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  await page.goto('http://127.0.0.1:5173/tutor-dashboard?section=bookings');
  await page.getByRole('heading',{level:1,name:'Booking Requests',exact:true}).waitFor();
  await page.getByRole('button',{name:'Open navigation menu',exact:true}).click();
- await page.getByRole('link',{name:'My bookings',exact:true}).waitFor();
+ const tutorMenu=page.getByRole('navigation',{name:'All SmartBridge pages'});
+ const bookingNav=tutorMenu.getByRole('link',{name:'Booking Requests',exact:true});
+ await bookingNav.waitFor();
+ assert.equal(await bookingNav.getAttribute('href'),'/tutor-dashboard/bookings');
+ assert.equal(await bookingNav.getAttribute('aria-current'),'page');
  await page.keyboard.press('Escape');
  await page.getByRole('navigation',{name:'Mobile legal and company information'}).getByRole('link',{name:'Legal documents'}).waitFor();
  console.log('PASS: verified tutor sees relevant mobile and legal navigation');
