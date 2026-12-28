@@ -33,13 +33,15 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
  const person={id:'00000000-0000-4000-8000-00000000'+idSuffix,email:role+'@example.invalid',full_name:'Fictional Account Canary',role,is_active:active,onboarding_complete:true,is_super_admin:false};
  const user={id:person.id,email:person.email,user_metadata:role==='student'?{learner_study_profile:{grade:'Grade 10',subjects:['Mathematics']}}:{},aud:'authenticated',role:'authenticated'};
  const session={access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:person.id,exp:4102444800,role:'authenticated',...(role==='admin'?{aal:'aal2',session_id:person.id,amr:[{method:'totp',timestamp:1798060000}]}:{})})).toString('base64url')+'.test',refresh_token:'fixture-only',expires_at:4102444800,expires_in:3600,token_type:'bearer',user};
- const writes=[],unexpectedNetwork=[],requests=[];
+ const writes=[],unexpectedNetwork=[],requests=[],planInterestWrites=[];
  await ctx.addInitScript(s=>localStorage.setItem('sb-smartbridge-test-auth-token',JSON.stringify(s)),session);
  await ctx.route('**/*',r=>{if(['127.0.0.1',fixtureHost].includes(new URL(r.request().url()).hostname))return r.continue();unexpectedNetwork.push(r.request().url());return r.abort();});
  await ctx.route('https://'+fixtureHost+'/**',async route=>{
  const req=route.request(),url=new URL(req.url());requests.push(req.postData()||'');
  let data=[],status=200;
- if(url.pathname==='/auth/v1/user')data=user;
+ if(url.pathname==='/auth/v1/user'){if(req.method()==='PUT'){
+  const payload=req.postDataJSON();assert.deepEqual(Object.keys(payload.data||{}),['tutor_plan_interest']);assert.ok(['basic','pro',null].includes(payload.data.tutor_plan_interest));user.user_metadata.tutor_plan_interest=payload.data.tutor_plan_interest;planInterestWrites.push(payload.data.tutor_plan_interest);
+ }data=user;}
  if(url.pathname==='/auth/v1/token')data=session;
  if(url.pathname==='/rest/v1/users')data=req.headers().accept?.includes('vnd.pgrst.object')?person:[person];
  if(url.pathname.endsWith('/rpc/get_staff_access'))data=staffEnabled?{enabled:true,permissions:[]}:null;
@@ -50,10 +52,10 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
  }
  if(url.pathname==='/rest/v1/subscription_prices'){if(priceAvailable)data=[{product:'student',amount_cents:12000},{product:'parent',amount_cents:10000},{product:'tutor_pro',amount_cents:17900}];else{status=503;data={message:'Fixture unavailable'};}}
  if(url.pathname==='/rest/v1/tutor_profiles')data=url.searchParams.get('select')==='is_verified'?{is_verified:profileVerified}:{id:'fixture-'+idSuffix,user_id:person.id,full_name:'Fictional Account Canary',is_verified:profileVerified,subjects:['Mathematics'],hourly_rate:100,bio:'Fictional only'};
- if(['PUT','PATCH','DELETE'].includes(req.method())||req.method()==='POST'&&!url.pathname.includes('/rpc/')&&!url.pathname.startsWith('/auth/')){writes.push(url.pathname);status=405;data={message:'Fixture is read-only'};}
+ if(['PUT','PATCH','DELETE'].includes(req.method())&&!(req.method()==='PUT'&&url.pathname==='/auth/v1/user')||req.method()==='POST'&&!url.pathname.includes('/rpc/')&&!url.pathname.startsWith('/auth/')){writes.push(url.pathname);status=405;data={message:'Fixture is read-only'};}
  await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
  });
- return {ctx,writes,unexpectedNetwork,requests};
+ return {ctx,writes,unexpectedNetwork,requests,planInterestWrites};
 }
 (async()=>{
  const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5298','--strictPort'],{env:{...process.env,VITE_SUPABASE_URL:'https://'+fixtureHost,VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',VITE_SUPABASE_ANON_KEY:''},stdio:'ignore'});
@@ -94,7 +96,7 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   }
  }
  for(const width of [320,390,768,1440]){
-  const {ctx,writes,unexpectedNetwork}=await contextFor(browser,'student_tutor',width,'982'+String([320,390,768,1440].indexOf(width)));const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const {ctx,writes,unexpectedNetwork,planInterestWrites}=await contextFor(browser,'student_tutor',width,'982'+String([320,390,768,1440].indexOf(width)));const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
   for(const r of routes){
    await page.goto(base+'/tutor-dashboard'+(r.key?'/'+r.key:''));
    await page.getByRole('heading',{name:r.heading,exact:typeof r.heading==='string'}).first().waitFor();
@@ -157,6 +159,33 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
    await page.waitForTimeout(80);
    await pageState(page,r,width,'spacing');
   }
+  // Verify actual authenticated home and its top navigation agree with the Hub.
+  await page.goto(base+'/');
+  const access=page.getByRole('region',{name:'Quick Access'});await access.waitFor();
+  const groupPaths=await access.getByRole('link').evaluateAll(links=>links.map(link=>link.getAttribute('href')).filter(path=>path!=='/opportunities').sort());
+  assert.ok(groupPaths.includes('/tutor-dashboard/business-studio'));
+  assert.ok(groupPaths.includes('/tutor-dashboard/reviews'));
+  if(width<1024){
+   await page.getByRole('button',{name:'Open navigation menu',exact:true}).click();
+   const header=page.getByRole('dialog');
+   const groups=header.getByLabel('Tutor workspace groups');
+   await groups.waitFor();
+   assert.deepEqual(await groups.getByRole('link').evaluateAll(links=>links.map(link=>link.getAttribute('href')).sort()),groupPaths);
+   await page.keyboard.press('Escape');await header.waitFor({state:'hidden'});
+  }
+  if(width===390||width===1440)await page.screenshot({path:out+'/home-quick-access-'+width+'.png',fullPage:true});
+  await access.getByRole('link',{name:'Business Studio',exact:true}).click();
+  await page.getByRole('heading',{name:'Basic or Tutor Pro?'}).waitFor();
+  await page.getByRole('heading',{name:'Compare the tools in your Tutor Hub'}).waitFor();
+  const interest=page.getByRole('region',{name:'Choose what interests you (optional)'});await interest.waitFor();
+  const proChoice=interest.getByRole('radio',{name:'Tutor Pro',exact:true});await proChoice.check();
+  assert.deepEqual(planInterestWrites,[],'Interest selection alone must not write or purchase');
+  await interest.getByRole('button',{name:'Save optional plan interest'}).click();
+  await interest.getByText('Plan interest saved. No payment or subscription has been started.',{exact:true}).waitFor();
+  assert.deepEqual(planInterestWrites,['pro']);
+  await page.reload();await interest.getByRole('radio',{name:'Tutor Pro',exact:true}).waitFor();assert.ok(await interest.getByRole('radio',{name:'Tutor Pro',exact:true}).isChecked());
+  await interest.getByRole('radio',{name:'No preference / decide later',exact:true}).check();await interest.getByRole('button',{name:'Save optional plan interest'}).click();
+  await interest.getByText('Plan interest cleared.',{exact:true}).waitFor();assert.deepEqual(planInterestWrites,['pro',null]);
   assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);// Existing exact @import in index.css is attempted but blocked by the fixture; no external request is allowed to proceed. No new destination or telemetry attempt is allowed.
   const baselineFont='https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap';
   assert.deepEqual(unexpectedNetwork.filter(url=>url!==baselineFont),[]);await ctx.close();

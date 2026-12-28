@@ -4,6 +4,7 @@ import { CheckCircle2, CircleHelp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { currentTutorProPrice, estimateTutorPlanComparison } from '@/lib/tutor-plan-comparison';
 import { isDashboardSectionEnabled, isReleaseFeatureEnabled } from '@/lib/release-scope';
+import { tutorQuickGroups } from './TutorQuickActions';
 
 const rand=cents=>new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR',maximumFractionDigits:2}).format(cents/100);
 export default function TutorPlanComparison({prices,premiumAccess,premiumLoading,premiumError,isOnTrial}){
@@ -50,7 +51,26 @@ export default function TutorPlanComparison({prices,premiumAccess,premiumLoading
     <p className="leading-relaxed"><strong>Consider Pro if:</strong> you expect to use the Premium teaching tools frequently, or the verified subscription and fee terms suit your practice.</p>
    </article>
   </div>
-  <p className="rounded-xl border p-4"><strong>Available professional workspaces are not automatically Pro-exclusive.</strong> Business Studio, Career Studio, EdTech Skills Lab and ordinary tutor workflows remain subject to verified tutor approval, role permissions and feature availability.</p>
+  <section aria-labelledby="plan-workspace-details" className="rounded-2xl border bg-card p-4 sm:p-5">
+   <h3 id="plan-workspace-details" className="text-xl font-semibold">Compare the tools in your Tutor Hub</h3>
+   <p className="mt-2 leading-relaxed text-muted-foreground">Both columns describe access for verified tutors, not a promise of eligibility or availability.</p>
+   <div className="mt-4 grid gap-3">
+    {tutorQuickGroups.map(group=>{
+     const names=group.actions.filter(tool=>isDashboardSectionEnabled('tutor',tool.key)).map(tool=>tool.label);
+     return names.length>0&&<div key={group.id} className="rounded-xl border p-3 sm:p-4">
+      <h4 className="font-semibold text-lg">{group.title}</h4>
+      <p className="mt-1 leading-relaxed">{names.join(' · ')}</p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2"><p className="rounded-lg bg-muted/40 p-3"><strong>Basic:</strong> Existing workspace access*</p><p className="rounded-lg bg-primary/5 p-3"><strong>Tutor Pro:</strong> Existing workspace access*</p></div>
+     </div>;
+    })}
+    {premiumTools.length>0&&<div className="rounded-xl border border-primary/35 p-3 sm:p-4">
+     <h4 className="font-semibold text-lg">Premium-gated teaching tools</h4>
+     <p className="mt-1 leading-relaxed">{premiumTools.join(' · ')}</p>
+     <div className="mt-3 grid gap-2 sm:grid-cols-2"><p className="rounded-lg bg-muted/40 p-3"><strong>Basic:</strong> Requires eligible trial or Premium access.</p><p className="rounded-lg bg-primary/5 p-3"><strong>Tutor Pro:</strong> Subject to verified Premium entitlement and release availability.</p></div>
+    </div>}
+   </div>
+   <p className="mt-3 text-muted-foreground">*Available professional workspaces are not automatically Pro-exclusive. Applicable account permissions and current feature availability still apply.</p>
+  </section>
   <details className="min-w-0 rounded-2xl border p-4 sm:p-5">
    <summary className="font-semibold text-lg min-h-11 cursor-pointer">Compare a hypothetical month of booking costs</summary>
    <p className="mt-2 leading-relaxed text-muted-foreground">Enter a fictional or planning-only one-hour session price and a whole count of bookings. These are separate from your business scenario below and are not saved or sent.</p>

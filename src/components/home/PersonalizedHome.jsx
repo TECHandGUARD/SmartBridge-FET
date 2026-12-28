@@ -3,7 +3,8 @@ import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { useState, useEffect, useMemo } from 'react';
 import {SUBJECTS} from '@/lib/subjects';
 import {readStudyProfile} from '@/components/student/LearnerStudyProfile';
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
+import {getTutorWorkspaceGroups,TutorWorkspaceGroupLinks} from '@/components/tutor/TutorQuickActions';
 import { supabase } from '@/lib/supabase';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -313,13 +314,14 @@ function ScopedHome({user}){
   },[user.id,user.onboarding_complete,study.grade,subjectKey,retry,userSubjects]);
   const { isEnabled, loading: flagsLoading } = useFeatureFlags();
   const role = user?.role || 'user';
-  const config = ROLE_CONFIG[role] || ROLE_CONFIG['student'];
+  const tutorWorkspaceAllowed=/** @type {{tutorWorkspaceAllowed?:boolean}|null} */ (useOutletContext())?.tutorWorkspaceAllowed===true;
+  const config = ROLE_CONFIG[role==='tutor'?'student_tutor':role] || ROLE_CONFIG['student'];
   const opportunitiesEnabled = !flagsLoading && isEnabled('opportunities');
   const quickLinks = config.quickLinks.filter(link => link.path !== '/opportunities' || opportunitiesEnabled);
   if (['sace_tutor', 'student_tutor', 'tutor'].includes(role) && opportunitiesEnabled) {
     quickLinks.push({ label: 'Student Opportunities', path: '/opportunities', icon: Briefcase, desc: 'University applications, bursaries and NBT' });
   }
-  return <div className="min-h-screen bg-background">
+  return <div className={`min-h-screen bg-background ${tutorWorkspaceAllowed?'tutor-readable':''}`}>
       {isOnTrial && <TrialBanner trialDaysLeft={trialDaysLeft} />}
       {}
       <section className={`bg-gradient-to-br ${config.color} border-b border-border px-4 sm:px-6 lg:px-8 py-10`}>
@@ -347,9 +349,15 @@ function ScopedHome({user}){
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
 
         {}
-        <section>
-          <h2 className="font-playfair text-xl font-bold text-foreground mb-5">Quick Access</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+        <section aria-labelledby="home-quick-access-title">
+          <h2 id="home-quick-access-title" className="font-playfair text-2xl font-bold text-foreground mb-4">Quick Access</h2>
+          {tutorWorkspaceAllowed?<>
+            <p className="text-base tutor-body-copy text-muted-foreground mb-4">The same tools and sections as your Tutor Hub. Open a workspace directly to get started.</p>
+            <div className="grid min-w-0 gap-4 md:grid-cols-2" aria-label="Tutor Hub quick access">
+             {getTutorWorkspaceGroups(true).map(group=><section key={group.id} className="min-w-0 rounded-2xl border bg-card p-3 sm:p-5" aria-label={group.title}><h3 className="text-xl font-semibold mb-3">{group.title}</h3><TutorWorkspaceGroupLinks group={group} outlined={true}/></section>)}
+            </div>
+            {opportunitiesEnabled&&<Link to="/opportunities" className="mt-4 inline-flex min-h-12 items-center rounded-xl border bg-card px-4 py-3 text-base font-semibold text-primary">Student Opportunities <ArrowRight size={18} aria-hidden="true" className="ml-2 shrink-0"/></Link>}
+          </>:<div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             {quickLinks.map(({
             label,
             path,
@@ -365,7 +373,7 @@ function ScopedHome({user}){
                 </div>
                 <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/50 group-hover:text-primary transition-colors self-end mt-auto" />
               </Link>)}
-          </div>
+          </div>}
         </section>
 
         {}

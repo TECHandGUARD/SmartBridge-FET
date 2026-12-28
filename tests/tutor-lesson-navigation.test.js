@@ -10,7 +10,8 @@ test('Tutor Lesson Studio is registered as a navigable dashboard section', () =>
   const dashboard = read('src/pages/TutorDashboard.jsx');
   assert.ok(sections.includes('path="/tutor-dashboard/:feature?"'));
   assert.ok(nav.includes("key: 'lesson-studio'"));
-  assert.ok(nav.includes("to={'/tutor-dashboard/' + a.key}"));
+  assert.ok(nav.includes("path:'/tutor-dashboard/'+a.key"));
+  assert.ok(nav.includes('to={a.path}'));
   assert.match(dashboard, /activeSection === ['"]lesson-studio['"]/);
   assert.match(dashboard, /<TutorLessonStudio\s*\/>/);
 });

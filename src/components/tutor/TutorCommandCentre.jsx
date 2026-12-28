@@ -6,7 +6,7 @@ import { isDashboardSectionEnabled } from '@/lib/release-scope';
 const destinations=[
  {key:'sessions',title:'Teach your next lesson',body:'Review scheduled sessions and join when eligible.',eyebrow:'TEACH',Icon:CalendarDays},
  {key:'lesson-studio',title:'Prepare and deliver',body:'Build an original, structured lesson and classroom resources.',eyebrow:'CREATE',Icon:ClipboardList},
- {key:'business-studio',title:'Plan your practice',body:'Model your time, costs and hypothetical income.',eyebrow:'GROW',Icon:Wallet,professional:true},
+ {key:'business-studio',title:'Plan your practice',body:'Open Business Studio to compare Basic and Tutor Pro, then model your time, costs and hypothetical income.',eyebrow:'GROW',Icon:Wallet,professional:true},
  {key:'career-studio',title:'Build your career',body:'Develop a private professional portfolio for adult recruiters.',eyebrow:'ADVANCE',Icon:GraduationCap,professional:true},
 ];
 export function TutorCommandHeader({firstName,actions,children=null}){

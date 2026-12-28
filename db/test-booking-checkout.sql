@@ -5,7 +5,7 @@ insert into auth.users(id,email) values
 ('00000000-0000-4000-8000-000000009902','booking-tutor@example.invalid'),
 ('00000000-0000-4000-8000-000000009903','booking-parent@example.invalid'),
 ('00000000-0000-4000-8000-000000009904','booking-admin@example.invalid');
-update public.users set role=case right(id::text,1) when '1' then 'student' when '2' then 'sace_tutor' when '3' then 'parent' else 'admin' end,is_active=true,onboarding_complete=true,is_verified=true where id::text like '%00000000990_';
+update public.users set full_name='Synthetic Fixture',role=case right(id::text,1) when '1' then 'student' when '2' then 'sace_tutor' when '3' then 'parent' else 'admin' end,is_active=true,onboarding_complete=true,is_verified=true where id::text like '%00000000990_';
 insert into public.tutor_profiles(id,user_id,user_email,full_name,subjects,hourly_rate,is_verified,is_active,offers_free_intro)
 values('00000000-0000-4000-8000-000000009905','00000000-0000-4000-8000-000000009902','booking-tutor@example.invalid','Booking Tutor',array['History'],150,true,true,true);
 insert into public.parent_student_links(parent_id,student_id,status) values('00000000-0000-4000-8000-000000009903','00000000-0000-4000-8000-000000009901','approved');

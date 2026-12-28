@@ -71,7 +71,9 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
   if(process.env.CI)await page.screenshot({path:'/tmp/premium-tutor-workspace-'+width+'.png',fullPage:true});
   // Mobile menu can be hidden and reopened without hiding primary task cards.
   const toggle=nav.getByRole('button',{name:'All workspace tools'});
-  if(width<1280){assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await nav.getByRole('link',{name:'Business Studio'}).count(),0);await toggle.press('Enter');assert.equal(await toggle.getAttribute('aria-expanded'),'true');await nav.getByRole('link',{name:'Business Studio'}).waitFor();await toggle.press('Enter');assert.equal(await toggle.getAttribute('aria-expanded'),'false');}
+  const businessLink=nav.getByRole('link',{name:'Business Studio',exact:true});await businessLink.waitFor();
+  assert.equal(await businessLink.getAttribute('href'),'/tutor-dashboard/business-studio');
+  if(width<1280){assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await businessLink.count(),1);assert.ok(await businessLink.isVisible());await toggle.press('Enter');assert.equal(await toggle.getAttribute('aria-expanded'),'true');assert.equal(await businessLink.count(),1);await toggle.press('Enter');assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await businessLink.count(),1);}
   await priorities.getByRole('link',{name:/Plan your practice/}).click();
   await page.getByRole('heading',{name:'Business Studio',exact:true,level:1}).waitFor();
   assert.ok(await page.getByText('Enter all assumptions within the indicated ranges').isVisible());
