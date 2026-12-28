@@ -22,9 +22,9 @@ export default function TutorLegalEvidence({account,onReady}){
   finally{if(generation===request.current)setBusy(false);}
  }
  if(!account?.id)return null;
- return <section className="rounded-lg border p-3 space-y-2 text-sm" aria-label="Tutor agreement evidence">
+ return <section className="min-w-0 max-w-full rounded-lg border p-[12px] space-y-2 text-sm [overflow-wrap:anywhere]" aria-label="Tutor agreement evidence">
   <h3 className="font-semibold">Terms, consent and signature evidence</h3>
-  <Button type="button" variant="outline" disabled={busy} onClick={load}>{busy?'Loading…':evidence?'Refresh agreement evidence':'Review agreement evidence'}</Button>
+  <Button className="min-h-[44px] h-auto min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px]" type="button" variant="outline" disabled={busy} onClick={load}>{busy?'Loading…':evidence?'Refresh agreement evidence':'Review agreement evidence'}</Button>
   {status&&<p role="alert">{status}</p>}
   {evidence&&<>
    <h4 className="font-semibold">Recorded onboarding checkboxes (not signatures)</h4>
