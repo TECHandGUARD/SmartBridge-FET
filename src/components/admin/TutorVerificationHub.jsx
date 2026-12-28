@@ -153,17 +153,17 @@ export default function TutorVerificationHub() {
   const totalPending = pendingProfiles.length + pendingUsers.length;
   if (loading) {
     return <div className="flex items-center justify-center py-16">
-        <Loader2 className="w-7 h-7 animate-spin text-primary" />
+        <Loader2 className="w-7 min-h-[44px] h-auto min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] animate-spin text-primary" />
       </div>;
   }
-  return <div className="space-y-4">
+  return <div className="min-w-0 max-w-full space-y-4 [overflow-wrap:anywhere]">
 
       {}
-      <div className={`rounded-xl p-4 border-2 flex items-center gap-4 ${totalPending > 0 ? 'bg-red-50 border-red-200' : 'bg-green-50 border-green-200'}`}>
+      <div className={`rounded-xl p-4 border-2 flex flex-wrap items-center gap-4 ${totalPending > 0 ? 'bg-red-50 border-red-200' : 'bg-green-50 border-green-200'}`}>
         <div className={`w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 ${totalPending > 0 ? 'bg-red-100' : 'bg-green-100'}`}>
           {totalPending > 0 ? <AlertTriangle className="w-6 h-6 text-red-600" /> : <CheckCircle className="w-6 h-6 text-green-600" />}
         </div>
-        <div className="flex-1">
+        <div className="flex-1 min-w-0">
           <p className={`font-semibold ${totalPending > 0 ? 'text-red-800' : 'text-green-800'}`}>
             {totalPending > 0 ? `${totalPending} tutor${totalPending > 1 ? 's' : ''} awaiting review` : 'All tutors reviewed — queue is clear!'}
           </p>
@@ -190,7 +190,7 @@ export default function TutorVerificationHub() {
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
-              {pendingUsers.map(u => <div key={u.id} className="flex items-center gap-3 p-3 rounded-xl border border-orange-200 bg-orange-50/40">
+              {pendingUsers.map(u => <div key={u.id} className="flex flex-wrap items-center gap-3 p-[12px] rounded-xl border border-orange-200 bg-orange-50/40">
                   <div className="w-9 h-9 rounded-full bg-orange-100 flex items-center justify-center text-orange-700 font-bold text-base flex-shrink-0">
                     {u.full_name?.[0] || '?'}
                   </div>
@@ -203,7 +203,7 @@ export default function TutorVerificationHub() {
                     <Badge variant="outline" className="text-xs border-orange-300 text-orange-700">tutor_pending</Badge>
                     <p className="text-xs text-muted-foreground mt-0.5">{timeSince(u.created_at)}</p>
                   </div>
-                  <Button size="sm" variant="outline" className="text-xs h-7 px-2 flex-shrink-0" onClick={() => {
+                  <Button size="sm" variant="outline" className="text-xs min-h-[44px] h-auto min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] px-2 flex-shrink-0" onClick={() => {
               setManualEmail(u.email);
               setManualName(u.full_name || '');
             }}>
@@ -218,7 +218,7 @@ export default function TutorVerificationHub() {
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <CardTitle className="font-playfair flex items-center gap-2">
+            <CardTitle className="font-playfair flex flex-wrap items-center gap-2">
               <Shield className="w-5 h-5 text-primary" /> Pending Tutor Verification
             </CardTitle>
             <div className="flex items-center gap-2">
@@ -244,7 +244,7 @@ export default function TutorVerificationHub() {
               <Input placeholder="Full name" value={manualName} onChange={e => setManualName(e.target.value)} className="text-xs h-8" />
               <Input placeholder="Credentials (SACE / Uni + student no)" value={manualCreds} onChange={e => setManualCreds(e.target.value)} className="text-xs h-8" />
             </div>
-            <Button size="sm" onClick={handleManualCreate} disabled={creating} className="gap-1.5 text-xs h-8 bg-amber-600 hover:bg-amber-700 text-white">
+            <Button size="sm" onClick={handleManualCreate} disabled={creating} className="gap-1.5 text-xs min-h-[44px] h-auto min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] bg-amber-600 hover:bg-amber-700 text-white">
               <UserPlus className="w-3.5 h-3.5" /> {creating ? 'Creating…' : 'Create Profile & Add to Queue'}
             </Button>
           </div>
@@ -260,7 +260,7 @@ export default function TutorVerificationHub() {
             const details=tutorApplication(account,tutor);
             const isLoading = processing === tutor.id;
             return <div key={tutor.id} className="border-2 border-amber-200 bg-amber-50/40 rounded-xl p-4">
-                    <div className="flex items-start gap-3">
+                    <div className="flex flex-wrap items-start gap-3">
                       <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-lg flex-shrink-0">
                         {tutor.full_name?.[0] || 'T'}
                       </div>
@@ -284,8 +284,8 @@ export default function TutorVerificationHub() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex gap-2 mt-3">
-                      <Button size="sm" variant="outline" className="flex-1 text-xs gap-1 text-red-700 border-red-200 hover:bg-red-50" disabled={!!processing} onClick={() => handleReject(tutor)}>
+                    <div className="flex flex-wrap gap-2 mt-3">
+                      <Button size="sm" variant="outline" className="flex-1 min-w-0 max-w-full min-h-[44px] h-auto whitespace-normal [overflow-wrap:anywhere] text-xs gap-1 text-red-700 border-red-200 hover:bg-red-50" disabled={!!processing} onClick={() => handleReject(tutor)}>
                         {isLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />}
                         Reject
                       </Button>
