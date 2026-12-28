@@ -545,7 +545,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
    await page.getByRole('checkbox',{name:/Email me profile setup reminders/}).check();
    const submit=page.getByRole('button',{name:'Submit application',exact:true});
    await page.getByRole('heading',{name:'Required electronic signatures'}).waitFor();
-   assert.equal(await submit.isEnabled(),false,'Unsigned submission must be disabled');
+   assert.equal(await submit.isEnabled(),false,'Unsigned submission must be disabled');await page.screenshot({path:'/tmp/premium-owner-unsigned-review.png',fullPage:true});
    await page.getByLabel('Full name, exactly as on your account').fill('Test Learner');
    await page.getByLabel('Place of signing').fill('Cape Town');
    await page.getByRole('checkbox',{name:/I am 18 or older/}).check();
@@ -557,7 +557,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
    assert.equal(await submit.isEnabled(),true,'Verified signature unlocks submission');
    await page.getByRole('button',{name:'Download signed copy'}).waitFor();
   }
-  await page.screenshot({path:'/tmp/smartbridge-'+role+'-review.png',fullPage:true});
+  await page.screenshot({path:'/tmp/premium-owner-'+role+'-review.png',fullPage:true});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Setup must fit phone width');
   if(role==='parent') {
    failOnboarding=true;

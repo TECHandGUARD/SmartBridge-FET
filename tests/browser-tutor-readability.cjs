@@ -143,9 +143,9 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
     assert.match(await page.getByText('Illustrative Standard fees',{exact:true}).locator('..').innerText(),/350/);
     if(width===390||width===1440){
      await page.getByRole('heading',{name:'Basic or Tutor Pro?'}).evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-     await page.screenshot({path:out+'/plan-comparison-top-'+width+'.png'});
+     await page.screenshot({path:'/tmp/premium-owner-plan-comparison-top-'+width+'.png'});
      await page.getByText('Illustrative Standard fees',{exact:true}).evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-     await page.screenshot({path:out+'/plan-comparison-results-'+width+'.png'});
+     await page.screenshot({path:'/tmp/premium-owner-plan-comparison-results-'+width+'.png'});
      await page.evaluate(()=>window.scrollTo(0,0));
     }
    }
