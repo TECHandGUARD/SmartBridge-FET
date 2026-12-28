@@ -1,3 +1,4 @@
+import TutorNameReviewQueue from '@/components/admin/TutorNameReviewQueue';
 import TutorApplicationDetails from '@/components/admin/TutorApplicationDetails';
 import {REGISTRATION_ACCOUNT_FIELDS,REGISTRATION_TUTOR_FIELDS,tutorApplication} from '@/lib/tutor-application';
 import { approveAccount } from '@/lib/action-notifications';
@@ -211,6 +212,7 @@ export default function UserRegistrationsPanel() {
       </div>;
   }
   return <div className="space-y-4">
+      <TutorNameReviewQueue/>
       {}
       {counts.stuck > 0 && <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl p-4">
           <AlertTriangle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
