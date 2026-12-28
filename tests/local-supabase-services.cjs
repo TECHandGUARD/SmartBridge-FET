@@ -561,6 +561,27 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  const professionalUrl=newTutor.client.storage.from('tutor-profile-media').getPublicUrl(professionalFile).data.publicUrl;localOnly(professionalUrl);
  ok(await newTutor.client.from('tutor_profiles').update({bio:'Verified local profile edit',avatar_url:professionalUrl.replace(/^http:/, 'https:'),subjects:['Mathematics'],hourly_rate:0}).eq('user_id',newTutor.id));
  assert.equal(ok(await student.client.from('tutor_directory').select('bio').eq('user_id',newTutor.id).single()).bio,'Verified local profile edit');
+
+ // Legacy approved tutor with an incomplete credential record: document current listing behaviour and a reversible hold.
+ // This deliberately does not migrate, revoke, or change any real account.
+ const legacyTutor=await account('student_tutor');
+ ok(await admin.from('users').update({role:'student_tutor',is_verified:true,tutor_type:null,university:null,student_number:null}).eq('id',legacyTutor.id));
+ const legacyProfile=ok(await admin.from('tutor_profiles').update({is_verified:true,is_active:true,bio:'Synthetic legacy approved tutor',avatar_url:professionalUrl.replace(/^http:/,'https:'),subjects:['Mathematics'],hourly_rate:0}).eq('user_id',legacyTutor.id).select('id').single());
+ assert.deepEqual(ok(await student.client.from('tutor_directory').select('user_id,full_name').eq('user_id',legacyTutor.id)).map(x=>x.user_id),[legacyTutor.id]);
+ assert.deepEqual(ok(await student.client.rpc('public_tutors',{p_id:legacyProfile.id})).map(x=>x.id),[legacyProfile.id]);
+ // New approval logic cannot reconfirm a legacy application missing category/credentials.
+ assert.ok((await moderator.client.rpc('approve_account',{target_id:legacyTutor.id,approved_role:'student_tutor'})).error);
+ assert.equal(ok(await legacyTutor.client.rpc('save_tutor_name',{p_first:'Legacy',p_surname:'Correction'})).status,'pending_review');
+ assert.notEqual(ok(await legacyTutor.client.from('users').select('full_name').eq('id',legacyTutor.id).single()).full_name,'Legacy Correction');
+ // Simulate an explicit authorised administrator hold on tutor verification (account stays active).
+ ok(await admin.from('tutor_profiles').update({is_verified:false}).eq('user_id',legacyTutor.id));
+ assert.deepEqual(ok(await student.client.from('tutor_directory').select('user_id').eq('user_id',legacyTutor.id)),[]);
+ assert.deepEqual(ok(await student.client.rpc('public_tutors',{p_id:legacyProfile.id})),[]);
+ assert.equal(ok(await legacyTutor.client.from('users').select('is_active,role').eq('id',legacyTutor.id).single()).is_active,true);
+ assert.ok((await legacyTutor.client.from('tutor_profiles').update({is_verified:true}).eq('user_id',legacyTutor.id)).error);
+ // Restore only the disposable test fixture to prove reversibility; never implicitly restore an actual applicant.
+ ok(await admin.from('tutor_profiles').update({is_verified:true}).eq('user_id',legacyTutor.id));
+ assert.deepEqual(ok(await student.client.rpc('public_tutors',{p_id:legacyProfile.id})).map(x=>x.id),[legacyProfile.id]);
  ok(await newTutor.client.storage.from('tutor-profile-media').remove([professionalFile]));
  const cancelled=ok(await student.client.rpc('cancel_booking',{booking_id:booking.id,cancellation_message:'I am cancelling; please rearrange your day.'}));
  assert.equal(cancelled.refund_eligibility,'no_payment');assert.equal(Number(sponsoredCancellation.refundable_amount),0);
