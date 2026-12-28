@@ -532,6 +532,10 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
    await namePanel.getByLabel('Surname').fill('Learner');
    await namePanel.getByRole('button',{name:'Save full name'}).click();
    await namePanel.getByText('Name saved.',{exact:true}).waitFor();
+   assert.equal(profile.full_name,'Test Learner');
+   assert.equal(await page.locator('#policy-consent').isChecked(),true,'Name refresh preserves review consent');
+   await page.getByText('Tutor agreement accepted. Submit below when you are ready.',{exact:true}).waitFor();
+   await page.getByText('SACE-TEST',{exact:true}).waitFor();
    await page.getByRole('radio',{name:'Tutor Pro',exact:true}).check();
    await page.getByRole('button',{name:'Save optional plan interest'}).click();
    await page.getByText('Plan interest saved. No payment or subscription has been started.',{exact:true}).waitFor();
