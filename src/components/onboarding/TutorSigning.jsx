@@ -33,7 +33,7 @@ export default function TutorSigning({userId,role,onReady}) {
   const [busy,setBusy]=useState(false);
   const [retry,setRetry]=useState(0);
   const generation=useRef(0);
-  const scope=userId+':'+role;
+  const scope=JSON.stringify([userId,role,user?.id,user?.full_name,user?.email]);
   useEffect(()=>{
     let current=true;
     onReady(false);setState(null);setError('');setFirstName('');setSurname('');setTypedName('');setPlace('');setAdult(false);setNotice(false);setIntent(false);setBusy(false);
@@ -44,11 +44,12 @@ export default function TutorSigning({userId,role,onReady}) {
         setError('Signing requirements could not be confirmed. Try again before submitting.');return;
       }
       setState({scope,data});
-      onReady(data.mode==='disabled'||data.mode==='required'&&data.documents.length>0&&data.documents.every(d=>d.signed===true&&d.receipt_id));
+      onReady(user?.id===userId&&(data.mode==='disabled'||data.mode==='required'&&data.documents.length>0&&data.documents.every(d=>d.signed===true&&d.receipt_id)));
     }).catch(()=>{if(current)setError('Signing requirements could not load. Try again.');});
     return()=>{current=false;generation.current++;};
-  },[scope,role,retry,onReady]);
+  },[scope,role,retry,onReady,userId,user?.id]);
   const data=state?.scope===scope?state.data:null;
+  if(user?.id!==userId)return null;
   if(!data)return <section className="rounded-xl border p-4"><p role={error?'alert':'status'}>{error||'Checking electronic-signature requirements…'}</p>{error&&<Button className="mt-3" type="button" variant="outline" onClick={()=>setRetry(n=>n+1)}>Retry signing requirements</Button>}</section>;
   if(data.mode==='disabled')return <p className="rounded-xl border p-4 text-sm">Electronic signing is not active. Existing agreement acceptance is separate from a signature.</p>;
   if(data.mode!=='required'||!data.documents.length)return <section className="rounded-xl border p-4" role="alert"><p>Required signing documents are unavailable. Application submission is blocked. Please contact support or try again.</p><Button type="button" variant="outline" onClick={()=>setRetry(n=>n+1)}>Retry</Button></section>;
