@@ -545,7 +545,12 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  assert.equal(ok(await moderator.client.rpc('approve_account',{target_id:newTutor.id,approved_role:'student_tutor'})).notification_id,approval.notification_id);
  assert.equal(ok(await newTutor.client.from('tutor_profiles').select('user_id,is_verified').eq('user_id',newTutor.id).single()).is_verified,true);
  assert.deepEqual(ok(await other.client.from('action_notifications').select('id').eq('id',approval.notification_id)),[]);
- assert.equal(ok(await newTutor.client.rpc('save_tutor_name',{p_first:'Synthetic',p_surname:'Tutor Example'})),'Synthetic Tutor Example');
+ assert.equal(ok(await newTutor.client.rpc('save_tutor_name',{p_first:'Synthetic',p_surname:'Tutor Example'})).status,'pending_review');
+ assert.notEqual(ok(await newTutor.client.from('users').select('full_name').eq('id',newTutor.id).single()).full_name,'Synthetic Tutor Example');
+ assert.ok((await student.client.rpc('tutor_name_review_queue')).error);
+ assert.ok((await newTutor.client.from('users').update({full_name:'Unreviewed'}).eq('id',newTutor.id)).error);
+ assert.ok((await newTutor.client.rpc('review_tutor_name',{p_user:newTutor.id,p_expected:'Synthetic Tutor Example',p_approve:true})).error);
+ assert.equal(ok(await moderator.client.rpc('review_tutor_name',{p_user:newTutor.id,p_expected:'Synthetic Tutor Example',p_approve:true})),true);
  assert.equal(ok(await newTutor.client.from('users').select('full_name').eq('id',newTutor.id).single()).full_name,'Synthetic Tutor Example');
  assert.equal(ok(await newTutor.client.from('tutor_profiles').select('full_name,is_verified').eq('user_id',newTutor.id).single()).full_name,'Synthetic Tutor Example');
  assert.ok((await newTutor.client.rpc('save_tutor_name',{p_first:'',p_surname:'Tutor'})).error);
