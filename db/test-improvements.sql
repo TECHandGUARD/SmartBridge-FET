@@ -9,7 +9,23 @@ insert into auth.users(id,email,raw_user_meta_data) values
 update public.users set role='admin',onboarding_complete=true where id='00000000-0000-4000-8000-000000002013';
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002012","role":"authenticated"}',true);
+do $$begin
+ begin perform public.complete_onboarding('student_tutor','','Synthetic University','SYNTHETIC-2026',true,true);raise exception 'FAIL incomplete name accepted';exception when raise_exception then if sqlerrm like 'FAIL%' then raise;end if;end;
+ update public.users set full_name='Only' where id=auth.uid();
+ begin perform public.complete_onboarding('student_tutor','','Synthetic University','SYNTHETIC-2026',true,true);raise exception 'FAIL single name accepted';exception when raise_exception then if sqlerrm like 'FAIL%' then raise;end if;end;
+ update public.users set full_name='Synthetic Applicant' where id=auth.uid();
+end;$$;
 select public.complete_onboarding('student_tutor','','Synthetic University','SYNTHETIC-2026',true,true);
+select public.save_tutor_name('Synthetic','Applicant');
+reset role;
+update public.users set full_name='Only' where id='00000000-0000-4000-8000-000000002012';
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002013","role":"authenticated"}',true);
+do $$begin
+ begin perform public.approve_account('00000000-0000-4000-8000-000000002012','student_tutor');raise exception 'FAIL incomplete pending name approved';exception when raise_exception then if sqlerrm like 'FAIL%' then raise;end if;end;
+end;$$;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002012","role":"authenticated"}',true);
+select public.save_tutor_name('Synthetic','Applicant');
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002013","role":"authenticated"}',true);
 select public.approve_account('00000000-0000-4000-8000-000000002012','student_tutor');
 select public.approve_account('00000000-0000-4000-8000-000000002012','student_tutor');

@@ -102,6 +102,7 @@ const assert=require('node:assert/strict');
       assert.equal(url.searchParams.get('id'),'eq.'+profile.id);
       profile={...profile,communication_preferences:pref};
     }
+    if(req.method()==='PATCH'&&Object.hasOwn(req.postDataJSON(),'full_name'))profile={...profile,full_name:req.postDataJSON().full_name};
     const object=accountRead&&wrongAccountProfile?{...profile,id:'foreign-profile',role:'admin',is_super_admin:true}:{...profile,communication_preferences:profile.communication_preferences??null};
     data=req.headers().accept?.includes('vnd.pgrst.object')?object:[object];
   }
@@ -494,6 +495,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
 
  for (const role of ['parent','sace_tutor','student_tutor']) {
   signingMode=role==='student_tutor'?'required':'disabled';signedRole=null;
+  if(role==='sace_tutor')profile={...profile,full_name:'Only'};
   profile={...profile,role:'user',onboarding_complete:false,communication_preferences:role==='sace_tutor'?'email':null};
   await page.setViewportSize({width:390,height:844});
   await page.goto('http://127.0.0.1:5173/onboarding');
@@ -523,6 +525,13 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
    await page.getByRole('radio',{name:'No preference / decide later'}).waitFor();
   }
   if(role==='sace_tutor'){
+   const namePanel=page.getByRole('region',{name:'Tutor applicant name'});
+   await namePanel.getByRole('heading',{name:'Confirm your name'}).waitFor();
+   assert.ok(await page.getByRole('button',{name:'Submit application'}).isDisabled());
+   await namePanel.getByLabel('First name(s)').fill('Test');
+   await namePanel.getByLabel('Surname').fill('Learner');
+   await namePanel.getByRole('button',{name:'Save full name'}).click();
+   await namePanel.getByText('Name saved.',{exact:true}).waitFor();
    await page.getByRole('radio',{name:'Tutor Pro',exact:true}).check();
    await page.getByRole('button',{name:'Save optional plan interest'}).click();
    await page.getByText('Plan interest saved. No payment or subscription has been started.',{exact:true}).waitFor();

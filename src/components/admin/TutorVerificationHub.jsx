@@ -11,8 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { CheckCircle, XCircle, Clock, Shield, RefreshCw, AlertTriangle, UserPlus, User, Loader2 } from 'lucide-react';
+import { CheckCircle, Clock, Shield, RefreshCw, AlertTriangle, User, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 function timeSince(dateStr) {
   if (!dateStr) return 'Just now';
@@ -34,10 +33,6 @@ export default function TutorVerificationHub() {
   const onLegalReady=(id,ready)=>setLegalReady(prev=>({...prev,[id]:ready}));
   const [processing, setProcessing] = useState(null);
   const [lastRefresh, setLastRefresh] = useState(new Date());
-  const [manualEmail, setManualEmail] = useState('');
-  const [manualName, setManualName] = useState('');
-  const [manualCreds, setManualCreds] = useState('');
-  const [creating, setCreating] = useState(false);
   const loadData = useCallback(async () => {
     setLoading(true);setLegalReady({});
     try {
@@ -90,66 +85,6 @@ export default function TutorVerificationHub() {
       setProcessing(null);
     }
   };
-  const handleReject = async tutor => {
-    setProcessing(tutor.id);
-    try {
-      await supabase.from('activity_log').insert({
-        event_type: 'tutor_rejected',
-        user_email: tutor.user_email,
-        description: `Admin rejected tutor: ${tutor.full_name}`
-      });
-      setPendingProfiles(prev => prev.filter(t => t.id !== tutor.id));
-      toast.success(`❌ ${tutor.full_name} rejected.`);
-    } catch (error) {
-      console.error('Rejection error:', error);
-      toast.error('Failed to reject tutor');
-    } finally {
-      setProcessing(null);
-    }
-  };
-  const handleManualCreate = async () => {
-    if (!manualEmail.trim()) {
-      toast.error('Email is required');
-      return;
-    }
-    setCreating(true);
-    try {
-      const {
-        data: existing,
-        error: checkError
-      } = await supabase.from('tutor_profiles').select('*').eq('user_email', manualEmail.trim()).maybeSingle();
-      if (existing) {
-        toast.info('Profile already exists — click Refresh to see it.');
-        setCreating(false);
-        return;
-      }
-      const {
-        error: createError
-      } = await supabase.from('tutor_profiles').insert({
-        user_email: manualEmail.trim(),
-        full_name: manualName.trim() || manualEmail.trim(),
-        qualifications: [manualCreds.trim() || 'Manually added by admin'],
-        sace_number: null,
-        institution: null,
-        study_field: null,
-        is_verified: false,
-        is_premium: false,
-        hourly_rate: 0,
-        created_at: new Date().toISOString()
-      });
-      if (createError) throw createError;
-      setManualEmail('');
-      setManualName('');
-      setManualCreds('');
-      toast.success('Profile created — refreshing queue…');
-      loadData();
-    } catch (error) {
-      console.error('Error creating profile:', error);
-      toast.error('Failed to create profile');
-    } finally {
-      setCreating(false);
-    }
-  };
   const totalPending = pendingProfiles.length + pendingUsers.length;
   if (loading) {
     return <div className="flex items-center justify-center py-16">
@@ -186,7 +121,7 @@ export default function TutorVerificationHub() {
               Stuck Accounts — No Profile Submitted
               <Badge className="bg-orange-100 text-orange-700 text-xs">{pendingUsers.length}</Badge>
             </CardTitle>
-            <p className="text-xs text-muted-foreground">These users have role <code className="bg-muted px-1 rounded">tutor_pending</code> but haven't completed their profile form. Use the manual entry panel below to create a profile for them and move them into the verification queue.</p>
+            <p className="text-xs text-muted-foreground">These users have role <code className="bg-muted px-1 rounded">tutor_pending</code> but haven't completed their profile form. An exact linked profile is required; these records cannot be approved until the authorised account-recovery workflow is available.</p>
           </CardHeader>
           <CardContent className="min-w-0 px-[8px] sm:px-6">
             <div className="space-y-2">
@@ -203,12 +138,7 @@ export default function TutorVerificationHub() {
                     <Badge variant="outline" className="text-xs border-orange-300 text-orange-700">tutor_pending</Badge>
                     <p className="text-xs text-muted-foreground mt-0.5">{timeSince(u.created_at)}</p>
                   </div>
-                  <Button size="sm" variant="outline" className="text-xs min-h-[44px] h-auto min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] px-2 flex-shrink-0" onClick={() => {
-              setManualEmail(u.email);
-              setManualName(u.full_name || '');
-            }}>
-                    Pre-fill ↓
-                  </Button>
+
                 </div>)}
             </div>
           </CardContent>
@@ -238,15 +168,8 @@ export default function TutorVerificationHub() {
             <p className="text-xs font-semibold text-amber-800 flex items-center gap-1.5 mb-1">
               <AlertTriangle className="w-3.5 h-3.5" /> Add / Fix Missing Tutor Profile
             </p>
-            <p className="text-xs text-amber-700 mb-3">Use this if a tutor is stuck and doesn't appear in the queue, or pre-fill from a stuck account above.</p>
-            <div className="grid sm:grid-cols-3 gap-2 mb-2">
-              <Input placeholder="Tutor email *" value={manualEmail} onChange={e => setManualEmail(e.target.value)} className="text-xs h-8" />
-              <Input placeholder="Full name" value={manualName} onChange={e => setManualName(e.target.value)} className="text-xs h-8" />
-              <Input placeholder="Credentials (SACE / Uni + student no)" value={manualCreds} onChange={e => setManualCreds(e.target.value)} className="text-xs h-8" />
-            </div>
-            <Button size="sm" onClick={handleManualCreate} disabled={creating} className="gap-1.5 text-xs min-h-[44px] h-auto min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] bg-amber-600 hover:bg-amber-700 text-white">
-              <UserPlus className="w-3.5 h-3.5" /> {creating ? 'Creating…' : 'Create Profile & Add to Queue'}
-            </Button>
+            <p className="text-xs text-amber-700">Manual repair is temporarily unavailable because email-only creation cannot establish an exact account link. No profile will be created here.</p>
+            <p className="text-xs text-amber-700 mt-2">Rejection is also unavailable until a persistent decision and notification workflow is reviewed. Applications remain pending; do not misrepresent them as rejected.</p>
           </div>
 
           {loading && pendingProfiles.length === 0 ? <div className="py-10 flex justify-center">
@@ -285,10 +208,7 @@ export default function TutorVerificationHub() {
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2 mt-3">
-                      <Button size="sm" variant="outline" className="flex-1 min-w-0 max-w-full min-h-[44px] h-auto whitespace-normal [overflow-wrap:anywhere] text-xs gap-1 text-red-700 border-red-200 hover:bg-red-50" disabled={!!processing} onClick={() => handleReject(tutor)}>
-                        {isLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />}
-                        Reject
-                      </Button>
+
                       <Button size="sm" className="flex-1 min-w-0 max-w-full min-h-[44px] h-auto whitespace-normal [overflow-wrap:anywhere] px-[8px] text-xs gap-1 bg-green-600 hover:bg-green-700 text-white" disabled={!!processing||!details.canApprove||!legalReady[account?.id]} onClick={() => handleVerify(tutor)}>
                         {isLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
                         Approve profile &amp; notify

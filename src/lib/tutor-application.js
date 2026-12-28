@@ -6,7 +6,8 @@ export function tutorApplication(account,profile){
   const declared=clean(account?.tutor_type);
   const category=['sace_tutor','student_tutor'].includes(declared)?declared:null;
   const sace=clean(account?.sace_number),university=clean(account?.university),student=clean(account?.student_number);
-  const missing=!category?'Tutor category not recorded':category==='sace_tutor'?!sace?'SACE registration number missing':null:!university||!student?'University or student number missing':null;
+  const name=splitTutorName(account?.full_name,account?.email);
+  const missing=!tutorFullName(name.first,name.surname)?'First name and surname missing or invalid':!category?'Tutor category not recorded':category==='sace_tutor'?!sace?'SACE registration number missing':null:!university||!student?'University or student number missing':null;
   const linked=!!account?.id&&profile?.user_id===account.id;
   return {category,label:category==='sace_tutor'?'SACE tutor applicant':category==='student_tutor'?'University student tutor applicant':'Tutor category unknown',sace,university,student,missing:missing||(!linked?'Tutor profile is not linked to this account':null),canApprove:linked&&account.role==='tutor_pending'&&account.is_active===true&&!missing};
 }
