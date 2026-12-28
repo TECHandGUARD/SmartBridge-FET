@@ -1,3 +1,5 @@
+import TutorApplicationDetails from '@/components/admin/TutorApplicationDetails';
+import {REGISTRATION_ACCOUNT_FIELDS,REGISTRATION_TUTOR_FIELDS,tutorApplication} from '@/lib/tutor-application';
 import { approveAccount } from '@/lib/action-notifications';
 
 // ============================================================
@@ -24,6 +26,7 @@ function timeSince(dateStr) {
 }
 export default function TutorVerificationHub() {
   const [pendingProfiles, setPendingProfiles] = useState([]);
+  const [accounts,setAccounts]=useState([]);
   const [pendingUsers, setPendingUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(null);
@@ -38,20 +41,21 @@ export default function TutorVerificationHub() {
       const {
         data: allProfiles,
         error: profilesError
-      } = await supabase.from('tutor_profiles').select('*').order('created_at', {
+      } = await supabase.from('tutor_profiles').select(REGISTRATION_TUTOR_FIELDS).order('created_at', {
         ascending: false
       });
       if (profilesError) throw profilesError;
       const {
         data: allUsers,
         error: usersError
-      } = await supabase.from('users').select('*').order('created_at', {
+      } = await supabase.from('users').select(REGISTRATION_ACCOUNT_FIELDS).order('created_at', {
         ascending: false
       });
       if (usersError) throw usersError;
       const unverifiedProfiles = (allProfiles || []).filter(t => !t.is_verified);
-      const profileEmails = new Set((allProfiles || []).map(p => p.user_email));
-      const orphanedPending = (allUsers || []).filter(u => u.role === 'tutor_pending' && !profileEmails.has(u.email));
+      const profileIds = new Set((allProfiles || []).map(p => p.user_id));
+      const orphanedPending = (allUsers || []).filter(u => u.role === 'tutor_pending' && !profileIds.has(u.id));
+      setAccounts(allUsers||[]);
       setPendingProfiles(unverifiedProfiles);
       setPendingUsers(orphanedPending);
       setLastRefresh(new Date());
@@ -70,9 +74,10 @@ export default function TutorVerificationHub() {
   const handleVerify = async tutor => {
     setProcessing(tutor.id);
     try {
-      const { data: account, error } = await supabase.from('users').select('id').eq('email', tutor.user_email).single();
-      if (error) throw error;
-      const result = await approveAccount(account.id, tutor.sace_number ? 'sace_tutor' : 'student_tutor');
+      const account=accounts.find(u=>u.id===tutor.user_id);
+      const details=tutorApplication(account,tutor);
+      if(!details.canApprove) throw new Error('Application credentials or account link are incomplete.');
+      const result = await approveAccount(account.id, details.category);
       toast.success(`Tutor approved. ${result.email.status === 'accepted' ? 'Email accepted by the provider.' : 'Email queued; delivery needs attention.'}`);
       setPendingProfiles(prev => prev.filter(t => t.id !== tutor.id));
     } catch (error) {
@@ -189,6 +194,7 @@ export default function TutorVerificationHub() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium">{u.full_name || '(No name)'}</p>
                     <p className="text-xs text-muted-foreground">{u.email}</p>
+                    <TutorApplicationDetails account={u}/>
                   </div>
                   <div className="text-right flex-shrink-0">
                     <Badge variant="outline" className="text-xs border-orange-300 text-orange-700">tutor_pending</Badge>
@@ -247,7 +253,8 @@ export default function TutorVerificationHub() {
               <p className="font-medium text-sm">No profiles awaiting verification.</p>
             </div> : <div className="space-y-3">
               {pendingProfiles.map(tutor => {
-            const isSACE = !!tutor.sace_number;
+            const account=accounts.find(u=>u.id===tutor.user_id);
+            const details=tutorApplication(account,tutor);
             const isLoading = processing === tutor.id;
             return <div key={tutor.id} className="border-2 border-amber-200 bg-amber-50/40 rounded-xl p-4">
                     <div className="flex items-start gap-3">
@@ -257,20 +264,11 @@ export default function TutorVerificationHub() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-semibold text-sm">{tutor.full_name || '(No name)'}</p>
-                          <Badge variant="outline" className={`text-xs ${isSACE ? 'border-primary/30 text-primary bg-primary/5' : 'border-purple-300 text-purple-700 bg-purple-50'}`}>
-                            {isSACE ? <><Shield className="w-3 h-3 mr-1 inline" />SACE applicant</> : <><GraduationCap className="w-3 h-3 mr-1 inline" />Student tutor applicant</>}
-                          </Badge>
+                          <Badge variant="outline" className="text-xs">{details.label}</Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mt-0.5">{tutor.user_email}</p>
                         <div className="mt-2 space-y-1.5">
-                          {isSACE && <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-xs font-medium">SACE No:</span>
-                              <span className="text-xs font-mono bg-white border border-border px-2 py-0.5 rounded">{tutor.sace_number}</span>
-                              <a href="https://www.sace.org.za/pages/query-educator-professional-standing" target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline flex items-center gap-0.5 hover:text-primary/80">
-                                Open SACE standing enquiry <ExternalLink className="w-3 h-3" />
-                              </a>
-                              <p className="w-full text-xs text-muted-foreground">A submitted number is not evidence of professional standing. Check the official enquiry manually before recording a decision.</p>
-                            </div>}
+                          <TutorApplicationDetails account={account} profile={tutor}/>
                           {tutor.qualifications && Array.isArray(tutor.qualifications) && <div className="flex items-start gap-2">
                               <span className="text-xs font-medium flex-shrink-0">Credentials:</span>
                               <span className="text-xs text-muted-foreground">{tutor.qualifications.join(', ')}</span>
@@ -287,7 +285,7 @@ export default function TutorVerificationHub() {
                         {isLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />}
                         Reject
                       </Button>
-                      <Button size="sm" className="flex-1 text-xs gap-1 bg-green-600 hover:bg-green-700 text-white" disabled={!!processing} onClick={() => handleVerify(tutor)}>
+                      <Button size="sm" className="flex-1 text-xs gap-1 bg-green-600 hover:bg-green-700 text-white" disabled={!!processing||!details.canApprove} onClick={() => handleVerify(tutor)}>
                         {isLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
                         Approve profile &amp; notify
                       </Button>
