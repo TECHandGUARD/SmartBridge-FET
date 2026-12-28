@@ -51,7 +51,7 @@ begin
  if account.is_verified is true or exists(select 1 from public.tutor_profiles t where t.user_id=actor and t.is_verified=true) then
    if chosen is distinct from account.full_name or exists(select 1 from public.tutor_profiles t where t.user_id=actor and t.full_name is distinct from chosen) then
      insert into smartbridge_private.tutor_name_requests(user_id,requested_name) values(actor,chosen)
-     on conflict(user_id) do update set requested_name=excluded.requested_name,requested_at=now();
+     on conflict(user_id) do update set requested_name=excluded.requested_name,requested_at=clock_timestamp();
      return jsonb_build_object('status','pending_review','name',chosen);
    end if;
  end if;
@@ -71,29 +71,40 @@ end $$;
 create function public.tutor_name_review_queue() returns jsonb
 language sql stable security invoker set search_path='' as $$select smartbridge_private.tutor_name_review_queue()$$;
 
-create function smartbridge_private.review_tutor_name(p_user uuid,p_expected text,p_approve boolean) returns boolean
+create table smartbridge_private.tutor_name_decisions(
+ id uuid primary key default gen_random_uuid(), user_id uuid not null references public.users(id) on delete cascade,
+ reviewer_id uuid references public.users(id) on delete set null, requested_name text not null, requested_at timestamptz not null,
+ approved boolean not null, reason text not null check(length(reason) between 5 and 300), decided_at timestamptz not null default now()
+);
+alter table smartbridge_private.tutor_name_decisions enable row level security;
+revoke all on smartbridge_private.tutor_name_decisions from public,anon,authenticated;
+
+create function smartbridge_private.review_tutor_name(p_user uuid,p_expected text,p_requested_at timestamptz,p_approve boolean,p_reason text) returns boolean
 language plpgsql security definer set search_path='' as $$
-declare account public.users; requested text;
+declare account public.users; requested text; submitted_at timestamptz;
 begin
  if not smartbridge_private.is_admin(auth.uid()) then raise exception 'Administrator required' using errcode='42501';end if;
  select * into account from public.users where id=p_user and is_active=true for update;
  if not found or account.role not in ('tutor','tutor_pending','student_tutor','sace_tutor') then raise exception 'Tutor account unavailable';end if;
- select requested_name into requested from smartbridge_private.tutor_name_requests where user_id=p_user for update;
- if not found or requested is distinct from p_expected or p_approve is null then raise exception 'Request changed; refresh before deciding';end if;
+ select requested_name,requested_at into requested,submitted_at from smartbridge_private.tutor_name_requests where user_id=p_user for update;
+ if not found or requested is distinct from p_expected or submitted_at is distinct from p_requested_at or p_approve is null then raise exception 'Request changed; refresh before deciding';end if;
+ if nullif(btrim(p_reason),'') is null or length(btrim(p_reason)) not between 5 and 300 then raise exception 'Enter a brief review rationale';end if;
  if p_approve then
   update public.tutor_profiles set full_name=requested,updated_at=now() where user_id=p_user;
   if not found then raise exception 'Tutor profile unavailable';end if;
   update public.users set full_name=requested,updated_at=now() where id=p_user;
  end if;
+ insert into smartbridge_private.tutor_name_decisions(user_id,reviewer_id,requested_name,requested_at,approved,reason)
+ values(p_user,auth.uid(),requested,submitted_at,p_approve,btrim(p_reason));
  delete from smartbridge_private.tutor_name_requests where user_id=p_user;
  return true;
 end $$;
-create function public.review_tutor_name(p_user uuid,p_expected text,p_approve boolean) returns boolean
-language sql security invoker set search_path='' as $$select smartbridge_private.review_tutor_name($1,$2,$3)$$;
+create function public.review_tutor_name(p_user uuid,p_expected text,p_requested_at timestamptz,p_approve boolean,p_reason text) returns boolean
+language sql security invoker set search_path='' as $$select smartbridge_private.review_tutor_name($1,$2,$3,$4,$5)$$;
 revoke all on function public.save_tutor_name(text,text),smartbridge_private.save_tutor_name(text,text),
- public.tutor_name_review_queue(),smartbridge_private.tutor_name_review_queue(),public.review_tutor_name(uuid,text,boolean),smartbridge_private.review_tutor_name(uuid,text,boolean) from public,anon;
+ public.tutor_name_review_queue(),smartbridge_private.tutor_name_review_queue(),public.review_tutor_name(uuid,text,timestamptz,boolean,text),smartbridge_private.review_tutor_name(uuid,text,timestamptz,boolean,text) from public,anon;
 grant execute on function public.save_tutor_name(text,text),smartbridge_private.save_tutor_name(text,text),
- public.tutor_name_review_queue(),smartbridge_private.tutor_name_review_queue(),public.review_tutor_name(uuid,text,boolean),smartbridge_private.review_tutor_name(uuid,text,boolean) to authenticated;
+ public.tutor_name_review_queue(),smartbridge_private.tutor_name_review_queue(),public.review_tutor_name(uuid,text,timestamptz,boolean,text),smartbridge_private.review_tutor_name(uuid,text,timestamptz,boolean,text) to authenticated;
 
 -- Existing direct writes must also respect review for approved identity names.
 create function smartbridge_private.guard_approved_tutor_name() returns trigger
@@ -139,3 +150,25 @@ create function public.tutor_application_legal_evidence(p_user uuid) returns jso
 language sql stable security invoker set search_path='' as $$select smartbridge_private.tutor_application_legal_evidence($1)$$;
 revoke all on function public.tutor_application_legal_evidence(uuid),smartbridge_private.tutor_application_legal_evidence(uuid) from public,anon;
 grant execute on function public.tutor_application_legal_evidence(uuid),smartbridge_private.tutor_application_legal_evidence(uuid) to authenticated;
+
+-- The tutor can retrieve only their own current pending correction; no decision reason or reviewer identity.
+create function smartbridge_private.own_tutor_name_request() returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+begin
+ if not exists(select 1 from public.users u where u.id=auth.uid() and u.is_active and u.role in ('tutor','tutor_pending','student_tutor','sace_tutor')) then raise exception 'Active tutor required' using errcode='42501';end if;
+ return (select jsonb_build_object('requested_name',r.requested_name,'requested_at',r.requested_at) from smartbridge_private.tutor_name_requests r where r.user_id=auth.uid());
+end $$;
+create function public.own_tutor_name_request() returns jsonb
+language sql stable security invoker set search_path='' as $$select smartbridge_private.own_tutor_name_request()$$;
+
+-- Selected-applicant audit history: limited private evidence accessible only under central administrator assurance.
+create function smartbridge_private.tutor_name_decision_history(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+begin
+ if not smartbridge_private.is_admin(auth.uid()) then raise exception 'Administrator required' using errcode='42501';end if;
+ return (select coalesce(jsonb_agg(x),'[]') from (select reviewer_id,requested_name,requested_at,approved,reason,decided_at from smartbridge_private.tutor_name_decisions where user_id=p_user order by decided_at desc,id desc limit 50)x);
+end $$;
+create function public.tutor_name_decision_history(p_user uuid) returns jsonb
+language sql stable security invoker set search_path='' as $$select smartbridge_private.tutor_name_decision_history($1)$$;
+revoke all on function public.own_tutor_name_request(),smartbridge_private.own_tutor_name_request(),public.tutor_name_decision_history(uuid),smartbridge_private.tutor_name_decision_history(uuid) from public,anon;
+grant execute on function public.own_tutor_name_request(),smartbridge_private.own_tutor_name_request(),public.tutor_name_decision_history(uuid),smartbridge_private.tutor_name_decision_history(uuid) to authenticated;
