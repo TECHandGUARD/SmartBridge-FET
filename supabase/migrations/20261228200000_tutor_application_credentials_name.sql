@@ -7,6 +7,8 @@ begin
  select * into account from public.users where id=target_id and is_active=true for update;
  if not found then raise exception 'Account unavailable';end if;
  if approved_role in ('student_tutor','sace_tutor') then
+  if (select c.consent_given from public.user_consents c where c.user_id=target_id and c.consent_type='privacy_and_terms' and c.consent_source='onboarding' order by c.consent_date desc nulls last,c.id desc limit 1) is distinct from true
+   or (select c.consent_given from public.user_consents c where c.user_id=target_id and c.consent_type='tutor_service_agreement' and c.consent_source='onboarding' order by c.consent_date desc nulls last,c.id desc limit 1) is distinct from true then raise exception 'Recorded onboarding agreements required';end if;
   if account.role not in ('tutor_pending',approved_role) or account.tutor_type is distinct from approved_role then raise exception 'Pending application category must match approval'; end if;
   if not exists(select 1 from public.tutor_profiles t where t.user_id=target_id) then raise exception 'Linked tutor profile required'; end if;
   if approved_role='student_tutor' and (nullif(btrim(account.university),'') is null or nullif(btrim(account.student_number),'') is null) then raise exception 'University and student number required'; end if;
@@ -110,3 +112,30 @@ create trigger guard_approved_tutor_name before update of full_name on public.us
 for each row when (old.role in ('tutor','student_tutor','sace_tutor')) execute function smartbridge_private.guard_approved_tutor_name();
 create trigger guard_approved_tutor_name before update of full_name on public.tutor_profiles
 for each row execute function smartbridge_private.guard_approved_tutor_name();
+
+-- Selected applicant only; never expose IP address, user agent, private document content, or metadata payload.
+create function smartbridge_private.tutor_application_legal_evidence(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+begin
+ if not smartbridge_private.is_admin(auth.uid()) or not smartbridge_private.active_account() then raise exception 'Active administrator required' using errcode='42501';end if;
+ if not exists(select 1 from public.users u where u.id=p_user and u.role in ('tutor_pending','student_tutor','sace_tutor','tutor')) then raise exception 'Tutor application unavailable';end if;
+ return jsonb_build_object(
+ 'user_id',p_user,
+ 'consents',(select coalesce(jsonb_agg(x),'[]') from (
+ select distinct on(c.consent_type) c.consent_type,c.consent_given,c.consent_date,c.consent_metadata->>'version' as version
+ from public.user_consents c where c.user_id=p_user and c.consent_source='onboarding'
+ and c.consent_type in ('privacy_and_terms','tutor_service_agreement')
+ order by c.consent_type,c.consent_date desc nulls last,c.id desc)x),
+ 'documents',(select coalesce(jsonb_agg(x),'[]') from (
+ select k.doc_key,d.title,d.version as current_version,coalesce(d.is_published,false) as published,
+ a.version as accepted_version,a.accepted_at,
+ coalesce(d.is_published and d.version=a.version and d.document_sha256=a.document_sha256,false) as current_acceptance
+ from (values ('terms_service'),('terms_tutor'),('privacy_student'),('privacy_tutor'),('privacy_service_addendum'),('refund_policy'),('safeguarding_policy'),('indemnity_tutor'))k(doc_key)
+ left join public.legal_documents d on d.doc_key=k.doc_key and d.contains_personal_information=false and d.audience in ('tutor','public')
+ left join lateral(select e.version,e.accepted_at,e.document_sha256 from public.legal_acceptances e where e.user_id=p_user and e.doc_key=k.doc_key order by (d.version=e.version and d.document_sha256=e.document_sha256) desc,e.accepted_at desc,e.id desc limit 1)a on true)x),
+ 'native_signing_active',false);
+end $$;
+create function public.tutor_application_legal_evidence(p_user uuid) returns jsonb
+language sql stable security invoker set search_path='' as $$select smartbridge_private.tutor_application_legal_evidence($1)$$;
+revoke all on function public.tutor_application_legal_evidence(uuid),smartbridge_private.tutor_application_legal_evidence(uuid) from public,anon;
+grant execute on function public.tutor_application_legal_evidence(uuid),smartbridge_private.tutor_application_legal_evidence(uuid) to authenticated;
