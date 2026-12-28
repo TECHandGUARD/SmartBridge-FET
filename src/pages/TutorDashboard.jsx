@@ -455,11 +455,11 @@ function TutorWorkspace({user,checkUser}) {
             {profile&&!premLoading&&!premError&&(!isPremium||isOnTrial)&&(
               <div className="bg-gradient-to-r from-primary/10 to-green-dark/10 border border-primary/20 rounded-2xl p-[12px] sm:p-5 flex min-w-0 flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-4">
                 <div className="flex-1">
-                  <p className="font-playfair font-bold text-lg text-foreground">Go Tutor Pro — {subscriptionLabel}</p>
+                  <p className="font-playfair font-bold text-lg text-foreground">Compare Basic and Tutor Pro — {subscriptionLabel}</p>
                   <p className="text-sm text-foreground/80 mt-0.5">Compare the included Lesson Planner and Quiz Builder workflows with your current teaching practice before subscribing.</p>
-                  <p className="text-xs text-foreground/80 mt-1">Check the current terms, renewal and payment options on the Premium page. A subscription does not guarantee learners, bookings or income.</p>
+                  <p className="text-xs text-foreground/80 mt-1">See current pricing and illustrative booking costs before choosing. A subscription does not guarantee learners, bookings or income.</p>
                 </div>
-                <Button asChild className="bg-primary gap-2 h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to="/premium"><Star className="w-[16px] h-[16px] fill-current" aria-hidden="true"/> <span className="min-w-0 [overflow-wrap:anywhere]">Upgrade to Pro</span></Link></Button>
+                <Button asChild className="bg-primary gap-2 h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] py-[8px]"><Link to={professionalAllowed?'/tutor-dashboard/business-studio':'/premium'}><Star className="w-[16px] h-[16px]" aria-hidden="true"/> <span className="min-w-0 [overflow-wrap:anywhere]">Compare plan options</span></Link></Button>
               </div>
             )}
           </div>
