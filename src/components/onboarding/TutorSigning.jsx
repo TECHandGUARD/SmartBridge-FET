@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { supabase } from '@/lib/supabaseClient';
+import {useAuth} from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-export async function downloadTutorSignedCopy(receiptId) {
+export async function downloadTutorSignedCopy(receiptId, stillCurrent=()=>true) {
+  if (!stillCurrent()) return;
   const { data, error } = await supabase.rpc('tutor_signed_copy', { receipt_id: receiptId });
   if (error || !data || data.receipt_id !== receiptId || typeof data.signed_copy !== 'string') throw new Error('Signed copy unavailable.');
   const bytes = new TextEncoder().encode(data.signed_copy);
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)), n => n.toString(16).padStart(2,'0')).join('');
   if (digest !== data.copy_sha256) throw new Error('Signed copy integrity check failed.');
+  if(!stillCurrent())return;
   const url=URL.createObjectURL(new Blob([bytes],{type:'text/plain;charset=utf-8'}));
   const link=document.createElement('a');
   link.href=url;link.download='SmartBridge-signed-'+receiptId+'.txt';link.click();
@@ -18,6 +21,8 @@ export async function downloadTutorSignedCopy(receiptId) {
 
 /** @param {{userId:string, role:string, onReady:(ready:boolean)=>void}} props */
 export default function TutorSigning({userId,role,onReady}) {
+  const {user,updateUserProfile}=useAuth();
+  const [firstName,setFirstName]=useState(''),[surname,setSurname]=useState('');
   const [state,setState]=useState(null);
   const [error,setError]=useState('');
   const [typedName,setTypedName]=useState('');
@@ -31,7 +36,7 @@ export default function TutorSigning({userId,role,onReady}) {
   const scope=userId+':'+role;
   useEffect(()=>{
     let current=true;
-    onReady(false);setState(null);setError('');setTypedName('');setPlace('');setAdult(false);setNotice(false);setIntent(false);setBusy(false);
+    onReady(false);setState(null);setError('');setFirstName('');setSurname('');setTypedName('');setPlace('');setAdult(false);setNotice(false);setIntent(false);setBusy(false);
     const token=++generation.current;
     Promise.resolve(supabase.rpc('tutor_signing_requirements',{requested_role:role})).then(({data,error:loadError})=>{
       if(!current||token!==generation.current)return;
@@ -47,13 +52,15 @@ export default function TutorSigning({userId,role,onReady}) {
   if(!data)return <section className="rounded-xl border p-4"><p role={error?'alert':'status'}>{error||'Checking electronic-signature requirements…'}</p>{error&&<Button className="mt-3" type="button" variant="outline" onClick={()=>setRetry(n=>n+1)}>Retry signing requirements</Button>}</section>;
   if(data.mode==='disabled')return <p className="rounded-xl border p-4 text-sm">Electronic signing is not active. Existing agreement acceptance is separate from a signature.</p>;
   if(data.mode!=='required'||!data.documents.length)return <section className="rounded-xl border p-4" role="alert"><p>Required signing documents are unavailable. Application submission is blocked. Please contact support or try again.</p><Button type="button" variant="outline" onClick={()=>setRetry(n=>n+1)}>Retry</Button></section>;
+  const nameComplete=typeof user?.full_name==='string'&&/\S+\s+\S+/.test(user.full_name.trim())&&!user.full_name.includes('@');
+  if(!nameComplete)return <section className="space-y-3 rounded-xl border p-4"><h2 className="font-semibold">Complete your name before signing</h2><p>Enter your real first name and surname. Your signed document will use this name.</p><label className="block">First name<Input value={firstName} onChange={e=>setFirstName(e.target.value)} autoComplete="given-name" maxLength={100}/></label><label className="block">Surname<Input value={surname} onChange={e=>setSurname(e.target.value)} autoComplete="family-name" maxLength={100}/></label><Button type="button" disabled={busy||!firstName.trim()||!surname.trim()} onClick={async()=>{const token=generation.current;setBusy(true);setError('');try{const result=await updateUserProfile({full_name:firstName.trim()+' '+surname.trim()});if(!result.success)throw new Error('Name could not be confirmed.');if(token===generation.current)setRetry(n=>n+1);}catch(e){if(token===generation.current)setError(e.message);}finally{if(token===generation.current)setBusy(false);}}}>Save full name</Button>{error&&<p role="alert">{error}</p>}</section>;
   return <section className="min-w-0 space-y-4 rounded-xl border p-4" aria-label="Required electronic signatures">
     <h2 className="text-lg font-semibold">Required electronic signatures</h2>
     <p className="text-sm">Review and sign each applicable document. Your signed copy is private and downloadable. Do not sign for another person.</p>
     {data.documents.map(d=><article key={d.doc_key} className="space-y-3 border-t pt-4">
       <h3 className="font-semibold break-words">{d.title}</h3><p className="text-sm">Version {d.version}</p>
       <div className="prose prose-sm max-w-none break-words rounded-md border bg-muted/20 p-3"><ReactMarkdown>{d.content}</ReactMarkdown></div>
-      {d.signed===true&&d.receipt_id?<div className="space-y-2"><p role="status" className="font-semibold text-primary">Electronically signed</p><p className="break-words text-sm">{d.signer_name} · {new Date(d.signed_at).toLocaleString('en-ZA')}</p><Button type="button" variant="outline" onClick={()=>downloadTutorSignedCopy(d.receipt_id).catch(e=>setError(e.message))}>Download signed copy</Button></div>:
+      {d.signed===true&&d.receipt_id?<div className="space-y-2"><p role="status" className="font-semibold text-primary">Electronically signed</p><p className="break-words text-sm">{d.signer_name} · {new Date(d.signed_at).toLocaleString('en-ZA')}</p><Button type="button" variant="outline" onClick={()=>{const token=generation.current;downloadTutorSignedCopy(d.receipt_id,()=>token===generation.current).catch(e=>{if(token===generation.current)setError(e.message);});}}>Download signed copy</Button></div>:
       <div className="space-y-3">
         <label className="block text-sm font-medium">Full name, exactly as on your account<Input value={typedName} onChange={e=>setTypedName(e.target.value)} autoComplete="name" maxLength={200}/></label>
         <label className="block text-sm font-medium">Place of signing<Input value={place} onChange={e=>setPlace(e.target.value)} maxLength={120}/></label>
