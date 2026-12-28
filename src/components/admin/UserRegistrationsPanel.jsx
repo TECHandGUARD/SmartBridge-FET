@@ -1,3 +1,5 @@
+import TutorApplicationDetails from '@/components/admin/TutorApplicationDetails';
+import {REGISTRATION_ACCOUNT_FIELDS,REGISTRATION_TUTOR_FIELDS,tutorApplication} from '@/lib/tutor-application';
 import { approveAccount } from '@/lib/action-notifications';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -69,14 +71,14 @@ export default function UserRegistrationsPanel() {
       const {
         data: usersData,
         error: usersError
-      } = await supabase.from('users').select('*').order('created_at', {
+      } = await supabase.from('users').select(REGISTRATION_ACCOUNT_FIELDS).order('created_at', {
         ascending: false
       }).limit(200);
       if (usersError) throw usersError;
       const {
         data: tutorData,
         error: tutorError
-      } = await supabase.from('tutor_profiles').select('*').order('created_at', {
+      } = await supabase.from('tutor_profiles').select(REGISTRATION_TUTOR_FIELDS).order('created_at', {
         ascending: false
       }).limit(200);
       if (tutorError) throw tutorError;
@@ -108,8 +110,10 @@ export default function UserRegistrationsPanel() {
   const verifyTutor = async u => {
     setProcessingId(u.id + 'verify');
     try {
-      const profile = tutorProfiles.find(p => p.user_id === u.id || p.user_email === u.email);
-      const newRole = profile?.sace_number ? 'sace_tutor' : 'student_tutor';
+      const profile = tutorProfiles.find(p => p.user_id === u.id);
+      const details=tutorApplication(u,profile);
+      if(!details.canApprove) throw new Error('Application credentials or account link are incomplete.');
+      const newRole = details.category;
       const result = await approveAccount(u.id, newRole);
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, role: newRole, is_verified: true } : x));
       await load();
@@ -249,7 +253,8 @@ export default function UserRegistrationsPanel() {
             {filtered.map(u => {
             const meta = roleMeta(u.role);
             const Icon = meta.icon;
-            const profile = tutorProfiles.find(p => p.user_email === u.email);
+            const profile = tutorProfiles.find(p => p.user_id === u.id);
+            const details=tutorApplication(u,profile);
             const isVerifiedTutor = profile?.is_verified === true;
             const isPendingTutor = u.role === 'tutor_pending';
             const isStuck = u.role === 'user';
@@ -266,7 +271,7 @@ export default function UserRegistrationsPanel() {
                           <Icon className="w-3 h-3 mr-1" />
                           {meta.label}
                         </Badge>
-                        {isVerifiedTutor && <Badge className="bg-green-100 text-green-700 text-xs">✓ Verified</Badge>}
+                        {isVerifiedTutor && <Badge className="bg-green-100 text-green-700 text-xs">SmartBridge approved</Badge>}
                       </div>
                       <p className="text-xs text-muted-foreground mt-0.5 [overflow-wrap:anywhere]">{u.email}</p>
                       <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
@@ -274,8 +279,8 @@ export default function UserRegistrationsPanel() {
                         {' '} · Onboarding: {u.onboarding_complete ? '✅ Complete' : '❌ Incomplete'}
                       </p>
                       {}
+                      {(isPendingTutor||['sace_tutor','student_tutor','tutor'].includes(u.role))&&<TutorApplicationDetails account={u} profile={profile}/>}
                       {profile && <div className="mt-1.5 text-xs text-muted-foreground bg-muted/60 rounded-lg px-3 py-1.5 space-y-0.5">
-                          {profile.sace_number && <p>SACE #: <span className="font-mono font-medium text-foreground">{profile.sace_number}</span></p>}
                           {profile.qualifications && typeof profile.qualifications === 'string' && <p>Qualifications: <span className="font-medium text-foreground">{profile.qualifications}</span></p>}
                           {profile.qualifications && Array.isArray(profile.qualifications) && <p>Qualifications: <span className="font-medium text-foreground">{profile.qualifications.join(', ')}</span></p>}
                           {profile.subjects?.length > 0 && <p>Subjects: {profile.subjects.join(', ')}</p>}
@@ -297,7 +302,7 @@ export default function UserRegistrationsPanel() {
                           </Button>
                         </>}
                       {}
-                      {isPendingTutor && !isVerifiedTutor && <Button size="sm" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] text-xs bg-primary gap-1" disabled={processingId === u.id + 'verify'} onClick={() => verifyTutor(u)}>
+                      {isPendingTutor && !isVerifiedTutor && <Button size="sm" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] text-xs bg-primary gap-1" disabled={!!processingId||!details.canApprove} onClick={() => verifyTutor(u)}>
                           <CheckCircle className="w-3 h-3" />
                           {processingId === u.id + 'verify' ? 'Verifying…' : 'Verify & Activate'}
                         </Button>}
