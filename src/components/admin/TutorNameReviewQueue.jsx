@@ -20,15 +20,15 @@ export default function TutorNameReviewQueue(){
   if(error||data!==true){setStatus('Decision not confirmed. Refresh to check the current request.');setBusy(false);return;}
   setReasons(prev=>({...prev,[row.user_id]:''}));await load();setBusy(false);
  }
- return <section className="space-y-3 rounded-lg border p-3" aria-label="Tutor name corrections">
+ return <section className="min-w-0 max-w-full space-y-3 rounded-lg border p-[12px] [overflow-wrap:anywhere]" aria-label="Tutor name corrections">
   <h2 className="text-lg font-semibold">Tutor name corrections</h2>
   <p className="text-sm">Confirm the requested name against independently reviewed credentials before approving. A name correction does not certify professional standing.</p>
-  <Button disabled={busy} variant="outline" onClick={load}>Refresh name corrections</Button>
+  <Button className="min-h-[44px] h-auto min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px]" disabled={busy} variant="outline" onClick={load}>Refresh name corrections</Button>
   {status&&<p role="status">{status}</p>}
   {rows.map(row=><div key={row.user_id} className="space-y-2 rounded border p-3 [overflow-wrap:anywhere]">
    <p>{row.email}</p><p>Current name: {row.full_name||'Not recorded'}</p><p>Requested name: <strong>{row.requested_name}</strong></p>
    <label className="block text-sm">Review rationale (do not include documents or sensitive identifiers)<textarea maxLength={300} value={reasons[row.user_id]||''} onChange={e=>setReasons(prev=>({...prev,[row.user_id]:e.target.value}))} className="mt-1 min-h-20 w-full rounded border bg-background p-2"/></label>
-   <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={()=>decision(row,true)}>Approve name correction</Button><Button variant="outline" disabled={busy} onClick={()=>decision(row,false)}>Reject correction</Button></div>
+   <div className="flex flex-wrap gap-2"><Button className="min-h-[44px] h-auto min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px]" disabled={busy} onClick={()=>decision(row,true)}>Approve name correction</Button><Button className="min-h-[44px] h-auto min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px]" variant="outline" disabled={busy} onClick={()=>decision(row,false)}>Reject correction</Button></div>
   </div>)}
  </section>;
 }
