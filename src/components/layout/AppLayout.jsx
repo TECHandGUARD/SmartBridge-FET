@@ -33,7 +33,8 @@ export default function AppLayout() {
   const shell = useRef(null);
   const location = useLocation();
   const withinTutorWorkspace=/^\/tutor-dashboard(?:\/|$)/.test(location.pathname);
-  const readableTutorChrome=withinTutorWorkspace&&!isAdmin&&canUseTutorProfessional(user)&&tutorVerified===true;
+  const tutorWorkspaceAllowed=!isAdmin&&canUseTutorProfessional(user)&&tutorVerified===true;
+  const readableTutorChrome=withinTutorWorkspace&&tutorWorkspaceAllowed;
   useEffect(() => {
     if (!tutorScope) {setVerification(null);return;}
     let cancelled = false;
@@ -75,12 +76,12 @@ export default function AppLayout() {
     if (tutorVerified === null) return <div className="p-8 text-center" role="status">Checking tutor verification…</div>;
     if (!tutorVerified) return <TutorPendingScreen onRefresh={retryTutorVerification} />;
   }
-  const routeContent=<motion.div className="min-w-0" key={location.pathname} initial={{ opacity: reducedMotion ? 1 : 0 }} animate={{ opacity: 1 }} transition={{ duration: reducedMotion ? 0 : 0.15 }}><Outlet context={{ user }} /></motion.div>;
+  const routeContent=<motion.div className="min-w-0" key={location.pathname} initial={{ opacity: reducedMotion ? 1 : 0 }} animate={{ opacity: 1 }} transition={{ duration: reducedMotion ? 0 : 0.15 }}><Outlet context={{ user, tutorWorkspaceAllowed }} /></motion.div>;
   const professionalScope=withinTutorWorkspace&&canUseTutorProfessional(user)&&tutorVerified===true;
   return <div ref={shell} className={`mobile-app-shell flex min-h-screen min-w-0 flex-col bg-background ${readableTutorChrome?'tutor-readable-chrome':''}`}>
     <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-primary focus:p-3 focus:text-primary-foreground">Skip to content</a>
     <div className="hidden lg:block"><Navbar user={user} /></div>
-    <div className="lg:hidden"><MobileHeader user={user} /></div>
+    <div className="lg:hidden"><MobileHeader user={user} tutorWorkspaceAllowed={tutorWorkspaceAllowed} /></div>
     <main id="main-content" ref={main} tabIndex={-1} className="app-main min-w-0 flex-1 outline-none">
       {user?.id && <NotificationInbox userId={user.id} trailingAction={<GuidedTour role={user.role} pathname={location.pathname} />} />}
       {professionalScope?<TutorProfessionalDraftProvider key={user.id+':'+user.role}>{routeContent}</TutorProfessionalDraftProvider>:routeContent}
