@@ -17,6 +17,7 @@ export default function MobileHeader({ user, tutorWorkspaceAllowed = false }) {
   const { primary, secondary } = getNavigation(user);
   const { isEnabled, loading: flagsLoading } = useFeatureFlags();
   const tutorGroups=tutorWorkspaceAllowed?getTutorWorkspaceGroups(true):[];
+  const workspacePaths=new Set(tutorGroups.flatMap(group=>[...group.actions,...group.related].map(action=>action.path)));
   const visibleSecondary = !flagsLoading && isEnabled('opportunities') && ['tutor','sace_tutor','student_tutor'].includes(user?.role) ? [...secondary, { label: 'Student Opportunities', path: '/opportunities' }] : secondary;
   useEffect(() => { setOpen(false); }, [location.pathname, location.search]);
   const renderLinks = links => links.map(link => <Link key={link.path} to={link.path} onClick={() => setOpen(false)}
@@ -35,10 +36,10 @@ export default function MobileHeader({ user, tutorWorkspaceAllowed = false }) {
             <SheetDescription className="flex items-center gap-2 break-all"><UserRound className="h-4 w-4 shrink-0" />{user?.full_name || user?.email || 'Explore the platform'}</SheetDescription>
           </SheetHeader>
           <nav aria-label="All SmartBridge pages" className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 py-4" style={{ WebkitOverflowScrolling: 'touch' }}>
-            <section><h2 className="px-4 pb-2 text-base font-bold text-muted-foreground">Main pages</h2>{renderLinks(primary)}</section>
+            <section><h2 className="px-4 pb-2 text-base font-bold text-muted-foreground">Main pages</h2>{renderLinks(primary.filter(link=>!workspacePaths.has(link.path)))}</section>
             {tutorGroups.length>0&&<div className="space-y-4 rounded-2xl border bg-muted/20 p-2" aria-label="Tutor workspace groups"><h2 className="px-3 pt-2 text-lg font-bold">Tutor Hub</h2>{tutorGroups.map(group=><section key={group.id} className="border-t pt-3"><h3 className="px-3 pb-1 text-base font-bold">{group.title}</h3><TutorWorkspaceGroupLinks group={group} onNavigate={()=>setOpen(false)}/></section>)}</div>}
-            <section><h2 className="px-4 pb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">More features</h2>{renderLinks(tutorWorkspaceAllowed?visibleSecondary.filter(link=>link.path!=='/tutor-dashboard/bookings'):visibleSecondary)}</section>
-            <section><h2 className="px-4 pb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Company & legal</h2>{renderLinks([{label:'Terms of Service',path:'/terms'},{label:'Privacy Policy',path:'/privacy'},{label:'About Tech & GUARD',path:'/about-tech-guard'}])}</section>
+            <section><h2 className="px-4 pb-2 text-base font-bold text-muted-foreground">More features</h2>{renderLinks(visibleSecondary.filter(link=>!workspacePaths.has(link.path)))}</section>
+            <section><h2 className="px-4 pb-2 text-base font-bold text-muted-foreground">Company & legal</h2>{renderLinks([{label:'Terms of Service',path:'/terms'},{label:'Privacy Policy',path:'/privacy'},{label:'About Tech & GUARD',path:'/about-tech-guard'}])}</section>
           </nav>
           <div className="shrink-0 border-t bg-card p-4" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
             {user ? <Button variant="outline" className="w-full gap-2" onClick={() => { setOpen(false); signOut(); }}><LogOut className="h-4 w-4" /> Sign out</Button> : <Button asChild className="w-full"><Link to="/login" onClick={() => setOpen(false)}>Sign in</Link></Button>}
