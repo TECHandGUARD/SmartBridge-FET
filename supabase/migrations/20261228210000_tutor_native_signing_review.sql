@@ -97,7 +97,7 @@ begin
  if adult_self is distinct from true or notice_read is distinct from true or intend_to_sign is distinct from true
  then raise exception 'Read the notice and confirm adult self-signing and signature intent'; end if;
  if typed_name is null or trim(typed_name) is distinct from trim(u.full_name) or trim(typed_name)!~ '[^[:space:]]+[[:space:]]+[^[:space:]]+' or length(trim(typed_name))>200
- or signing_place is null or length(trim(signing_place)) not between 1 and 120 or typed_name ~ '[[:cntrl:]]' or signing_place ~ '[[:cntrl:]]'
+ or typed_name like '%@%' or signing_place is null or length(trim(signing_place)) not between 1 and 120 or typed_name ~ '[[:cntrl:]]' or signing_place ~ '[[:cntrl:]]'
  then raise exception 'Use your complete account name and signing place'; end if;
  details:=public.tutor_signing_requirements(requested_role);
  if details->>'mode'<>'required' then raise exception 'Native signing is not available'; end if;
@@ -140,6 +140,15 @@ end;$$;
 revoke all on function public.tutor_signing_receipts(uuid) from public,anon,authenticated,service_role;
 grant execute on function public.tutor_signing_receipts(uuid) to authenticated;
 
+-- Minimal restricted access event; no signature text, IP, or credential values.
+create table smartbridge_private.tutor_signed_copy_audit (
+ id uuid primary key default gen_random_uuid(),receipt_id uuid not null references smartbridge_private.tutor_signature_receipts(id),
+ actor_id uuid not null references public.users(id), accessed_at timestamptz not null default now(),
+ access_scope text not null check(access_scope in ('self','admin'))
+);
+alter table smartbridge_private.tutor_signed_copy_audit enable row level security;
+revoke all on smartbridge_private.tutor_signed_copy_audit from public,anon,authenticated,service_role;
+
 create function public.tutor_signed_copy(receipt_id uuid) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare r smartbridge_private.tutor_signature_receipts;
@@ -149,6 +158,7 @@ begin
  or (r.user_id<>auth.uid() and not smartbridge_private.is_admin(auth.uid()))
  then raise exception 'Receipt access denied' using errcode='42501';end if;
  if r.copy_sha256<>encode(sha256(convert_to(r.signed_copy,'UTF8')),'hex') then raise exception 'Signed copy integrity check failed'; end if;
+ insert into smartbridge_private.tutor_signed_copy_audit(receipt_id,actor_id,access_scope) values(r.id,auth.uid(),case when r.user_id=auth.uid() then 'self' else 'admin' end);
  return jsonb_build_object('receipt_id',r.id,'signed_copy',r.signed_copy,'copy_sha256',r.copy_sha256);
 end;$$;
 revoke all on function public.tutor_signed_copy(uuid) from public,anon,authenticated,service_role;
