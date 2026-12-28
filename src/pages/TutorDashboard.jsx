@@ -9,6 +9,7 @@ import { parseTutorRate } from '@/lib/tutor-pricing';
 import { safePublicUrl } from '@/lib/marketing';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import useSubscriptionPrices from '@/hooks/useSubscriptionPrices';
+import { currentTutorProPrice } from '@/lib/tutor-plan-comparison';
 import { isDashboardSectionEnabled } from '@/lib/release-scope';
 import { useAuth } from '@/lib/AuthContext';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
@@ -55,8 +56,8 @@ export default function TutorDashboard() {
 function TutorWorkspace({user,checkUser}) {
   const { isEnabled: featureEnabled, loading: featureLoading } = useFeatureFlags();
   const prices = useSubscriptionPrices();
-  const price = prices.data?.find(row=>row.product==='tutor_pro')?.amount_cents;
-  const subscriptionLabel = Number.isInteger(price) ? `R${(price/100).toFixed(2)}/month` : 'View current price';
+  const price = currentTutorProPrice(prices);
+  const subscriptionLabel = price.state==='ready' ? `R${(price.cents/100).toFixed(2)} for one month` : price.state==='checking'?'Checking current price…':'View current price';
   const { isPremium, isOnTrial, trialDaysLeft, loading: premLoading,error:premError,refresh:retryPremium } = usePremiumAccess(user);
   const professionalState=useTutorProfessionalDraft();
   const professionalRoleAllowed=canUseTutorProfessional(user)&&!!professionalState;
