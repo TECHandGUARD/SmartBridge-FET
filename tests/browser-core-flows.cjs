@@ -20,6 +20,7 @@ const assert=require('node:assert/strict');
  const authUser={id:profile.id,email:profile.email,user_metadata:{full_name:profile.full_name},aud:'authenticated',role:'authenticated'};
  const session={access_token:'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:authUser};
  let failResult=true, failBooking=true, failOnboarding=false;
+ let signingMode='disabled',signedRole=null;const signatureCalls=[];
  let opportunitiesEnabled=true;
  let hasPremium=false;let examRows=[];const examWrites=[];
  let topicRows=[];let nbtProgress=null;let failNbtSave=true;
@@ -104,7 +105,9 @@ const assert=require('node:assert/strict');
     const object=accountRead&&wrongAccountProfile?{...profile,id:'foreign-profile',role:'admin',is_super_admin:true}:{...profile,communication_preferences:profile.communication_preferences??null};
     data=req.headers().accept?.includes('vnd.pgrst.object')?object:[object];
   }
-  if(url.pathname==='/rest/v1/rpc/tutor_signing_requirements') data={mode:'disabled',documents:[]};
+  if(url.pathname==='/rest/v1/rpc/tutor_signing_requirements'){const requested=req.postDataJSON().requested_role;data={mode:signingMode,documents:signingMode==='required'?[{doc_key:'indemnity_tutor',title:'Synthetic signing document',version:'fixture',document_sha256:'a'.repeat(64),content:'Synthetic limited-responsibility notice.',signed:signedRole===requested,receipt_id:signedRole===requested?'fixture-receipt':null,signed_at:'2026-12-28T18:00:00Z',signer_name:'Test Learner'}]:[]};}
+  if(url.pathname==='/rest/v1/rpc/tutor_sign_document'){signatureCalls.push(req.postDataJSON());signedRole=req.postDataJSON().requested_role;data='fixture-receipt';}
+  if(url.pathname==='/rest/v1/rpc/tutor_signing_receipts')data={mode:signingMode,receipts:[]};
   if(url.pathname==='/rest/v1/rpc/complete_onboarding') {if(failOnboarding){failOnboarding=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Setup temporarily unavailable. Please retry.'})});return;}writes.push(req.postDataJSON());const chosen=req.postDataJSON().requested_role;profile={...profile,role:chosen.includes('tutor')?'tutor_pending':chosen,onboarding_complete:true};data=profile;}
   if(url.pathname==='/rest/v1/quizzes') data=[{id:'quiz-1',title:'Test Quiz',subject:'Mathematics',grade:'Grade 12',questions:[{question:'Test question?',options:['A','B','C','D'],correct_index:0,explanation:'Test explanation'}]}];
   if(url.pathname==='/rest/v1/quiz_results' && req.method()==='POST') { const body=req.postDataJSON();writes.push(body); if(failResult){failResult=false;status=403;data={message:'Test save failure',code:'42501'};}else data={...body,id:'result-1'}; }
@@ -490,6 +493,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  console.log('PASS: completed accounts skip setup');
 
  for (const role of ['parent','sace_tutor','student_tutor']) {
+  signingMode=role==='student_tutor'?'required':'disabled';signedRole=null;
   profile={...profile,role:'user',onboarding_complete:false,communication_preferences:role==='sace_tutor'?'email':null};
   await page.setViewportSize({width:390,height:844});
   await page.goto('http://127.0.0.1:5173/onboarding');
@@ -513,7 +517,22 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   await page.locator('#policy-consent').check();
-  if(role==='student_tutor')await page.getByRole('checkbox',{name:/Email me profile setup reminders/}).check();
+  if(role==='student_tutor'){
+   await page.getByRole('checkbox',{name:/Email me profile setup reminders/}).check();
+   const submit=page.getByRole('button',{name:'Submit application',exact:true});
+   await page.getByRole('heading',{name:'Required electronic signatures'}).waitFor();
+   assert.equal(await submit.isEnabled(),false,'Unsigned submission must be disabled');
+   await page.getByLabel('Full name, exactly as on your account').fill('Test Learner');
+   await page.getByLabel('Place of signing').fill('Cape Town');
+   await page.getByRole('checkbox',{name:/I am 18 or older/}).check();
+   await page.getByRole('checkbox',{name:/I specifically read/}).check();
+   await page.getByRole('checkbox',{name:/I intend my typed name/}).check();
+   await page.getByRole('button',{name:'Sign document electronically'}).click();
+   await page.getByRole('status').filter({hasText:'Electronically signed'}).waitFor();
+   assert.equal(signatureCalls.length,1);assert.equal(signatureCalls[0].expected_version,'fixture');
+   assert.equal(await submit.isEnabled(),true,'Verified signature unlocks submission');
+   await page.getByRole('button',{name:'Download signed copy'}).waitFor();
+  }
   await page.screenshot({path:'/tmp/smartbridge-'+role+'-review.png',fullPage:true});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Setup must fit phone width');
   if(role==='parent') {
