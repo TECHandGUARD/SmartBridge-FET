@@ -157,6 +157,24 @@ async function contextFor(browser,role,width,idSuffix,{adminAssuranceUnavailable
    await page.waitForTimeout(80);
    await pageState(page,r,width,'spacing');
   }
+  // Verify actual authenticated home and its top navigation agree with the Hub.
+  await page.goto(base+'/');
+  const access=page.getByRole('region',{name:'Quick Access'});await access.waitFor();
+  const groupPaths=await access.getByRole('link').evaluateAll(links=>links.map(link=>link.getAttribute('href')).filter(path=>path!=='/opportunities').sort());
+  assert.ok(groupPaths.includes('/tutor-dashboard/business-studio'));
+  assert.ok(groupPaths.includes('/tutor-dashboard/reviews'));
+  if(width<1024){
+   await page.getByRole('button',{name:'Open navigation menu',exact:true}).click();
+   const header=page.getByRole('dialog');
+   const groups=header.getByLabel('Tutor workspace groups');
+   await groups.waitFor();
+   assert.deepEqual(await groups.getByRole('link').evaluateAll(links=>links.map(link=>link.getAttribute('href')).sort()),groupPaths);
+   await page.keyboard.press('Escape');await header.waitFor({state:'hidden'});
+  }
+  if(width===390||width===1440)await page.screenshot({path:out+'/home-quick-access-'+width+'.png',fullPage:true});
+  await access.getByRole('link',{name:'Business Studio',exact:true}).click();
+  await page.getByRole('heading',{name:'Basic or Tutor Pro?'}).waitFor();
+  await page.getByRole('heading',{name:'Compare the tools in your Tutor Hub'}).waitFor();
   assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);// Existing exact @import in index.css is attempted but blocked by the fixture; no external request is allowed to proceed. No new destination or telemetry attempt is allowed.
   const baselineFont='https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap';
   assert.deepEqual(unexpectedNetwork.filter(url=>url!==baselineFont),[]);await ctx.close();
