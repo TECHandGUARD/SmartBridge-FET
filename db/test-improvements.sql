@@ -27,7 +27,36 @@ end;$$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002012","role":"authenticated"}',true);
 select public.save_tutor_name('Synthetic','Applicant');
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002013","role":"authenticated"}',true);
+-- Recover a missing exact linked profile, reject, and permit a corrected submission.
+reset role;
+delete from public.tutor_profiles where user_id='00000000-0000-4000-8000-000000002012';
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002012","role":"authenticated"}',true);
+do $$begin
+ begin perform public.review_pending_tutor(auth.uid(),'recover_profile','Synthetic recovery');raise exception 'FAIL self recovery';exception when insufficient_privilege then null;end;
+end;$$;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002013","role":"authenticated"}',true);
+do $$declare r jsonb;begin
+ r:=public.review_pending_tutor('00000000-0000-4000-8000-000000002012','recover_profile','Synthetic recovery');
+ if r->>'outcome'<>'profile_recovered' or r->>'profile_id' is null then raise exception 'FAIL recovery';end if;
+ if exists(select 1 from public.tutor_profiles where user_id='00000000-0000-4000-8000-000000002012' and is_verified) then raise exception 'FAIL recovery granted approval';end if;
+ begin perform public.review_pending_tutor('00000000-0000-4000-8000-000000002012','reject','x');raise exception 'FAIL blank reason';exception when raise_exception then if sqlerrm like 'FAIL%' then raise;end if;end;
+ r:=public.review_pending_tutor('00000000-0000-4000-8000-000000002012','reject','Synthetic correction requested');
+ if r->>'outcome'<>'rejected' or r->>'notification_id' is null then raise exception 'FAIL rejection notification';end if;
+end;$$;
+reset role;
+do $$begin
+ if (select count(*) from smartbridge_private.tutor_application_decisions where user_id='00000000-0000-4000-8000-000000002012')<>2 then raise exception 'FAIL durable decisions';end if;
+ if not exists(select 1 from public.users where id='00000000-0000-4000-8000-000000002012' and role='user' and not onboarding_complete) then raise exception 'FAIL persisted rejection';end if;
+end;$$;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002012","role":"authenticated"}',true);
+select public.complete_onboarding('student_tutor','','Corrected Synthetic University','SYNTHETIC-CORRECTED',true,true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002013","role":"authenticated"}',true);
 select public.approve_account('00000000-0000-4000-8000-000000002012','student_tutor');
+do $$begin
+ begin perform public.review_pending_tutor('00000000-0000-4000-8000-000000002012','reject','Synthetic cannot reject approved');raise exception 'FAIL approved rejection';exception when raise_exception then if sqlerrm like 'FAIL%' then raise;end if;end;
+end;$$;
 select public.approve_account('00000000-0000-4000-8000-000000002012','student_tutor');
 do $$begin
  if (select count(*) from public.tutor_profiles where user_id='00000000-0000-4000-8000-000000002012')<>1 then raise exception 'Profile missing or duplicated';end if;

@@ -2,7 +2,7 @@ import TutorLegalEvidence from '@/components/admin/TutorLegalEvidence';
 import TutorNameReviewQueue from '@/components/admin/TutorNameReviewQueue';
 import TutorApplicationDetails from '@/components/admin/TutorApplicationDetails';
 import {REGISTRATION_ACCOUNT_FIELDS,REGISTRATION_TUTOR_FIELDS,tutorApplication} from '@/lib/tutor-application';
-import { approveAccount } from '@/lib/action-notifications';
+import { approveAccount,dispatchNotifications } from '@/lib/action-notifications';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -130,47 +130,17 @@ export default function UserRegistrationsPanel() {
     }
   };
   const rejectUser = async u => {
-    const reason = rejectionReasons[u.id]?.trim() || '';
-    setProcessingId(u.id + 'reject');
-    try {
-      const {
-        error
-      } = await supabase.from('users').update({
-        role: 'user',
-        onboarding_complete: false,
-        updated_at: new Date().toISOString()
-      }).eq('id', u.id);
-      if (error) throw error;
-      setUsers(prev => prev.map(x => x.id === u.id ? {
-        ...x,
-        role: 'user',
-        onboarding_complete: false
-      } : x));
-      const {
-        error: fnError
-      } = await supabase.functions.invoke('notify-user-rejected', {
-        body: {
-          email: u.email,
-          full_name: u.full_name,
-          reason
-        }
-      });
-      if (fnError) console.error('Email notification error:', fnError);
-      setRejectingUserId(null);
-      setRejectionReasons(prev => {
-        const n = {
-          ...prev
-        };
-        delete n[u.id];
-        return n;
-      });
-      toast.error(`${u.full_name || u.email} rejected. Rejection email sent.`);
-    } catch (err) {
-      console.error('Reject error:', err);
-      toast.error(`Failed to reject: ${err.message}`);
-    } finally {
-      setProcessingId(null);
-    }
+    const reason=rejectionReasons[u.id]?.trim()||'';
+    if(u.role!=='tutor_pending'||reason.length<5||reason.length>300)return;
+    setProcessingId(u.id+'reject');
+    try{
+      const {data,error}=await supabase.rpc('review_pending_tutor',{target_id:u.id,action:'reject',reason});
+      if(error||data?.user_id!==u.id||data.outcome!=='rejected'||!data.decision_id)throw Error('Rejection could not be confirmed');
+      const email=data.notification_id?await dispatchNotifications([data.notification_id]):{status:'queued'};
+      setRejectingUserId(null);setRejectionReasons(prev=>({...prev,[u.id]:''}));await load();
+      toast.success('Application rejected. '+(email.status==='accepted'?'Email accepted by provider.':'Email queued; delivery needs attention.'));
+    }catch(err){toast.error('Rejection could not be confirmed. '+err.message);}
+    finally{setProcessingId(null);}
   };
   const filtered = users.filter(u => {
     const q = search.toLowerCase();
@@ -313,7 +283,7 @@ export default function UserRegistrationsPanel() {
                           {processingId === u.id + 'verify' ? 'Verifying…' : 'Verify & Activate'}
                         </Button>}
                       {}
-                      {u.role !== 'admin' && rejectingUserId !== u.id && <Button size="sm" variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[8px] text-xs text-red-700 border-red-200 hover:bg-red-50" disabled={!!processingId} onClick={() => setRejectingUserId(u.id)}>
+                      {isPendingTutor && !isVerifiedTutor && rejectingUserId !== u.id && <Button size="sm" variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[8px] text-xs text-red-700 border-red-200 hover:bg-red-50" disabled={!!processingId} onClick={() => setRejectingUserId(u.id)}>
                           <XCircle className="w-3 h-3 mr-1" /> Reject
                         </Button>}
                     </div>
@@ -322,14 +292,14 @@ export default function UserRegistrationsPanel() {
                   {}
                   {rejectingUserId === u.id && <div className="mt-3 pt-3 border-t border-red-200 space-y-2">
                       <p className="text-xs font-medium text-red-700">Reason for rejection (will be emailed to the user):</p>
-                      <Textarea className="text-xs min-h-[70px] border-red-200 focus-visible:ring-red-300" placeholder="e.g. We could not verify your SACE registration number. Please re-register with a valid number." value={rejectionReasons[u.id] || ''} onChange={e => setRejectionReasons(prev => ({
+                      <Textarea className="text-xs min-h-[70px] border-red-200 focus-visible:ring-red-300" placeholder="e.g. We could not verify your SACE registration number. Please correct and resubmit with a valid number." maxLength={300} value={rejectionReasons[u.id] || ''} onChange={e => setRejectionReasons(prev => ({
                   ...prev,
                   [u.id]: e.target.value
                 }))} />
                       <div className="flex min-w-0 flex-wrap gap-2">
-                        <Button size="sm" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] text-xs bg-red-600 hover:bg-red-700 gap-1" disabled={processingId === u.id + 'reject'} onClick={() => rejectUser(u)}>
+                        <Button size="sm" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] text-xs bg-red-600 hover:bg-red-700 gap-1" disabled={!!processingId||(rejectionReasons[u.id]?.trim().length||0)<5} onClick={() => rejectUser(u)}>
                           <XCircle className="w-3 h-3" />
-                          {processingId === u.id + 'reject' ? 'Rejecting…' : 'Confirm Rejection & Send Email'}
+                          {processingId === u.id + 'reject' ? 'Rejecting…' : 'Confirm rejection & queue notification'}
                         </Button>
                         <Button size="sm" variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal [overflow-wrap:anywhere] px-[12px] text-xs" onClick={() => {
                     setRejectingUserId(null);
