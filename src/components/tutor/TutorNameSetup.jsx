@@ -16,7 +16,9 @@ export default function TutorNameSetup({user,onSaved}){
   setSaving(true);setStatus('');
   try{
    const {data,error}=await withTimeout(supabase.rpc('save_tutor_name',{p_first:first.trim(),p_surname:surname.trim()}));
-   if(error||data!==name)throw Error('Save was not confirmed');
+   if(error||data?.name!==name)throw Error('Save was not confirmed');
+   if(data.status==='pending_review'){setStatus('Name correction submitted for administrator review. Your current tutor name remains unchanged until approved.');return;}
+   if(data.status!=='saved')throw Error('Save was not confirmed');
    await onSaved();
    setStatus('Name saved. Your SmartBridge account and tutor profile have been updated.');
   }catch{setStatus('Your name could not be confirmed. Please reload your profile and retry if necessary.');}
@@ -24,7 +26,7 @@ export default function TutorNameSetup({user,onSaved}){
  }
  return <section aria-label="Complete your name" className="rounded-xl border bg-card p-4 space-y-3">
   <h2 className="text-lg font-semibold">Complete your name</h2>
-  <p className="text-sm text-muted-foreground">Use your correct first name(s) and surname. This name appears on your tutor profile and may be visible to learners and parents.</p>
+  <p className="text-sm text-muted-foreground">Use your correct first name(s) and surname. Your approved tutor name is visible to learners and parents; if already approved, a correction will be submitted for administrator review.</p>
   <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
    <label className="space-y-1 text-sm font-medium">First name(s)<Input required maxLength={100} autoComplete="given-name" value={first} onChange={e=>setFirst(e.target.value)} className="min-h-11 text-base"/></label>
    <label className="space-y-1 text-sm font-medium">Surname<Input required maxLength={100} autoComplete="family-name" value={surname} onChange={e=>setSurname(e.target.value)} className="min-h-11 text-base"/></label>
