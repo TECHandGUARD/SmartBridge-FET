@@ -1,0 +1,27 @@
+# Native tutor onboarding electronic signing — isolated draft
+
+**Do not deploy, merge or activate yet.** This candidate contains no approved/active policy row. Existing tutor accounts are unchanged. When the policy is empty/disabled, current acceptance-only behavior is retained and explicitly labelled as not a signature. Once legally and operationally approved, policy enablement requires exact document version and SHA-256, a documented approval reference and a retention reference. If enabled but the document is no longer exact/current or unavailable, tutor submission is denied by the server, not merely a UI button. An existing tutor remains unaffected by the rollout.
+
+## Scope and evidence contract
+
+The current source catalogue at baseline 488aa7c556fc91abf129aa8be559a9455a7705f6 lists four signature forms, v2.1: indemnity_tutor (tutor), indemnity_student (student), indemnity_parent and guardian_consent (parent). Both tutor roles use indemnity_tutor only. Learner, parent and guardian authority workflows are **not implemented here**. They require their own applicable-document, competent-person, age/authority and signature-method review. Native signing is not an advanced electronic signature (AES). The present candidate proposes an explicitly intentional attributable typed name matching the account name, independently confirmed Auth email, server UTC timestamp, location and separate limited-responsibility acknowledgement. The adult capacity declaration and email confirmation are NOT proof of legal identity or adult age. A competent reviewer must determine whether this is sufficient for each applicable document and approve an operational way to check adult status/capacity, identity and potentially AES.
+
+An exact text defect was found: the tutor form header says v2.1 but its record fields state "Version read: 2.0". Do not silently edit the approved legal text; a corrected source, exact hash, approval and publication must precede activation. The server marks that known mismatch unavailable. Attachment-backed forms are excluded pending verified PDF rendering/integrity. Receipts store the exact text and an explicit completed electronic-signature record in a UTF-8 signed-copy file with a server-calculated hash. This is a downloadable complete text record, not a cryptographically PDF-signed file. No signature images, raw personal IDs or device fingerprints collected. No receipt storage is publicly accessible; only own or authorized active administrator scoped RPCs return records/copies. The currently supported company copy is the same hash-verified file through the administrator RPC, with UI integration to follow PR #241.
+
+## Before activation
+
+1. Obtain qualified legal determination for the exact applicable version/hash and signature method, including whether a signature is required by law (ECTA s13(1)) or contract, correct the version discrepancy, and separately verify CPA notices/limited-responsibility wording. An owner product instruction is not qualified legal review.
+2. Confirm exact locally approved text equals the hosted, published tutor-only text, and no PDF attachment exists unless an exact verified renderer is added. Verify all required document scope and the adult-tutor eligibility rule; do not reuse this path for minors or guardians.
+3. Adopt retention/deletion and data-subject-access process, lawful basis, backup/access restrictions, incident handling, legal hold and authorized administrator download audit. The current private receipt FK is restrictive and intentionally does not silently cascade; account-erasure retention logic is an outstanding gate. Review server/DB privileges independently and test restricted download end-to-end. Ensure no logs/cache/external services expose copies.
+4. Test explicit notice, consent withdrawal and retry behavior, signed-copy downloads on actual phone and laptop, own versus other account versus scoped admin access, stale content/role/name, idempotency, exact byte hash and approved-identity change. For existing previously approved applicants preserve approval until an explicitly authorized policy decision; no retroactive flag mutation.
+5. Coordinate PR #241 admin evidence with the new RPCs; make receipts downloadable through the selected applicant review and distinguish policy disabled, unavailable, required but unsigned, and actually signed. Require separate owner approval of verified release and a controlled deployment sequence with database before frontend.
+6. When authorized, populate private signing policy only via separately reviewed migration; preserve the exact source and evidence references. No admin button in this draft can enable the policy.
+
+## Sources
+
+- ECTA section 13 and evidentiary/retention provisions: https://www.gov.za/sites/default/files/gcis_document/201409/a25-02.pdf
+- POPIA retention and safeguards (particularly sections 14, 18–22 and 34–35): https://www.justice.gov.za/legislation/acts/2013-004.pdf
+
+## Synthetic coverage
+
+PGlite disposable SQL fixture covers required-mode gate, current and stale version, name mismatch, notice requirement, same receipt retry, cross-role denial, signed-copy scope and integrity, selected admin access, and policy/source drift. It substitutes a clearly labeled fictional document/version and is rolled back; no real account or current legal document is signed. Browser CI checks must exercise the actual form on mobile and desktop; the existing browser mock explicitly models disabled policy. Physical iOS/laptop verification remains outstanding.

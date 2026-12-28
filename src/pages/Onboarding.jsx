@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { BookOpen, GraduationCap, Users, Shield, School, Check, ArrowRight, Loader2 } from 'lucide-react';
 import TutorConsentModal from '@/components/onboarding/TutorConsentModal';
+import TutorSigning from '@/components/onboarding/TutorSigning';
 
 import { hasStudyProfile, readStudyProfile, saveStudyProfile, StudyFields } from '@/components/student/LearnerStudyProfile';
 import { SUBJECTS } from '@/lib/subjects';
@@ -38,6 +39,7 @@ export default function Onboarding({ user, onComplete }) {
   const [policyConsent, setPolicyConsent] = useState(false);
   const [tutorProfileReminders, setTutorProfileReminders] = useState(false);
   const [agreementAccepted, setAgreementAccepted] = useState(false);
+  const [signaturesReady,setSignaturesReady]=useState(false);
   const [showAgreement, setShowAgreement] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -56,9 +58,9 @@ export default function Onboarding({ user, onComplete }) {
   }, [user, navigate]);
   useEffect(() => { heading.current?.focus(); }, [step]);
 
-  const move = next => { setError(''); setStep(next); };
+  const move = next => { setError(''); setSignaturesReady(false); setStep(next); };
   const submit = async () => {
-    if ((learner && !hasStudyProfile(study)) || submitting.current || !policyConsent || (tutor && (!credentialsValid || !agreementAccepted))) return;
+    if ((learner && !hasStudyProfile(study)) || submitting.current || !policyConsent || (tutor && (!credentialsValid || !agreementAccepted || !signaturesReady))) return;
     submitting.current = true; setSaving(true); setError('');
     try {
       if (!user?.id) throw new Error('Please sign in before completing setup.');
@@ -105,7 +107,7 @@ export default function Onboarding({ user, onComplete }) {
             {ROLES.map(({ id, label, desc, icon: Icon }) => <label key={id} className={`relative cursor-pointer rounded-2xl border-2 p-4 transition-colors focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 ${role === id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'}`}>
               <div className="mb-3 flex items-center gap-3"><Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
                 <span className="flex-1 text-sm font-semibold">{label}</span>
-                <input type="radio" name="onboarding-role" aria-label={label} value={id} checked={role === id} aria-describedby={`${id}-description`} onChange={() => { setRole(id); setAgreementAccepted(false); }} className="h-4 w-4 accent-primary" />
+                <input type="radio" name="onboarding-role" aria-label={label} value={id} checked={role === id} aria-describedby={`${id}-description`} onChange={() => { setRole(id); setAgreementAccepted(false); setSignaturesReady(false); }} className="h-4 w-4 accent-primary" />
               </div>
               <p id={`${id}-description`} className="text-sm leading-relaxed text-muted-foreground">{desc}</p>
             </label>)}
@@ -129,12 +131,13 @@ export default function Onboarding({ user, onComplete }) {
           <p className="text-sm leading-relaxed">{tutor ? 'Next: your application goes to admin review. Tutor tools stay locked until verification is complete. Approval, bookings and earnings are not guaranteed.' : role === 'parent' ? 'Next: request access using your learner’s email. They must approve before you can see their reports.' : 'Next: open your dashboard to explore subjects and track your study progress.'}</p>
           <div className="flex items-start gap-3"><Checkbox id="policy-consent" checked={policyConsent} onCheckedChange={value => setPolicyConsent(value === true)} disabled={saving} className="mt-1 shrink-0" /><Label htmlFor="policy-consent" className="text-sm font-normal leading-relaxed">I agree to the <Link to="/terms" target="_blank" rel="noopener noreferrer" className="text-primary underline">Terms of Service</Link> and <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="text-primary underline">Privacy Policy</Link> (opens in a new tab).</Label></div>
           {tutor && <label className="flex items-start gap-3 rounded-xl border p-4 text-sm cursor-pointer"><input type="checkbox" checked={tutorProfileReminders} onChange={e=>setTutorProfileReminders(e.target.checked)} disabled={saving} className="mt-1 h-4 w-4 accent-primary" /><span><strong>Email me profile setup reminders</strong><span className="mt-1 block text-muted-foreground">Optional. SmartBridge may email you a helpful reminder after 2–3 days if your tutor profile is incomplete. These are account-support messages, not marketing. You can turn them off in your tutor dashboard.</span></span></label>}
+          {tutor && <TutorSigning key={user.id+':'+role} userId={user.id} role={role} onReady={setSignaturesReady} />}
           {tutor && <div className="rounded-xl border p-4"><p className="mb-3 text-sm">{agreementAccepted ? 'Tutor agreement accepted. Submit below when you are ready.' : 'Please read and accept the tutor agreement before submitting.'}</p><Button variant="outline" disabled={saving} onClick={() => setShowAgreement(true)}>{agreementAccepted ? 'Review tutor agreement' : 'Read tutor agreement'}</Button>{agreementAccepted && <Check className="ml-3 inline h-5 w-5 text-primary" aria-label="Agreement accepted" />}</div>}
         </div>}
         {error && <p role="alert" className="mt-5 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         <div className="mt-8 flex items-center justify-between gap-3 border-t pt-5">
           {step > 0 ? <Button variant="outline" disabled={saving} onClick={() => move(step - 1)}>Back</Button> : <span className="text-xs text-muted-foreground">You can review before submitting.</span>}
-          {lastStep ? <Button disabled={saving || !policyConsent || (tutor && !agreementAccepted)} onClick={submit} className="min-h-11 shrink-0 gap-2">{saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{saving ? 'Saving…' : tutor ? 'Submit application' : 'Complete Setup'}</Button> : <Button disabled={!canContinue} onClick={() => move(step + 1)} className="min-h-11 gap-2">Continue<ArrowRight className="h-4 w-4" aria-hidden="true" /></Button>}
+          {lastStep ? <Button disabled={saving || !policyConsent || (tutor && (!agreementAccepted || !signaturesReady))} onClick={submit} className="min-h-11 shrink-0 gap-2">{saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{saving ? 'Saving…' : tutor ? 'Submit application' : 'Complete Setup'}</Button> : <Button disabled={!canContinue} onClick={() => move(step + 1)} className="min-h-11 gap-2">Continue<ArrowRight className="h-4 w-4" aria-hidden="true" /></Button>}
         </div>
       </section>
       <p className="mt-5 text-center text-xs text-muted-foreground">Tutor applications are reviewed before approval. Tutoring opportunities depend on learner demand; earnings are not guaranteed.</p>
