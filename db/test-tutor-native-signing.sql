@@ -43,7 +43,7 @@ do $$ begin
  if public.tutor_signed_copy(current_setting('smartbridge.test_signature_receipt')::uuid)->>'signed_copy' not like '%Example Tutor%' then raise exception 'FAIL admin copy';end if;
 end;$$;
 reset role;select set_config('request.jwt.claims','{}',true);
-do $begin if (select count(*) from smartbridge_private.tutor_signed_copy_audit where receipt_id=current_setting('smartbridge.test_signature_receipt')::uuid and access_scope='self')<>1 then raise exception 'FAIL own access audit';end if;if (select count(*) from smartbridge_private.tutor_signed_copy_audit where receipt_id=current_setting('smartbridge.test_signature_receipt')::uuid and access_scope='admin')<>1 then raise exception 'FAIL admin access audit';end if;end;$;
+do $$begin if (select count(*) from smartbridge_private.tutor_signed_copy_audit where receipt_id=current_setting('smartbridge.test_signature_receipt')::uuid and access_scope='self')<>1 then raise exception 'FAIL own access audit';end if;if (select count(*) from smartbridge_private.tutor_signed_copy_audit where receipt_id=current_setting('smartbridge.test_signature_receipt')::uuid and access_scope='admin')<>1 then raise exception 'FAIL admin access audit';end if;end;$$;
 update public.legal_documents set version='fixture-changed',content='New synthetic form.' where doc_key='indemnity_tutor';
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000009802","role":"authenticated"}',true);
