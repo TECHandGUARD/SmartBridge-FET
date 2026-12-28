@@ -1,3 +1,4 @@
+import TutorLegalEvidence from '@/components/admin/TutorLegalEvidence';
 import TutorApplicationDetails from '@/components/admin/TutorApplicationDetails';
 import {REGISTRATION_ACCOUNT_FIELDS,REGISTRATION_TUTOR_FIELDS,tutorApplication} from '@/lib/tutor-application';
 import { approveAccount } from '@/lib/action-notifications';
@@ -29,6 +30,8 @@ export default function TutorVerificationHub() {
   const [accounts,setAccounts]=useState([]);
   const [pendingUsers, setPendingUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [legalReady,setLegalReady]=useState({});
+  const onLegalReady=(id,ready)=>setLegalReady(prev=>({...prev,[id]:ready}));
   const [processing, setProcessing] = useState(null);
   const [lastRefresh, setLastRefresh] = useState(new Date());
   const [manualEmail, setManualEmail] = useState('');
@@ -36,7 +39,7 @@ export default function TutorVerificationHub() {
   const [manualCreds, setManualCreds] = useState('');
   const [creating, setCreating] = useState(false);
   const loadData = useCallback(async () => {
-    setLoading(true);
+    setLoading(true);setLegalReady({});
     try {
       const {
         data: allProfiles,
@@ -76,7 +79,7 @@ export default function TutorVerificationHub() {
     try {
       const account=accounts.find(u=>u.id===tutor.user_id);
       const details=tutorApplication(account,tutor);
-      if(!details.canApprove) throw new Error('Application credentials or account link are incomplete.');
+      if(!details.canApprove||!legalReady[account?.id]) throw new Error('Application credentials or account link are incomplete.');
       const result = await approveAccount(account.id, details.category);
       toast.success(`Tutor approved. ${result.email.status === 'accepted' ? 'Email accepted by the provider.' : 'Email queued; delivery needs attention.'}`);
       setPendingProfiles(prev => prev.filter(t => t.id !== tutor.id));
@@ -269,6 +272,7 @@ export default function TutorVerificationHub() {
                         <p className="text-xs text-muted-foreground mt-0.5">{tutor.user_email}</p>
                         <div className="mt-2 space-y-1.5">
                           <TutorApplicationDetails account={account} profile={tutor}/>
+                          {account&&<TutorLegalEvidence key={account.id} account={account} onReady={onLegalReady}/>}
                           {tutor.qualifications && Array.isArray(tutor.qualifications) && <div className="flex items-start gap-2">
                               <span className="text-xs font-medium flex-shrink-0">Credentials:</span>
                               <span className="text-xs text-muted-foreground">{tutor.qualifications.join(', ')}</span>
@@ -285,7 +289,7 @@ export default function TutorVerificationHub() {
                         {isLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />}
                         Reject
                       </Button>
-                      <Button size="sm" className="flex-1 text-xs gap-1 bg-green-600 hover:bg-green-700 text-white" disabled={!!processing||!details.canApprove} onClick={() => handleVerify(tutor)}>
+                      <Button size="sm" className="flex-1 text-xs gap-1 bg-green-600 hover:bg-green-700 text-white" disabled={!!processing||!details.canApprove||!legalReady[account?.id]} onClick={() => handleVerify(tutor)}>
                         {isLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
                         Approve profile &amp; notify
                       </Button>
