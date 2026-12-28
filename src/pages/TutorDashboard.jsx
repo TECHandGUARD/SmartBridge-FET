@@ -35,6 +35,8 @@ import ChatInbox from '@/components/tutor/ChatInbox';
 import BookingRequests from '@/components/tutor/BookingRequests';
 import TutorReviews from '@/components/tutor/TutorReviews';
 import TutorProfileEditor from '@/components/tutor/TutorProfileEditor';
+import TutorNameSetup from '@/components/tutor/TutorNameSetup';
+import {splitTutorName} from '@/lib/tutor-application';
 import TutorEmailPreferences from '@/components/tutor/TutorEmailPreferences';
 import TutorVerificationBadge from '@/components/tutor/TutorVerificationBadge';
 import SimulationLab from '@/components/simulations/SimulationLab';
@@ -261,7 +263,9 @@ function TutorWorkspace({user,checkUser}) {
   }
 
   const hourlyRate = parseTutorRate(profile?.session_price_per_hour ?? profile?.hourly_rate);
+  const savedName=splitTutorName(user?.full_name,user?.email);
   const missingFields = [
+    (!savedName.first||!savedName.surname)&&'first name and surname',
     !safePublicUrl(profile?.avatar_url) && 'profile photo',
     !profile?.bio?.trim() && 'bio',
     !profile?.subjects?.some(subject => subject?.trim()) && 'teaching subject',
@@ -384,6 +388,7 @@ function TutorWorkspace({user,checkUser}) {
         {/* My Reviews + Profile Editor */}
         {activeSection === 'reviews' && (
           <div className="mb-6 space-y-4">
+            {profile&&<TutorNameSetup user={user} onSaved={async()=>{if(!await checkUser())throw Error('Account refresh failed');await loadProfile();}}/>}
             {profile && <TutorProfileEditor profile={profile} user={user} onProfileUpdate={updateProfile} />}
             <TutorReviews tutorEmail={user?.email} />
             <TutorEmailPreferences user={user} />

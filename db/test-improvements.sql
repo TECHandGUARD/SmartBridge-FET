@@ -8,6 +8,8 @@ insert into auth.users(id,email,raw_user_meta_data) values
  ('00000000-0000-4000-8000-000000002014','improve-other@example.invalid','{}');
 update public.users set role='admin',onboarding_complete=true where id='00000000-0000-4000-8000-000000002013';
 set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002012","role":"authenticated"}',true);
+select public.complete_onboarding('student_tutor','','Synthetic University','SYNTHETIC-2026',true,true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002013","role":"authenticated"}',true);
 select public.approve_account('00000000-0000-4000-8000-000000002012','student_tutor');
 select public.approve_account('00000000-0000-4000-8000-000000002012','student_tutor');
