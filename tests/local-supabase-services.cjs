@@ -23,7 +23,7 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
   assert.ok(signup.session,'Local signup must create a session');
   const profile=ok(await client.from('users').select('role,is_super_admin').eq('id',signup.user.id).single());
   assert.equal(profile.role,'user');assert.equal(profile.is_super_admin,false);
-  ok(await client.rpc('complete_onboarding',{requested_role:role,sace_number:role==='sace_tutor'?'TEST-SACE':'',policy_accepted:true,tutor_agreement_accepted:role==='sace_tutor'}));
+  ok(await client.rpc('complete_onboarding',{requested_role:role,sace_number:role==='sace_tutor'?'TEST-SACE':'',university_name:role==='student_tutor'?'Synthetic University':'',student_number:role==='student_tutor'?'SYNTHETIC-123':'',policy_accepted:true,tutor_agreement_accepted:['sace_tutor','student_tutor'].includes(role)}));
   return {client,id:signup.user.id,email,token:signup.session.access_token};}
  const student=await account('student'),other=await account('student'),parent=await account('parent'),tutor=await account('sace_tutor');
  const studyProfile={grade:'Grade 11',subjects:['math','phsc']};
@@ -536,12 +536,19 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  assert.ok((await student.client.storage.from('application_documents').download(file)).error);
  console.log('PASS: real private binary upload/download/replacement/deletion and cross-account denial');
  // This approval exercises the actual administrator RPC, not a service-role impersonation.
- const moderator=await account('student'),newTutor=await account('student');
+ const moderator=await account('student'),newTutor=await account('student_tutor');
  ok(await admin.from('users').update({role:'admin'}).eq('id',moderator.id));
+ assert.ok((await moderator.client.rpc('approve_account',{target_id:student.id,approved_role:'student_tutor'})).error);
+ assert.ok((await moderator.client.rpc('approve_account',{target_id:newTutor.id,approved_role:'sace_tutor'})).error);
+ assert.ok((await student.client.rpc('save_tutor_name',{p_first:'Synthetic',p_surname:'Student'})).error);
  const approval=ok(await moderator.client.rpc('approve_account',{target_id:newTutor.id,approved_role:'student_tutor'}));
  assert.equal(ok(await moderator.client.rpc('approve_account',{target_id:newTutor.id,approved_role:'student_tutor'})).notification_id,approval.notification_id);
  assert.equal(ok(await newTutor.client.from('tutor_profiles').select('user_id,is_verified').eq('user_id',newTutor.id).single()).is_verified,true);
  assert.deepEqual(ok(await other.client.from('action_notifications').select('id').eq('id',approval.notification_id)),[]);
+ assert.equal(ok(await newTutor.client.rpc('save_tutor_name',{p_first:'Synthetic',p_surname:'Tutor Example'})),'Synthetic Tutor Example');
+ assert.equal(ok(await newTutor.client.from('users').select('full_name').eq('id',newTutor.id).single()).full_name,'Synthetic Tutor Example');
+ assert.equal(ok(await newTutor.client.from('tutor_profiles').select('full_name,is_verified').eq('user_id',newTutor.id).single()).full_name,'Synthetic Tutor Example');
+ assert.ok((await newTutor.client.rpc('save_tutor_name',{p_first:'',p_surname:'Tutor'})).error);
  const professionalFile=newTutor.id+'/'+randomUUID()+'.png';
  const picture=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9AAAAABJRU5ErkJggg==','base64');
  ok(await newTutor.client.storage.from('tutor-profile-media').upload(professionalFile,picture,{contentType:'image/png'}));
@@ -614,7 +621,7 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  // Fictional local service only: same-role profile verification loss and scoped Realtime.
  // Use the established disposable Auth workflow, localhost guard and SDK listener.
  // Earlier tests intentionally deactivate the original tutor; preserve that denial.
- const controlTutor=await account('student');
+ const controlTutor=await account('student_tutor');
  ok(await moderator.client.rpc('approve_account',{target_id:controlTutor.id,approved_role:'student_tutor'}));
  const signalOk=(label,result)=>{if(result.error)throw new Error('Tutor signal fixture '+label+': '+result.error.message);return result.data;};
  const controlBefore=signalOk('control baseline',await controlTutor.client.from('tutor_profiles').select('id,is_verified').eq('user_id',controlTutor.id).single());
