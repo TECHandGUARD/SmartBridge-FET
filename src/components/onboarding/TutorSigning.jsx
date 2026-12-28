@@ -5,8 +5,8 @@ import {useAuth} from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-export async function downloadTutorSignedCopy(receiptId, stillCurrent=()=>true) {
-  if (!stillCurrent()) return;
+export async function downloadTutorSignedCopy(receiptId, stillCurrent) {
+  if (typeof stillCurrent!=='function'||!stillCurrent()) return;
   const { data, error } = await supabase.rpc('tutor_signed_copy', { receipt_id: receiptId });
   if (error || !data || data.receipt_id !== receiptId || typeof data.signed_copy !== 'string') throw new Error('Signed copy unavailable.');
   const bytes = new TextEncoder().encode(data.signed_copy);
