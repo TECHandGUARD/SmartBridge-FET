@@ -194,7 +194,7 @@ export default function TutorVerificationHub() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium">{u.full_name || '(No name)'}</p>
                     <p className="text-xs text-muted-foreground">{u.email}</p>
-                    <TutorApplicationDetails account={u}/>
+                    <TutorApplicationDetails account={u} profile={null}/>
                   </div>
                   <div className="text-right flex-shrink-0">
                     <Badge variant="outline" className="text-xs border-orange-300 text-orange-700">tutor_pending</Badge>
