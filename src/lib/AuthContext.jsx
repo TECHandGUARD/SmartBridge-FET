@@ -62,8 +62,10 @@ export const AuthProvider = ({ children }) => {
       throw error;
     }
   }, [transitionIdentity,purgeAccountCaches]);
-  const checkUser = useCallback(async () => {
-    setIsLoadingAuth(true);
+  const checkUser = useCallback(async (options = {}) => {
+    // Keep an already scoped onboarding form mounted during a name-only refresh.
+    // An identity change still clears account state immediately in hydrate/transitionIdentity.
+    if(options?.keepOnboardingMounted!==true) setIsLoadingAuth(true);
     const request = generation.current;
     try {
       const { data, error } = await withTimeout(supabase.auth.getUser());
@@ -99,9 +101,9 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     if (!user?.id) return;
     const channel = supabase.channel(`account-role-${user.id}`).on('postgres_changes',
-      { event: 'UPDATE', schema: 'public', table: 'users', filter: `id=eq.${user.id}`, select: ['id'] }, () => { checkUser(); }).subscribe();
+      { event: 'UPDATE', schema: 'public', table: 'users', filter: `id=eq.${user.id}`, select: ['id'] }, () => { checkUser({keepOnboardingMounted:user.onboarding_complete===false}); }).subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [user?.id, checkUser]);
+  }, [user?.id,user?.onboarding_complete, checkUser]);
   const signIn = async (email, password) => {
     const startingIdentity=authIdentity.current;let attemptedIdentity=startingIdentity;setIsLoadingAuth(true);
     try {
@@ -145,7 +147,9 @@ export const AuthProvider = ({ children }) => {
       if (!user?.id) throw new Error('Please sign in.');
       const { error } = await withTimeout(supabase.from('users').update(editableProfile(updates)).eq('id', user.id).select('id').single());
       if (error) throw error;
-      if (!await checkUser()) throw new Error('Profile saved, but could not refresh. Please retry.');
+      const nameOnlyOnboarding=user.onboarding_complete===false&&Object.keys(updates).length===1&&Object.hasOwn(updates,'full_name');
+      const refreshed=await checkUser({keepOnboardingMounted:nameOnlyOnboarding});
+      if (!refreshed||refreshed.id!==user.id||nameOnlyOnboarding&&refreshed.full_name!==updates.full_name) throw new Error('Profile saved, but could not refresh. Please retry.');
       return { success: true };
     } catch (error) { toast.error(error.message); return { success: false, error }; }
   };

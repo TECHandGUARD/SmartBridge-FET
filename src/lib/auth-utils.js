@@ -10,7 +10,7 @@ export function mergeProfile(authUser, profile) {
     grade: typeof study.grade === 'string' ? study.grade : undefined,
     subjects: Array.isArray(study.subjects) ? study.subjects.filter(value => typeof value === 'string').slice(0, 50) : [],
   } : undefined;
-  return { ...Object.fromEntries(ACCOUNT_PROFILE_COLUMNS.map(key => [key, profile[key]])), id: authUser.id, email: authUser.email,
+  return { ...Object.fromEntries(ACCOUNT_PROFILE_COLUMNS.map(key => [key, profile[key]])), id: authUser.id, email: authUser.email, full_name: profile.full_name,
     user_metadata: preference ? { learner_study_profile: preference } : {},
     role: profile.is_super_admin === true ? 'admin' : profile.role || 'user',
     is_super_admin: profile.is_super_admin === true,
