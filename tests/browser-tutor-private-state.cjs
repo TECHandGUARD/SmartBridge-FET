@@ -12,7 +12,7 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
   browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']}:{})});
   for(const width of [390,1440]){
    const ctx=await browser.newContext({viewport:{width,height:900},acceptDownloads:true});
-   const people=['FirstFictional','SecondFictional'].map((name,i)=>({id:'00000000-0000-4000-8000-00000000997'+(i+1),email:name+'@example.invalid',full_name:name+' Tutor',role:'student_tutor',is_active:true,onboarding_complete:true,is_super_admin:false}));
+   const people=['FirstFictional','SecondFictional'].map((name,i)=>({id:'00000000-0000-4000-8000-00000000997'+(i+1),email:name+'@example.invalid',full_name:name+' Tutor',role:'student_tutor',tutor_type:'student_tutor',is_active:true,onboarding_complete:true,is_super_admin:false}));
    const auth=people.map(p=>({id:p.id,email:p.email,user_metadata:{},aud:'authenticated',role:'authenticated'}));
    const sessions=auth.map(u=>({access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:u.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'fixture-only-'+u.id,expires_at:4102444800,expires_in:3600,token_type:'bearer',user:u}));
    let current=0,verified=[true,true],releaseProfile,releaseVerify,profileStarted=false,verifyStarted=false,holdSecond=false,verificationReads=0;
