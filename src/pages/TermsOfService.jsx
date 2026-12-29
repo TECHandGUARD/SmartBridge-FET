@@ -99,7 +99,7 @@ export default function TermsOfService() {
         <Link to="/about-tech-guard" className="inline-flex min-h-11 items-center rounded-xl border px-4 font-medium hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">About the company</Link>
       </nav>
 
-      {user?.id && ['tutor_pending','student_tutor','sace_tutor','tutor'].includes(user.role) && !isLoadingAuth && !authError && <TutorSignedRecords key={user.id} userId={user.id}/>}
+      {user?.id && user.is_active===true && !isLoadingAuth && !authError && <TutorSignedRecords key={user.id} userId={user.id}/>}
       <UpcomingLegalReferences />
       {loading && <p role="status" className="rounded-xl border p-5">Loading published documents…</p>}
       {error && <div role="alert" className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/5 p-5">
