@@ -1,7 +1,7 @@
 const {openTutorMenu}=require('./tutor-menu-helper.cjs');
 const { chromium }=require('playwright');
 const {spawn}=require('node:child_process');
-const assert=require('node:assert/strict');
+const assert=require('node:assert/strict');const {createHash}=require('node:crypto');const {readFileSync}=require('node:fs');
 (async()=>{
  const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort'],{env:{...process.env,VITE_SUPABASE_URL:'https://smartbridge-test.supabase.co',VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',VITE_SUPABASE_ANON_KEY:''},stdio:'ignore'});
  let browser;
@@ -20,7 +20,7 @@ const assert=require('node:assert/strict');
  const authUser={id:profile.id,email:profile.email,user_metadata:{full_name:profile.full_name},aud:'authenticated',role:'authenticated'};
  const session={access_token:'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test',refresh_token:'test-refresh',expires_at:4102444800,expires_in:3600,token_type:'bearer',user:authUser};
  let failResult=true, failBooking=true, failOnboarding=false;
- let signingMode='disabled',signedRole=null;const signatureCalls=[],planInterestWrites=[];
+ let signingMode='disabled',signedRole=null,failSignature=false,failRequirements=false;const signatureCalls=[],planInterestWrites=[],copyCalls=[];const fakeCopy='Synthetic signed copy for Test Learner only.';const fakeCopyHash=createHash('sha256').update(fakeCopy).digest('hex');
  let opportunitiesEnabled=true;
  let hasPremium=false;let examRows=[];const examWrites=[];
  let topicRows=[];let nbtProgress=null;let failNbtSave=true;
@@ -106,10 +106,11 @@ const assert=require('node:assert/strict');
     const object=accountRead&&wrongAccountProfile?{...profile,id:'foreign-profile',role:'admin',is_super_admin:true}:{...profile,communication_preferences:profile.communication_preferences??null};
     data=req.headers().accept?.includes('vnd.pgrst.object')?object:[object];
   }
-  if(url.pathname==='/rest/v1/rpc/tutor_signing_requirements'){const requested=req.postDataJSON().requested_role;data={mode:signingMode,documents:signingMode==='required'?[{doc_key:'indemnity_tutor',title:'Synthetic signing document',version:'fixture',document_sha256:'a'.repeat(64),content:'Synthetic limited-responsibility notice.',signed:signedRole===requested,receipt_id:signedRole===requested?'fixture-receipt':null,signed_at:'2026-12-28T18:00:00Z',signer_name:'Test Learner'}]:[]};}
-  if(url.pathname==='/rest/v1/rpc/tutor_sign_document'){signatureCalls.push(req.postDataJSON());signedRole=req.postDataJSON().requested_role;data='fixture-receipt';}
+  if(url.pathname==='/rest/v1/rpc/tutor_signing_requirements'){const requested=req.postDataJSON().requested_role??profile.tutor_type;if(failRequirements){failRequirements=false;status=503;data={message:'Fictional requirements unavailable'};}else data={mode:signingMode,documents:signingMode==='required'?[{doc_key:'indemnity_tutor',title:'Synthetic signing document',version:'fixture',document_sha256:'a'.repeat(64),content:'Synthetic limited-responsibility notice.',signed:signedRole===requested,receipt_id:signedRole===requested?'fixture-receipt':null,signed_at:'2026-12-28T18:00:00Z',signer_name:'Test Learner'}]:[]};}
+  if(url.pathname==='/rest/v1/rpc/tutor_sign_document'){const body=req.postDataJSON();signatureCalls.push(body);if(failSignature){failSignature=false;status=503;data={message:'Fictional signature unavailable'};}else{signedRole=body.requested_role??profile.tutor_type;data='fixture-receipt';}}
+  if(url.pathname==='/rest/v1/rpc/tutor_signed_copy'){copyCalls.push(req.postDataJSON());data={receipt_id:'fixture-receipt',signed_copy:fakeCopy,copy_sha256:fakeCopyHash};}
   if(url.pathname==='/rest/v1/rpc/tutor_signing_receipts')data={mode:signingMode,receipts:[]};
-  if(url.pathname==='/rest/v1/rpc/complete_onboarding') {if(failOnboarding){failOnboarding=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Setup temporarily unavailable. Please retry.'})});return;}writes.push(req.postDataJSON());const chosen=req.postDataJSON().requested_role;profile={...profile,role:chosen.includes('tutor')?'tutor_pending':chosen,onboarding_complete:true};data=profile;}
+  if(url.pathname==='/rest/v1/rpc/complete_onboarding') {if(failOnboarding){failOnboarding=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Setup temporarily unavailable. Please retry.'})});return;}writes.push(req.postDataJSON());const chosen=req.postDataJSON().requested_role;profile={...profile,role:chosen.includes('tutor')?'tutor_pending':chosen,tutor_type:chosen.includes('tutor')?chosen:null,onboarding_complete:true};data=profile;}
   if(url.pathname==='/rest/v1/quizzes') data=[{id:'quiz-1',title:'Test Quiz',subject:'Mathematics',grade:'Grade 12',questions:[{question:'Test question?',options:['A','B','C','D'],correct_index:0,explanation:'Test explanation'}]}];
   if(url.pathname==='/rest/v1/quiz_results' && req.method()==='POST') { const body=req.postDataJSON();writes.push(body); if(failResult){failResult=false;status=403;data={message:'Test save failure',code:'42501'};}else data={...body,id:'result-1'}; }
   if(url.pathname==='/rest/v1/tutor_profiles') data=['sace_tutor','tutor'].includes(profile.role) ? (url.searchParams.get('select')==='is_verified'?{is_verified:true}:{id:'synthetic-tutor-profile',user_id:profile.id,is_verified:true,subjects:['Mathematics'],bio:'Fixture tutor',hourly_rate:100}) : null;
@@ -550,12 +551,15 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
    await page.getByLabel('Place of signing').fill('Cape Town');
    await page.getByRole('checkbox',{name:/I am 18 or older/}).check();
    await page.getByRole('checkbox',{name:/I specifically read/}).check();
+   const signButton=page.getByRole('button',{name:'Sign document electronically'});
+   assert.ok(await signButton.isDisabled(),'Signature intent is required');
    await page.getByRole('checkbox',{name:/I intend my typed name/}).check();
-   await page.getByRole('button',{name:'Sign document electronically'}).click();
+   failSignature=true;await signButton.click();await page.getByRole('alert').filter({hasText:'Fictional signature unavailable'}).waitFor();assert.ok(await submit.isDisabled());
+   await signButton.click();
    await page.getByRole('status').filter({hasText:'Electronically signed'}).waitFor();
-   assert.equal(signatureCalls.length,1);assert.equal(signatureCalls[0].expected_version,'fixture');
+   assert.equal(signatureCalls.length,2);assert.deepEqual(signatureCalls[1],{requested_role:'student_tutor',document_key:'indemnity_tutor',expected_version:'fixture',expected_sha256:'a'.repeat(64),typed_name:'Test Learner',signing_place:'Cape Town',adult_self:true,notice_read:true,intend_to_sign:true});
    assert.equal(await submit.isEnabled(),true,'Verified signature unlocks submission');
-   await page.getByRole('button',{name:'Download signed copy'}).waitFor();
+   const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download signed copy'}).click();assert.equal(readFileSync(await (await download).path(),'utf8'),fakeCopy);assert.deepEqual(copyCalls,[{receipt_id:'fixture-receipt'}]);
   }
   await page.screenshot({path:'/tmp/smartbridge-'+role+'-review.png',fullPage:true});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Setup must fit phone width');
@@ -582,6 +586,18 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
   }
   console.log('PASS: '+role+' mobile setup, review and role destination');
  }
+ // Separate pre-cutover pending applicant, no prior receipt and no role change on signing.
+ profile={...profile,role:'tutor_pending',tutor_type:'student_tutor',onboarding_complete:true,is_verified:false};signedRole=null;signingMode='required';failRequirements=true;
+ const beforePendingWrites=writes.length;const beforePendingSignatures=signatureCalls.length;
+ await page.goto('http://127.0.0.1:5173/tutor-dashboard');await page.getByRole('heading',{name:'Tutor verification pending',exact:true}).waitFor();
+ await page.getByRole('alert').filter({hasText:'Signing requirements could not be confirmed'}).waitFor();await page.getByRole('button',{name:'Retry signing requirements'}).click();
+ await page.getByRole('heading',{name:'Required electronic signatures'}).waitFor();
+ await page.getByLabel('Full name, exactly as on your account').fill('Test Learner');await page.getByLabel('Place of signing').fill('Cape Town');
+ await page.getByRole('checkbox',{name:/I am 18 or older/}).check();await page.getByRole('checkbox',{name:/I specifically read/}).check();await page.getByRole('checkbox',{name:/I intend my typed name/}).check();
+ await page.getByRole('button',{name:'Sign document electronically'}).click();await page.getByRole('status').filter({hasText:'Electronically signed'}).waitFor();
+ assert.equal(signatureCalls.length,beforePendingSignatures+1);assert.equal(signatureCalls.at(-1).requested_role,null);assert.equal(writes.length,beforePendingWrites);assert.equal(profile.role,'tutor_pending');await page.getByRole('heading',{name:'Tutor verification pending',exact:true}).waitFor();
+ const pendingDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Download signed copy'}).click();assert.equal(readFileSync(await (await pendingDownload).path(),'utf8'),fakeCopy);
+ console.log('PASS: synthetic pre-cutover pending signature retry, download, and no autoapproval'); signingMode='disabled';
  profile={...profile,role:'sace_tutor',onboarding_complete:true};
  await page.goto('http://127.0.0.1:5173/tutor-dashboard?section=bookings');
  await page.getByRole('heading',{level:1,name:'Booking Requests',exact:true}).waitFor();
