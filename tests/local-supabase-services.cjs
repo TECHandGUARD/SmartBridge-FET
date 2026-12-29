@@ -18,7 +18,7 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  const originalMigration=fs.readFileSync(isolatedMigration,'utf8');
  const manifestHashes=originalMigration.match(/when '[^']+' then '[a-f0-9]{64}'/g);
  assert.equal(manifestHashes.length,5,'Exact release manifest must have five hashes');
- fs.writeFileSync(isolatedMigration,originalMigration.replace(/(when '[^']+' then ')[a-f0-9]{64}(')/g,'$1'+fixtureHash+'$2'));
+ fs.writeFileSync(isolatedMigration,originalMigration.replace(/(when '[^']+' then ')[a-f0-9]{64}(')/g,(match,before,after)=>before+fixtureHash+after));
  const config=path.join(root,'supabase/config.toml');
  fs.appendFileSync(config,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
  await command(['start','--exclude','studio,imgproxy,postgres-meta,logflare,vector,supavisor']);
