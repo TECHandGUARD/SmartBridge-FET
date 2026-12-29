@@ -17,7 +17,7 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
    const sessions=auth.map(u=>({access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:u.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'fixture-only-'+u.id,expires_at:4102444800,expires_in:3600,token_type:'bearer',user:u}));
    let current=0,verified=[true,true],releaseProfile,releaseVerify,profileStarted=false,verifyStarted=false,holdSecond=false,verificationReads=0;
    let profileHold=new Promise(r=>{releaseProfile=r}),verifyHold=new Promise(r=>{releaseVerify=r});
-   const errors=[],writes=[],bodies=[],external=[],requestMetadata=[],diagnostics=[];let phase='initial';
+   const signingReads=[],errors=[],writes=[],bodies=[],external=[],requestMetadata=[],diagnostics=[];let phase='initial';
    await ctx.addInitScript(s=>localStorage.setItem('sb-smartbridge-test-auth-token',JSON.stringify(s)),sessions[0]);
    await ctx.routeWebSocket('**/realtime/**',ws=>ws.close());
    await ctx.route('**/*',r=>{if(['127.0.0.1',fixtureHost].includes(new URL(r.request().url()).hostname))return r.continue();external.push(r.request().url());return r.abort();});
@@ -41,7 +41,13 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
     }
     if(url.pathname.endsWith('/rpc/get_staff_access'))data=null;
     const rpc=url.pathname.split('/rpc/')[1];
-    if(['PUT','PATCH','DELETE'].includes(req.method())||req.method()==='POST'&&url.pathname!=='/auth/v1/token'&&!readRpcs.has(rpc)){
+    if(rpc==='tutor_signing_requirements'&&req.method()==='POST'){
+     const payload=JSON.parse(req.postData()||'{}');
+     const permitted=phase==='pending-verification'&&index===0&&people[index].role==='tutor_pending'&&people[index].onboarding_complete&&verified[index]===false&&payload.requested_role===null;
+     assert.ok(permitted,'Unexpected signing read outside pending current-account phase');
+     signingReads.push({phase,index});data={mode:'disabled',documents:[]};
+    }
+    if(['PUT','PATCH','DELETE'].includes(req.method())||req.method()==='POST'&&url.pathname!=='/auth/v1/token'&&!readRpcs.has(rpc)&&rpc!=='tutor_signing_requirements'){
      writes.push(url.pathname);if(rpc==='report_client_event'){let code='unknown';try{const value=JSON.parse(req.postData()||'{}').event_code;if(['render_error','unhandled_rejection','request_error'].includes(value))code=value;}catch{}diagnostics.push({phase,event:code});}status=405;data={message:'Read-only synthetic fixture'};
     }
     await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)}).catch(()=>{});
@@ -84,7 +90,7 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
    people[0].role='student_tutor';const beforeRetry=verificationReads;await page.getByRole('button',{name:'Check verification'}).click();
    for(let i=0;i<100&&verificationReads===beforeRetry;i++)await new Promise(r=>setTimeout(r,50));assert.ok(verificationReads>beforeRetry);await page.getByRole('heading',{name:'Tutor verification pending',exact:true}).waitFor();assert.equal(await priorities.count(),0);
    phase='reverification';verified[0]=true;await page.getByRole('button',{name:'Check verification'}).click();await priorities.waitFor();await blankAll();
-   assert.equal(await page.evaluate(text=>JSON.stringify({...localStorage,...sessionStorage}).includes(text),canary),false);assert.ok(!bodies.some(b=>b.includes(canary)));assert.ok(!requestMetadata.some(m=>m.includes(canary)));assert.deepEqual(writes,[],JSON.stringify(diagnostics));assert.deepEqual(errors,[]);assert.ok(external.every(u=>['fonts.googleapis.com','fonts.gstatic.com'].includes(new URL(u).hostname)),JSON.stringify(external));await ctx.close();console.log('PASS',width,'private tutor state account switch, verified/pending recovery, read-only fictional fixture');
+   assert.equal(await page.evaluate(text=>JSON.stringify({...localStorage,...sessionStorage}).includes(text),canary),false);assert.ok(!bodies.some(b=>b.includes(canary)));assert.ok(!requestMetadata.some(m=>m.includes(canary)));assert.ok(signingReads.length>0,'Pending screen must check signing requirements');assert.deepEqual(writes,[],JSON.stringify(diagnostics));assert.deepEqual(errors,[]);assert.ok(external.every(u=>['fonts.googleapis.com','fonts.gstatic.com'].includes(new URL(u).hostname)),JSON.stringify(external));await ctx.close();console.log('PASS',width,'private tutor state account switch, verified/pending recovery, read-only fictional fixture');
   }
  }finally{await browser?.close();server.kill('SIGTERM');}
 })().catch(e=>{console.error(e);process.exitCode=1;});
