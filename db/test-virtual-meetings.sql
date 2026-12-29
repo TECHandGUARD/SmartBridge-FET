@@ -6,7 +6,7 @@ insert into auth.users(id,email) values
 ('00000000-0000-4000-8000-000000007603','meeting-parent@example.invalid'),
 ('00000000-0000-4000-8000-000000007604','meeting-peer@example.invalid'),
 ('00000000-0000-4000-8000-000000007605','meeting-student@example.invalid');
-update public.users set role=case right(id::text,1) when '1' then 'admin' when '3' then 'parent' when '5' then 'student' else 'sace_tutor' end,is_active=true,onboarding_complete=true where id::text like '%00000000760_';
+update public.users set full_name='Synthetic Fixture',role=case right(id::text,1) when '1' then 'admin' when '3' then 'parent' when '5' then 'student' else 'sace_tutor' end,is_active=true,onboarding_complete=true where id::text like '%00000000760_';
 insert into public.tutor_profiles(user_id,user_email,full_name,is_verified,is_active) values
 ('00000000-0000-4000-8000-000000007602','meeting-tutor@example.invalid','Meeting Tutor',true,true),
 ('00000000-0000-4000-8000-000000007604','meeting-peer@example.invalid','Meeting Peer',true,true);

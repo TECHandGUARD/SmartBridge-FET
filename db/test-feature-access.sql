@@ -5,7 +5,7 @@ insert into auth.users(id,email) values
  ('00000000-0000-4000-8000-000000001173','flag-pending@example.invalid'),
  ('00000000-0000-4000-8000-000000001174','flag-disabled@example.invalid'),
  ('00000000-0000-4000-8000-000000001175','flag-admin@example.invalid');
-update public.users set role=case right(id::text,1) when '1' then 'sace_tutor'
+update public.users set full_name='Synthetic Fixture',role=case right(id::text,1) when '1' then 'sace_tutor'
  when '2' then 'student' when '3' then 'tutor_pending' when '4' then 'student_tutor' else 'admin' end,
  is_active=right(id::text,1)<>'4',onboarding_complete=true,
  trial_started_at=case when right(id::text,1)='1' then now()-interval '4 days' else now() end

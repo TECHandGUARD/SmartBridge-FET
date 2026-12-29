@@ -6,8 +6,8 @@ insert into auth.users(id,email,raw_user_meta_data) values
  ('00000000-0000-4000-8000-000000009002','legal-tutor@example.invalid','{}'),
  ('00000000-0000-4000-8000-000000009003','legal-owner@example.invalid','{}'),
  ('00000000-0000-4000-8000-000000009004','legal-other@example.invalid','{}');
-update public.users set role='admin',is_active=true,onboarding_complete=true where id='00000000-0000-4000-8000-000000009001';
-update public.users set role='student_tutor',is_active=true,onboarding_complete=true where id='00000000-0000-4000-8000-000000009002';
+update public.users set full_name='Synthetic Fixture',role='admin',is_active=true,onboarding_complete=true where id='00000000-0000-4000-8000-000000009001';
+update public.users set full_name='Synthetic Tutor',role='student_tutor',is_active=true,onboarding_complete=true where id='00000000-0000-4000-8000-000000009002';
 update public.users set role='student',is_active=true,onboarding_complete=true where id in ('00000000-0000-4000-8000-000000009003','00000000-0000-4000-8000-000000009004');
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000009001","role":"authenticated"}',true);

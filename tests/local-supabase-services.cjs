@@ -30,7 +30,7 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
   assert.ok(signup.session,'Local signup must create a session');
   const profile=ok(await client.from('users').select('role,is_super_admin').eq('id',signup.user.id).single());
   assert.equal(profile.role,'user');assert.equal(profile.is_super_admin,false);
-  ok(await client.rpc('complete_onboarding',{requested_role:role,sace_number:role==='sace_tutor'?'TEST-SACE':'',policy_accepted:true,tutor_agreement_accepted:role==='sace_tutor'}));
+  ok(await client.rpc('complete_onboarding',{requested_role:role,sace_number:role==='sace_tutor'?'TEST-SACE':'',university_name:role==='student_tutor'?'Synthetic University':'',student_number:role==='student_tutor'?'SYNTHETIC-123':'',policy_accepted:true,tutor_agreement_accepted:['sace_tutor','student_tutor'].includes(role)}));
   return {client,id:signup.user.id,email,token:signup.session.access_token};}
  const student=await account('student'),other=await account('student'),parent=await account('parent'),tutor=await account('sace_tutor');
  const studyProfile={grade:'Grade 11',subjects:['math','phsc']};
@@ -572,12 +572,56 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  assert.ok((await student.client.storage.from('application_documents').download(file)).error);
  console.log('PASS: real private binary upload/download/replacement/deletion and cross-account denial');
  // This approval exercises the actual administrator RPC, not a service-role impersonation.
- const moderator=await account('student'),newTutor=await account('student');
+ const moderator=await account('student'),newTutor=await account('student_tutor');
  ok(await admin.from('users').update({role:'admin'}).eq('id',moderator.id));
+ assert.ok((await moderator.client.rpc('approve_account',{target_id:student.id,approved_role:'student_tutor'})).error);
+ assert.ok((await moderator.client.rpc('approve_account',{target_id:newTutor.id,approved_role:'sace_tutor'})).error);
+ assert.ok((await student.client.rpc('save_tutor_name',{p_first:'Synthetic',p_surname:'Student'})).error);
+ // Only active administrator can inspect selected tutor's onboarding and document evidence.
+ const legalEvidence=ok(await moderator.client.rpc('tutor_application_legal_evidence',{p_user:newTutor.id}));
+ assert.equal(legalEvidence.user_id,newTutor.id);assert.equal(legalEvidence.native_signing_active,false);
+ assert.deepEqual(legalEvidence.consents.map(x=>x.consent_type).sort(),['privacy_and_terms','tutor_service_agreement']);
+ assert.ok(legalEvidence.consents.every(x=>x.consent_given===true&&x.consent_date));
+ assert.equal(legalEvidence.consents.find(x=>x.consent_type==='tutor_service_agreement').version,'1.0.0');
+ assert.ok(!JSON.stringify(legalEvidence).includes('ip_address')&&!JSON.stringify(legalEvidence).includes('user_agent'));
+ assert.equal(legalEvidence.documents.length,8);
+ assert.ok(legalEvidence.documents.every(x=>!x.current_acceptance));
+ assert.ok((await student.client.rpc('tutor_application_legal_evidence',{p_user:newTutor.id})).error);
+ assert.ok((await newTutor.client.rpc('tutor_application_legal_evidence',{p_user:newTutor.id})).error);
+ assert.ok((await moderator.client.rpc('tutor_application_legal_evidence',{p_user:student.id})).error);
+ const noConsentTutor=await account('student_tutor');
+ ok(await admin.from('user_consents').delete().eq('user_id',noConsentTutor.id));
+ assert.deepEqual(ok(await moderator.client.rpc('tutor_application_legal_evidence',{p_user:noConsentTutor.id})).consents,[]);
+ assert.ok((await moderator.client.rpc('approve_account',{target_id:noConsentTutor.id,approved_role:'student_tutor'})).error);
  const approval=ok(await moderator.client.rpc('approve_account',{target_id:newTutor.id,approved_role:'student_tutor'}));
  assert.equal(ok(await moderator.client.rpc('approve_account',{target_id:newTutor.id,approved_role:'student_tutor'})).notification_id,approval.notification_id);
  assert.equal(ok(await newTutor.client.from('tutor_profiles').select('user_id,is_verified').eq('user_id',newTutor.id).single()).is_verified,true);
  assert.deepEqual(ok(await other.client.from('action_notifications').select('id').eq('id',approval.notification_id)),[]);
+ assert.equal(ok(await newTutor.client.rpc('save_tutor_name',{p_first:'Synthetic',p_surname:'Tutor Example'})).status,'pending_review');
+ assert.notEqual(ok(await newTutor.client.from('users').select('full_name').eq('id',newTutor.id).single()).full_name,'Synthetic Tutor Example');
+ assert.ok((await student.client.rpc('tutor_name_review_queue')).error);
+ assert.ok((await newTutor.client.from('users').update({full_name:'Unreviewed'}).eq('id',newTutor.id)).error);
+ const pendingName=ok(await newTutor.client.rpc('own_tutor_name_request'));
+ assert.equal(pendingName.requested_name,'Synthetic Tutor Example');assert.ok(pendingName.requested_at);
+ assert.ok((await student.client.rpc('own_tutor_name_request')).error);
+ assert.equal(ok(await pendingTutor.client.rpc('own_tutor_name_request')),null);
+ const decision={p_user:newTutor.id,p_expected:'Synthetic Tutor Example',p_requested_at:pendingName.requested_at,p_approve:true,p_reason:'Synthetic credential identity match'};
+ assert.ok((await newTutor.client.rpc('review_tutor_name',decision)).error);
+ assert.ok((await moderator.client.rpc('review_tutor_name',{...decision,p_requested_at:'2000-01-01T00:00:00Z'})).error);
+ assert.ok((await moderator.client.rpc('review_tutor_name',{...decision,p_reason:''})).error);
+ assert.equal(ok(await moderator.client.rpc('review_tutor_name',decision)),true);
+ assert.equal(ok(await newTutor.client.rpc('own_tutor_name_request')),null);
+ const history=ok(await moderator.client.rpc('tutor_name_decision_history',{p_user:newTutor.id}));
+ assert.equal(history.length,1);assert.equal(history[0].reviewer_id,moderator.id);assert.equal(history[0].requested_name,'Synthetic Tutor Example');assert.equal(history[0].approved,true);assert.ok(history[0].requested_at&&history[0].decided_at);
+ assert.ok((await newTutor.client.rpc('tutor_name_decision_history',{p_user:newTutor.id})).error);
+ assert.equal(ok(await newTutor.client.rpc('save_tutor_name',{p_first:'Rejected',p_surname:'Example'})).status,'pending_review');
+ const rejectedPending=ok(await newTutor.client.rpc('own_tutor_name_request'));
+ assert.equal(ok(await moderator.client.rpc('review_tutor_name',{...decision,p_expected:'Rejected Example',p_requested_at:rejectedPending.requested_at,p_approve:false,p_reason:'Synthetic identity did not match'})),true);
+ assert.equal(ok(await newTutor.client.rpc('own_tutor_name_request')),null);
+ assert.equal(ok(await moderator.client.rpc('tutor_name_decision_history',{p_user:newTutor.id})).filter(x=>x.approved===false).length,1);
+ assert.equal(ok(await newTutor.client.from('users').select('full_name').eq('id',newTutor.id).single()).full_name,'Synthetic Tutor Example');
+ assert.equal(ok(await newTutor.client.from('tutor_profiles').select('full_name,is_verified').eq('user_id',newTutor.id).single()).full_name,'Synthetic Tutor Example');
+ assert.ok((await newTutor.client.rpc('save_tutor_name',{p_first:'',p_surname:'Tutor'})).error);
  const professionalFile=newTutor.id+'/'+randomUUID()+'.png';
  const picture=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9AAAAABJRU5ErkJggg==','base64');
  ok(await newTutor.client.storage.from('tutor-profile-media').upload(professionalFile,picture,{contentType:'image/png'}));
@@ -585,6 +629,27 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  const professionalUrl=newTutor.client.storage.from('tutor-profile-media').getPublicUrl(professionalFile).data.publicUrl;localOnly(professionalUrl);
  ok(await newTutor.client.from('tutor_profiles').update({bio:'Verified local profile edit',avatar_url:professionalUrl.replace(/^http:/, 'https:'),subjects:['Mathematics'],hourly_rate:0}).eq('user_id',newTutor.id));
  assert.equal(ok(await student.client.from('tutor_directory').select('bio').eq('user_id',newTutor.id).single()).bio,'Verified local profile edit');
+
+ // Legacy approved tutor with an incomplete credential record: document current listing behaviour and a reversible hold.
+ // This deliberately does not migrate, revoke, or change any real account.
+ const legacyTutor=await account('student_tutor');
+ ok(await admin.from('users').update({role:'student_tutor',is_verified:true,tutor_type:null,university:null,student_number:null}).eq('id',legacyTutor.id));
+ const legacyProfile=ok(await admin.from('tutor_profiles').update({is_verified:true,is_active:true,bio:'Synthetic legacy approved tutor',avatar_url:professionalUrl.replace(/^http:/,'https:'),subjects:['Mathematics'],hourly_rate:0}).eq('user_id',legacyTutor.id).select('id').single());
+ assert.deepEqual(ok(await student.client.from('tutor_directory').select('user_id,full_name').eq('user_id',legacyTutor.id)).map(x=>x.user_id),[legacyTutor.id]);
+ assert.deepEqual(ok(await student.client.rpc('public_tutors',{p_id:legacyProfile.id})).map(x=>x.id),[legacyProfile.id]);
+ // New approval logic cannot reconfirm a legacy application missing category/credentials.
+ assert.ok((await moderator.client.rpc('approve_account',{target_id:legacyTutor.id,approved_role:'student_tutor'})).error);
+ assert.equal(ok(await legacyTutor.client.rpc('save_tutor_name',{p_first:'Legacy',p_surname:'Correction'})).status,'pending_review');
+ assert.notEqual(ok(await legacyTutor.client.from('users').select('full_name').eq('id',legacyTutor.id).single()).full_name,'Legacy Correction');
+ // Simulate an explicit authorised administrator hold on tutor verification (account stays active).
+ ok(await admin.from('tutor_profiles').update({is_verified:false}).eq('user_id',legacyTutor.id));
+ assert.deepEqual(ok(await student.client.from('tutor_directory').select('user_id').eq('user_id',legacyTutor.id)),[]);
+ assert.deepEqual(ok(await student.client.rpc('public_tutors',{p_id:legacyProfile.id})),[]);
+ assert.equal(ok(await legacyTutor.client.from('users').select('is_active,role').eq('id',legacyTutor.id).single()).is_active,true);
+ assert.ok((await legacyTutor.client.from('tutor_profiles').update({is_verified:true}).eq('user_id',legacyTutor.id)).error);
+ // Restore only the disposable test fixture to prove reversibility; never implicitly restore an actual applicant.
+ ok(await admin.from('tutor_profiles').update({is_verified:true}).eq('user_id',legacyTutor.id));
+ assert.deepEqual(ok(await student.client.rpc('public_tutors',{p_id:legacyProfile.id})).map(x=>x.id),[legacyProfile.id]);
  ok(await newTutor.client.storage.from('tutor-profile-media').remove([professionalFile]));
  const cancelled=ok(await student.client.rpc('cancel_booking',{booking_id:booking.id,cancellation_message:'I am cancelling; please rearrange your day.'}));
  assert.equal(cancelled.refund_eligibility,'no_payment');assert.equal(Number(sponsoredCancellation.refundable_amount),0);
@@ -650,7 +715,7 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  // Fictional local service only: same-role profile verification loss and scoped Realtime.
  // Use the established disposable Auth workflow, localhost guard and SDK listener.
  // Earlier tests intentionally deactivate the original tutor; preserve that denial.
- const controlTutor=await account('student');
+ const controlTutor=await account('student_tutor');
  ok(await moderator.client.rpc('approve_account',{target_id:controlTutor.id,approved_role:'student_tutor'}));
  const signalOk=(label,result)=>{if(result.error)throw new Error('Tutor signal fixture '+label+': '+result.error.message);return result.data;};
  const controlBefore=signalOk('control baseline',await controlTutor.client.from('tutor_profiles').select('id,is_verified').eq('user_id',controlTutor.id).single());
