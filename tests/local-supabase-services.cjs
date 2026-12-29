@@ -85,8 +85,13 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
   .find(row=>row.feature_key==='opportunities')?.is_enabled;
  const upcomingFixture=Buffer.from('%PDF-1.4\nSynthetic reference only\n%%EOF');
  const upcomingKeys=['terms_parent','guardian_consent','indemnity_parent','indemnity_student','indemnity_tutor'];
- const upcomingRows=upcomingKeys.map(doc_key=>({doc_key,version:'2.2',title:'Synthetic upcoming '+doc_key,publication_date:'2026-12-29',pdf_base64:upcomingFixture.toString('base64'),sha256:require('node:crypto').createHash('sha256').update(upcomingFixture).digest('hex')}));
- ok(await admin.from('legal_documents').update({is_published:true}).in('doc_key',[...upcomingKeys,'privacy_student','privacy_service_addendum','terms_service','refund_policy']));
+ const upcomingRows=upcomingKeys.map(doc_key=>({doc_key,version:'2.2',title:'Synthetic upcoming '+doc_key,publication_date:'2020-01-01',pdf_base64:upcomingFixture.toString('base64'),sha256:require('node:crypto').createHash('sha256').update(upcomingFixture).digest('hex')}));
+ const fixtureCatalogue=[...upcomingKeys,'privacy_student','privacy_service_addendum','terms_service','refund_policy'];
+ const audienceFor=key=>key==='indemnity_tutor'?'tutor':key==='indemnity_student'?'student':upcomingKeys.includes(key)?'parent':'public';
+ for(const doc_key of fixtureCatalogue)ok(await admin.from('legal_documents').update({is_published:true,audience:audienceFor(doc_key),contains_personal_information:false}).eq('doc_key',doc_key));
+ const catalogCheck=ok(await admin.from('legal_documents').select('doc_key,audience,is_published,contains_personal_information').in('doc_key',fixtureCatalogue));
+ assert.equal(catalogCheck.length,9,'Synthetic catalogue must contain nine required rows');
+ assert.ok(catalogCheck.every(d=>d.is_published&&!d.contains_personal_information&&d.audience===audienceFor(d.doc_key)),'Synthetic catalogue must match all audience predicates');
  assert.ok((await admin.from('upcoming_legal_reference_release').update({ready:true}).eq('singleton',true)).error,'Incomplete set must not activate');
  ok(await admin.from('upcoming_restricted_references').insert(upcomingRows));
  assert.deepEqual(ok(await parent.client.from('upcoming_restricted_references').select('doc_key')),[]);
