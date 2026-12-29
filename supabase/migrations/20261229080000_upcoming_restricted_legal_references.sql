@@ -40,13 +40,14 @@ create function smartbridge_private.upcoming_reference_set_matches() returns boo
  when 'indemnity_student' then '6311af6a4a5434cc46a794879a20dcb7f56abcaf003c9d29589b6543436b092e'
  when 'indemnity_tutor' then 'bcb3d738c997eed6a046ab72b5f8d87ac23ceac06fd83a273ecd4e98b45267f1' end
  and publication_date <= (now() at time zone 'Africa/Johannesburg')::date),false)
- from public.upcoming_restricted_references;
+ from public.upcoming_restricted_references
+ having (select count(*) from public.legal_documents d where d.doc_key in ('terms_parent','guardian_consent','indemnity_parent','indemnity_student','indemnity_tutor','privacy_student','privacy_service_addendum','terms_service','refund_policy') and d.is_published and not d.contains_personal_information and d.audience=case when d.doc_key='indemnity_student' then 'student' when d.doc_key='indemnity_tutor' then 'tutor' when d.doc_key in ('terms_parent','guardian_consent','indemnity_parent') then 'parent' else 'public' end)=9;
  $$;
 revoke all on function smartbridge_private.upcoming_reference_set_matches() from public,anon,authenticated,service_role;
 create function smartbridge_private.check_upcoming_reference_release() returns trigger
  language plpgsql security definer set search_path='' as $$
  begin
- if new.ready and not smartbridge_private.upcoming_reference_set_matches() then raise exception 'Exact complete upcoming reference set required'; end if;
+ if new.ready and smartbridge_private.upcoming_reference_set_matches() is distinct from true then raise exception 'Exact complete upcoming reference set required'; end if;
  return new;
  end;$$;
 revoke all on function smartbridge_private.check_upcoming_reference_release() from public,anon,authenticated,service_role;
@@ -59,3 +60,6 @@ create function smartbridge_private.invalidate_upcoming_reference_release() retu
  end;$$;
 revoke all on function smartbridge_private.invalidate_upcoming_reference_release() from public,anon,authenticated,service_role;
 create trigger upcoming_reference_change_guard after insert or update or delete or truncate on public.upcoming_restricted_references for each statement execute function smartbridge_private.invalidate_upcoming_reference_release();
+
+-- Invalidate if existing operative catalogue changes, so a mixed release cannot persist.
+create trigger upcoming_catalogue_change_guard after insert or update or delete or truncate on public.legal_documents for each statement execute function smartbridge_private.invalidate_upcoming_reference_release();
