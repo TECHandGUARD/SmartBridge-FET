@@ -28,3 +28,34 @@ create policy upcoming_reference_read on public.upcoming_restricted_references f
  and d.is_published and not d.contains_personal_information and d.audience=case upcoming_restricted_references.doc_key
  when 'indemnity_student' then 'student' when 'indemnity_tutor' then 'tutor' else 'parent' end));
 -- Existing legal_documents RLS is authoritative on role membership. Release flag is service-only.
+
+-- Recheck release readiness after every protected-reference row change. The five exact
+-- owner-reviewed hashes are the release manifest; incomplete or changed sets cannot show.
+create function smartbridge_private.upcoming_reference_set_matches() returns boolean
+ language sql stable security definer set search_path='' as $$
+ select count(*)=5 and coalesce(bool_and(sha256=case doc_key
+ when 'terms_parent' then '2e3760f4a9d84aaf68a50889f051ab8ff7e1d371fc4c7328aa36ee05c8bd1d1a'
+ when 'guardian_consent' then '131d6259aa61f4cd379108c10ebd478d75b0ceb1687ad1896315b565d0707faa'
+ when 'indemnity_parent' then '9d3d95e8c4227b40a5922397134fd5ba1d549c59de0ae4d6bcdae12b86066956'
+ when 'indemnity_student' then '6311af6a4a5434cc46a794879a20dcb7f56abcaf003c9d29589b6543436b092e'
+ when 'indemnity_tutor' then 'bcb3d738c997eed6a046ab72b5f8d87ac23ceac06fd83a273ecd4e98b45267f1' end
+ and publication_date <= (now() at time zone 'Africa/Johannesburg')::date),false)
+ from public.upcoming_restricted_references;
+ $$;
+revoke all on function smartbridge_private.upcoming_reference_set_matches() from public,anon,authenticated,service_role;
+create function smartbridge_private.check_upcoming_reference_release() returns trigger
+ language plpgsql security definer set search_path='' as $$
+ begin
+ if new.ready and not smartbridge_private.upcoming_reference_set_matches() then raise exception 'Exact complete upcoming reference set required'; end if;
+ return new;
+ end;$$;
+revoke all on function smartbridge_private.check_upcoming_reference_release() from public,anon,authenticated,service_role;
+create trigger upcoming_reference_release_guard before insert or update on public.upcoming_legal_reference_release for each row execute function smartbridge_private.check_upcoming_reference_release();
+create function smartbridge_private.invalidate_upcoming_reference_release() returns trigger
+ language plpgsql security definer set search_path='' as $$
+ begin
+ update public.upcoming_legal_reference_release set ready=false where singleton and ready;
+ return null;
+ end;$$;
+revoke all on function smartbridge_private.invalidate_upcoming_reference_release() from public,anon,authenticated,service_role;
+create trigger upcoming_reference_change_guard after insert or update or delete or truncate on public.upcoming_restricted_references for each statement execute function smartbridge_private.invalidate_upcoming_reference_release();
