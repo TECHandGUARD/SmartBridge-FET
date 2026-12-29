@@ -12,6 +12,13 @@ function ok(result){if(result.error)throw new Error('Local API request failed: '
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 (async()=>{try{
  fs.cpSync(path.resolve('supabase'),path.join(root,'supabase'),{recursive:true});
+ const fixturePdf=Buffer.from('%PDF-1.4\nSynthetic reference only\n%%EOF');
+ const fixtureHash=require('node:crypto').createHash('sha256').update(fixturePdf).digest('hex');
+ const isolatedMigration=path.join(root,'supabase/migrations/20261229080000_upcoming_restricted_legal_references.sql');
+ const originalMigration=fs.readFileSync(isolatedMigration,'utf8');
+ const manifestHashes=originalMigration.match(/when '[^']+' then '[a-f0-9]{64}'/g);
+ assert.equal(manifestHashes.length,5,'Exact release manifest must have five hashes');
+ fs.writeFileSync(isolatedMigration,originalMigration.replace(/(when '[^']+' then ')[a-f0-9]{64}(')/g,'$1'+fixtureHash+'$2'));
  const config=path.join(root,'supabase/config.toml');
  fs.appendFileSync(config,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
  await command(['start','--exclude','studio,imgproxy,postgres-meta,logflare,vector,supavisor']);
@@ -79,6 +86,8 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  const upcomingFixture=Buffer.from('%PDF-1.4\nSynthetic reference only\n%%EOF');
  const upcomingKeys=['terms_parent','guardian_consent','indemnity_parent','indemnity_student','indemnity_tutor'];
  const upcomingRows=upcomingKeys.map(doc_key=>({doc_key,version:'2.2',title:'Synthetic upcoming '+doc_key,publication_date:'2026-12-29',pdf_base64:upcomingFixture.toString('base64'),sha256:require('node:crypto').createHash('sha256').update(upcomingFixture).digest('hex')}));
+ ok(await admin.from('legal_documents').update({is_published:true}).in('doc_key',upcomingKeys));
+ assert.ok((await admin.from('upcoming_legal_reference_release').update({ready:true}).eq('singleton',true)).error,'Incomplete set must not activate');
  ok(await admin.from('upcoming_restricted_references').insert(upcomingRows));
  assert.deepEqual(ok(await parent.client.from('upcoming_restricted_references').select('doc_key')),[]);
  ok(await admin.from('upcoming_legal_reference_release').update({ready:true}).eq('singleton',true));
@@ -87,7 +96,8 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
   assert.deepEqual(refs.map(r=>r.doc_key).sort(),keys.sort());
   assert.ok(refs.every(r=>Buffer.from(r.pdf_base64,'base64').equals(upcomingFixture)));
  }
- ok(await admin.from('upcoming_legal_reference_release').update({ready:false}).eq('singleton',true));
+ ok(await admin.from('upcoming_restricted_references').delete().eq('doc_key','indemnity_tutor'));
+ assert.equal(ok(await admin.from('upcoming_legal_reference_release').select('ready').single()).ready,false);
  assert.deepEqual(ok(await tutor.client.from('upcoming_restricted_references').select('doc_key')),[]);
  ok(await admin.from('upcoming_restricted_references').delete().in('doc_key',upcomingKeys));
  const directory=ok(await admin.from('university_directory')
