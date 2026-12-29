@@ -1,6 +1,6 @@
 // Synthetic regression only, adapted from the established browser-auth-scope fixture.
 // Intercepts every backend request; never use real credentials or data.
-const {chromium}=require('playwright');const {spawn}=require('node:child_process');const assert=require('node:assert/strict');
+const {chromium}=require('playwright');const {spawn}=require('node:child_process');const assert=require('node:assert/strict');const {createHash}=require('node:crypto');const {readFileSync}=require('node:fs');
 const app='http://127.0.0.1:5296',fixtureHost='smartbridge-test.supabase.co',api='https://'+fixtureHost;
 const canary='Fictional private portfolio lifecycle canary';
 const readRpcs=new Set(['get_staff_access','my_feature_access','action_notification_ids']);
@@ -18,6 +18,7 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
    let current=0,verified=[true,true],releaseProfile,releaseVerify,profileStarted=false,verifyStarted=false,holdSecond=false,verificationReads=0;
    let profileHold=new Promise(r=>{releaseProfile=r}),verifyHold=new Promise(r=>{releaseVerify=r});
    const signingReads=[],errors=[],writes=[],bodies=[],external=[],requestMetadata=[],diagnostics=[],receiptReads=[];let phase='initial',receiptMode='required';
+   const copyText='Fictional historical signed copy.';const copyHash=createHash('sha256').update(copyText).digest('hex');let delayCopy=false,copyStarted=false,releaseCopy;let copyHold=new Promise(r=>{releaseCopy=r});
    await ctx.addInitScript(s=>localStorage.setItem('sb-smartbridge-test-auth-token',JSON.stringify(s)),sessions[0]);
    await ctx.routeWebSocket('**/realtime/**',ws=>ws.close());
    await ctx.route('**/*',r=>{if(['127.0.0.1',fixtureHost].includes(new URL(r.request().url()).hostname))return r.continue();external.push(r.request().url());return r.abort();});
@@ -51,7 +52,12 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
      assert.ok(phase.startsWith('receipt-'),'Receipt read outside legal-account phase');assert.deepEqual(JSON.parse(req.postData()||'{}'),{});receiptReads.push({phase,index});
      data={mode:receiptMode,receipts:index===0?[{version:'Historical-Fictional-1',signed_at:'2026-12-28T18:00:00Z',receipt_id:'fictional-first-receipt'}]:[]};
     }
-    if(['PUT','PATCH','DELETE'].includes(req.method())||req.method()==='POST'&&url.pathname!=='/auth/v1/token'&&!readRpcs.has(rpc)&&rpc!=='tutor_signing_requirements'&&rpc!=='tutor_signing_receipts'){
+    if(rpc==='tutor_signed_copy'&&req.method()==='POST'){
+     assert.equal(index,0);assert.deepEqual(JSON.parse(req.postData()||'{}'),{receipt_id:'fictional-first-receipt'});assert.ok(phase.startsWith('receipt-'));
+     if(delayCopy){copyStarted=true;await copyHold;}
+     data={receipt_id:'fictional-first-receipt',signed_copy:copyText,copy_sha256:copyHash};
+    }
+    if(['PUT','PATCH','DELETE'].includes(req.method())||req.method()==='POST'&&url.pathname!=='/auth/v1/token'&&!readRpcs.has(rpc)&&rpc!=='tutor_signing_requirements'&&rpc!=='tutor_signing_receipts'&&rpc!=='tutor_signed_copy'){
      writes.push(url.pathname);if(rpc==='report_client_event'){let code='unknown';try{const value=JSON.parse(req.postData()||'{}').event_code;if(['render_error','unhandled_rejection','request_error'].includes(value))code=value;}catch{}diagnostics.push({phase,event:code});}status=405;data={message:'Read-only synthetic fixture'};
     }
     await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)}).catch(()=>{});
@@ -100,9 +106,14 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
    phase='receipt-approved';await page.goto(app+'/terms');const copies=page.getByRole('region',{name:'My signed copies'});await copies.getByText(/Historical-Fictional-1/).waitFor();
    phase='receipt-correction';people[0].role='user';people[0].onboarding_complete=false;await authSignal(0);await copies.getByText(/Historical-Fictional-1/).waitFor();await page.reload();await copies.getByText(/Historical-Fictional-1/).waitFor();
    phase='receipt-disabled';receiptMode='disabled';await page.reload();await copies.getByText(/Historical-Fictional-1/).waitFor();
+   const ordinaryDownload=page.waitForEvent('download');await copies.getByRole('button',{name:'Download signed copy'}).click();assert.equal(readFileSync(await (await ordinaryDownload).path(),'utf8'),copyText);
+   // Hold one synthetic copy request in flight until the original record panel has unmounted.
+   delayCopy=true;const interruptedDownloads=[];page.on('download',d=>interruptedDownloads.push(d.suggestedFilename()));await copies.getByRole('button',{name:'Download signed copy'}).click();
+   for(let i=0;i<100&&!copyStarted;i++)await new Promise(r=>setTimeout(r,50));assert.ok(copyStarted,'Copy request must be in flight before identity switch');
    phase='receipt-switch';receiptMode='required';holdSecond=true;profileStarted=false;profileHold=new Promise(r=>{releaseProfile=r});await authSignal(1);
    for(let i=0;i<100&&!profileStarted;i++)await new Promise(r=>setTimeout(r,50));assert.ok(profileStarted);await copies.waitFor({state:'detached'});assert.equal(await page.getByText(/Historical-Fictional-1/).count(),0);releaseProfile();holdSecond=false;
-   await copies.getByText('No electronic signatures recorded for this account.',{exact:true}).waitFor();assert.equal(await page.getByText(/Historical-Fictional-1/).count(),0);assert.ok(receiptReads.some(r=>r.phase==='receipt-switch'&&r.index===1));
+   const copyResponse=page.waitForResponse(r=>r.url().endsWith('/rpc/tutor_signed_copy'));releaseCopy();await (await copyResponse).finished();
+   await copies.getByText('No electronic signatures recorded for this account.',{exact:true}).waitFor();assert.equal(await page.getByText(/Historical-Fictional-1/).count(),0);assert.ok(receiptReads.some(r=>r.phase==='receipt-switch'&&r.index===1));await page.waitForTimeout(1100);assert.deepEqual(interruptedDownloads,[],'An interrupted signed-copy request must not save after identity change');
    assert.equal(await page.evaluate(text=>JSON.stringify({...localStorage,...sessionStorage}).includes(text),canary),false);assert.ok(!bodies.some(b=>b.includes(canary)));assert.ok(!requestMetadata.some(m=>m.includes(canary)));assert.ok(signingReads.length>0,'Pending screen must check signing requirements');assert.deepEqual(writes,[],JSON.stringify(diagnostics));assert.deepEqual(errors,[]);assert.ok(external.every(u=>['fonts.googleapis.com','fonts.gstatic.com'].includes(new URL(u).hostname)),JSON.stringify(external));await ctx.close();console.log('PASS',width,'private tutor state account switch, verified/pending recovery, read-only fictional fixture');
   }
  }finally{await browser?.close();server.kill('SIGTERM');}
