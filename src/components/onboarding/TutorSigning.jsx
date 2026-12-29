@@ -19,7 +19,7 @@ export async function downloadTutorSignedCopy(receiptId, stillCurrent) {
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
-/** @param {{userId:string, role:string, onReady:(ready:boolean)=>void}} props */
+/** @param {{userId:string, role:string|null, onReady:(ready:boolean)=>void}} props */
 export default function TutorSigning({userId,role,onReady}) {
   const {user,updateUserProfile}=useAuth();
   const [firstName,setFirstName]=useState(''),[surname,setSurname]=useState('');
