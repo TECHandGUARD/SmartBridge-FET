@@ -64,6 +64,20 @@ async function parsePdf(bytes) {
         await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
       });
       await page.goto(BASE+'/terms');
+      const upcoming=page.getByRole('region',{name:'Upcoming legal references'});
+      await upcoming.waitFor();
+      assert.equal(await upcoming.getByRole('article').count(),4);
+      assert.equal(await upcoming.getByRole('checkbox').count(),0);
+      assert.equal(await upcoming.getByRole('button',{name:'Record my acceptance'}).count(),0);
+      const hashes={"privacy_student-v2.2-upcoming.pdf":"91784fe38e4858a2513f6b4131ff96821091887d19c0ee814f093bebef7342f9","privacy_service_addendum-v2.2-upcoming.pdf":"41c6cd10d44bbeeabf586a16c5d9e65fff1d0d8a4b8891320bb7a54d5c3d3083","terms_service-v2.2-upcoming.pdf":"4769b58c56451041f190531a4807663433deceb91ea4b240eae64481c1238212","refund_policy-v2.2-upcoming.pdf":"c764a553e2c92915b5fef67c177c3937bb1184446fbd1ac94ffbd6cc7e00c42b"};
+      for(const control of await upcoming.getByRole('button',{name:'Download upcoming reference'}).all()){
+       const pending=page.waitForEvent('download'); await control.click(); const download=await pending;
+       const filename=download.suggestedFilename();assert.ok(hashes[filename]);
+       const bytes=require('node:fs').readFileSync(await download.path());
+       assert.equal(createHash('sha256').update(bytes).digest('hex'),hashes[filename]);
+       delete hashes[filename];
+      }
+      assert.deepEqual(hashes,{});assert.deepEqual(legalWrites,[]);
       const choice=page.getByLabel('Choose a document');
       await choice.waitFor();
       assert.equal(await choice.locator('option').filter({hasText:draftDoc.title}).count(),0);
@@ -76,7 +90,7 @@ async function parsePdf(bytes) {
       await choice.selectOption(selected.id);
       const printButton=page.getByRole('button',{name:'Print / Save a copy'});
       await printButton.waitFor();
-      const screenArticle=page.locator('main article');
+      const screenArticle=page.locator('section[aria-labelledby="selected-legal-title"] article');
       const expected=normalize(await screenArticle.innerText());
       assert.ok(expected.includes('Fictional section 50'));
       // Outside-document fictional canaries in the regular root and an unrelated portal.
