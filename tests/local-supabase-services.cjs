@@ -76,6 +76,20 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
    is_enabled:enabled,enabled_for_emails:allow,disabled_for_emails:deny},{onConflict:'feature_key'}).select('id').single());
  const opportunityEnabled=async (account) => ok(await account.client.rpc('my_feature_access'))
   .find(row=>row.feature_key==='opportunities')?.is_enabled;
+ const upcomingFixture=Buffer.from('%PDF-1.4\nSynthetic reference only\n%%EOF');
+ const upcomingKeys=['terms_parent','guardian_consent','indemnity_parent','indemnity_student','indemnity_tutor'];
+ const upcomingRows=upcomingKeys.map(doc_key=>({doc_key,version:'2.2',title:'Synthetic upcoming '+doc_key,publication_date:'2026-12-29',pdf_base64:upcomingFixture.toString('base64'),sha256:require('node:crypto').createHash('sha256').update(upcomingFixture).digest('hex')}));
+ ok(await admin.from('upcoming_restricted_references').insert(upcomingRows));
+ assert.deepEqual(ok(await parent.client.from('upcoming_restricted_references').select('doc_key')),[]);
+ ok(await admin.from('upcoming_legal_reference_release').update({ready:true}).eq('singleton',true));
+ for(const [client,keys] of [[parent.client,upcomingKeys.slice(0,3)],[student.client,['indemnity_student']],[tutor.client,['indemnity_tutor']]]){
+  const refs=ok(await client.from('upcoming_restricted_references').select('doc_key,pdf_base64'));
+  assert.deepEqual(refs.map(r=>r.doc_key).sort(),keys.sort());
+  assert.ok(refs.every(r=>Buffer.from(r.pdf_base64,'base64').equals(upcomingFixture)));
+ }
+ ok(await admin.from('upcoming_legal_reference_release').update({ready:false}).eq('singleton',true));
+ assert.deepEqual(ok(await tutor.client.from('upcoming_restricted_references').select('doc_key')),[]);
+ ok(await admin.from('upcoming_restricted_references').delete().in('doc_key',upcomingKeys));
  const directory=ok(await admin.from('university_directory')
   .insert({name:'Disposable test university',url:'https://example.invalid',is_active:true}).select('id').single());
  const readDirectory=async (account) => ok(await account.client.from('university_directory').select('id').eq('id',directory.id));
