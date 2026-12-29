@@ -88,6 +88,10 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  const upcomingRows=upcomingKeys.map(doc_key=>({doc_key,version:'2.2',title:'Synthetic upcoming '+doc_key,publication_date:'2020-01-01',pdf_base64:upcomingFixture.toString('base64'),sha256:require('node:crypto').createHash('sha256').update(upcomingFixture).digest('hex')}));
  const fixtureCatalogue=[...upcomingKeys,'privacy_student','privacy_service_addendum','terms_service','refund_policy'];
  const audienceFor=key=>key==='indemnity_tutor'?'tutor':key==='indemnity_student'?'student':upcomingKeys.includes(key)?'parent':'public';
+ const existingFixtureKeys=ok(await admin.from('legal_documents').select('doc_key').in('doc_key',fixtureCatalogue)).map(row=>row.doc_key);
+ const missingFixtureKeys=fixtureCatalogue.filter(key=>!existingFixtureKeys.includes(key));
+ console.log('Disposable upcoming legal catalogue missing seeded keys:',missingFixtureKeys.join(', ')||'none');
+ for(const doc_key of missingFixtureKeys)ok(await admin.from('legal_documents').insert({doc_key,title:'Synthetic blank '+doc_key,content:'Disposable fictional reference only',version:'fixture-1',audience:audienceFor(doc_key),is_published:true,contains_personal_information:false}));
  for(const doc_key of fixtureCatalogue)ok(await admin.from('legal_documents').update({is_published:true,audience:audienceFor(doc_key),contains_personal_information:false}).eq('doc_key',doc_key));
  const catalogCheck=ok(await admin.from('legal_documents').select('doc_key,audience,is_published,contains_personal_information').in('doc_key',fixtureCatalogue));
  assert.equal(catalogCheck.length,9,'Synthetic catalogue must contain nine required rows');
