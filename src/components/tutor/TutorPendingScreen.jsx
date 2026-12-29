@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 import { appConfig } from '@/lib/config';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { BookOpen, CheckCircle, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
+import TutorSigning from '@/components/onboarding/TutorSigning';
 export default function TutorPendingScreen({ onRefresh }) {
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
+  const onSignatureReady = useCallback(() => {}, []);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
   const refresh = async () => {
@@ -28,6 +30,10 @@ export default function TutorPendingScreen({ onRefresh }) {
           <li className="flex items-center gap-3 text-muted-foreground"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-xs">3</span>Tutor dashboard opens once approved</li>
         </ol>
         <p className="mb-6 text-sm text-muted-foreground">You can return to this page to check your status. If your credentials need correcting, contact <a className="text-primary underline" href={`mailto:${appConfig.company.supportEmail}`}>support</a>.</p>
+        {user?.id && user.is_active && user.role==='tutor_pending' && user.onboarding_complete && user.is_verified!==true && (
+          <div className="mb-6 space-y-2">
+            <TutorSigning key={user.id} userId={user.id} role={null} onReady={onSignatureReady}/>
+          </div>)}
         {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
         <div className="flex flex-col gap-3 sm:flex-row"><Button onClick={refresh} disabled={checking} className="min-h-11">{checking ? 'Checking…' : 'Check verification'}</Button><Button variant="outline" onClick={signOut} disabled={checking} className="min-h-11">Sign out</Button></div>
       </section>

@@ -12,12 +12,12 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
   browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']}:{})});
   for(const width of [390,1440]){
    const ctx=await browser.newContext({viewport:{width,height:900},acceptDownloads:true});
-   const people=['FirstFictional','SecondFictional'].map((name,i)=>({id:'00000000-0000-4000-8000-00000000997'+(i+1),email:name+'@example.invalid',full_name:name+' Tutor',role:'student_tutor',is_active:true,onboarding_complete:true,is_super_admin:false}));
+   const people=['FirstFictional','SecondFictional'].map((name,i)=>({id:'00000000-0000-4000-8000-00000000997'+(i+1),email:name+'@example.invalid',full_name:name+' Tutor',role:'student_tutor',tutor_type:'student_tutor',is_active:true,onboarding_complete:true,is_super_admin:false}));
    const auth=people.map(p=>({id:p.id,email:p.email,user_metadata:{},aud:'authenticated',role:'authenticated'}));
    const sessions=auth.map(u=>({access_token:'eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:u.id,exp:4102444800,role:'authenticated'})).toString('base64url')+'.test',refresh_token:'fixture-only-'+u.id,expires_at:4102444800,expires_in:3600,token_type:'bearer',user:u}));
    let current=0,verified=[true,true],releaseProfile,releaseVerify,profileStarted=false,verifyStarted=false,holdSecond=false,verificationReads=0;
    let profileHold=new Promise(r=>{releaseProfile=r}),verifyHold=new Promise(r=>{releaseVerify=r});
-   const errors=[],writes=[],bodies=[],external=[],requestMetadata=[],diagnostics=[];let phase='initial';
+   const signingReads=[],errors=[],writes=[],bodies=[],external=[],requestMetadata=[],diagnostics=[],receiptReads=[];let phase='initial',receiptMode='required';
    await ctx.addInitScript(s=>localStorage.setItem('sb-smartbridge-test-auth-token',JSON.stringify(s)),sessions[0]);
    await ctx.routeWebSocket('**/realtime/**',ws=>ws.close());
    await ctx.route('**/*',r=>{if(['127.0.0.1',fixtureHost].includes(new URL(r.request().url()).hostname))return r.continue();external.push(r.request().url());return r.abort();});
@@ -41,7 +41,17 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
     }
     if(url.pathname.endsWith('/rpc/get_staff_access'))data=null;
     const rpc=url.pathname.split('/rpc/')[1];
-    if(['PUT','PATCH','DELETE'].includes(req.method())||req.method()==='POST'&&url.pathname!=='/auth/v1/token'&&!readRpcs.has(rpc)){
+    if(rpc==='tutor_signing_requirements'&&req.method()==='POST'){
+     const payload=JSON.parse(req.postData()||'{}');
+     const permitted=phase==='pending-verification'&&index===0&&people[index].role==='tutor_pending'&&people[index].onboarding_complete&&verified[index]===false&&payload.requested_role===null;
+     assert.ok(permitted,'Unexpected signing read outside pending current-account phase');
+     signingReads.push({phase,index});data={mode:'disabled',documents:[]};
+    }
+    if(rpc==='tutor_signing_receipts'&&req.method()==='POST'){
+     assert.ok(phase.startsWith('receipt-'),'Receipt read outside legal-account phase');assert.deepEqual(JSON.parse(req.postData()||'{}'),{});receiptReads.push({phase,index});
+     data={mode:receiptMode,receipts:index===0?[{version:'Historical-Fictional-1',signed_at:'2026-12-28T18:00:00Z',receipt_id:'fictional-first-receipt'}]:[]};
+    }
+    if(['PUT','PATCH','DELETE'].includes(req.method())||req.method()==='POST'&&url.pathname!=='/auth/v1/token'&&!readRpcs.has(rpc)&&rpc!=='tutor_signing_requirements'&&rpc!=='tutor_signing_receipts'){
      writes.push(url.pathname);if(rpc==='report_client_event'){let code='unknown';try{const value=JSON.parse(req.postData()||'{}').event_code;if(['render_error','unhandled_rejection','request_error'].includes(value))code=value;}catch{}diagnostics.push({phase,event:code});}status=405;data={message:'Read-only synthetic fixture'};
     }
     await route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)}).catch(()=>{});
@@ -81,10 +91,19 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
    phase='return-first';await authSignal(0);await page.getByText(/Welcome back, FirstFictional/).waitFor();await blankAll();
    await fillAll();phase='pending-verification';people[0].role='tutor_pending';verified[0]=false;await authSignal(0);await page.getByRole('heading',{name:'Tutor verification pending',exact:true}).waitFor();
    assert.equal(await career.count(),0);assert.equal(await practical.count(),0);assert.equal(await session.count(),0);
+   // The pending branch uses its own authenticated read, not app-wide profile credentials.
+   await page.getByText('Electronic signing is not active. Existing agreement acceptance is separate from a signature.',{exact:true}).waitFor();assert.ok(signingReads.length>0,'Pending screen must check signing requirements before changing role');
    people[0].role='student_tutor';const beforeRetry=verificationReads;await page.getByRole('button',{name:'Check verification'}).click();
    for(let i=0;i<100&&verificationReads===beforeRetry;i++)await new Promise(r=>setTimeout(r,50));assert.ok(verificationReads>beforeRetry);await page.getByRole('heading',{name:'Tutor verification pending',exact:true}).waitFor();assert.equal(await priorities.count(),0);
    phase='reverification';verified[0]=true;await page.getByRole('button',{name:'Check verification'}).click();await priorities.waitFor();await blankAll();
-   assert.equal(await page.evaluate(text=>JSON.stringify({...localStorage,...sessionStorage}).includes(text),canary),false);assert.ok(!bodies.some(b=>b.includes(canary)));assert.ok(!requestMetadata.some(m=>m.includes(canary)));assert.deepEqual(writes,[],JSON.stringify(diagnostics));assert.deepEqual(errors,[]);assert.ok(external.every(u=>['fonts.googleapis.com','fonts.gstatic.com'].includes(new URL(u).hostname)),JSON.stringify(external));await ctx.close();console.log('PASS',width,'private tutor state account switch, verified/pending recovery, read-only fictional fixture');
+   // Historical records survive approval, correction and disabled policy, but never identity changes.
+   phase='receipt-approved';await page.goto(app+'/terms');const copies=page.getByRole('region',{name:'My signed copies'});await copies.getByText(/Historical-Fictional-1/).waitFor();
+   phase='receipt-correction';people[0].role='user';people[0].onboarding_complete=false;await authSignal(0);await copies.getByText(/Historical-Fictional-1/).waitFor();await page.reload();await copies.getByText(/Historical-Fictional-1/).waitFor();
+   phase='receipt-disabled';receiptMode='disabled';await page.reload();await copies.getByText(/Historical-Fictional-1/).waitFor();
+   phase='receipt-switch';receiptMode='required';holdSecond=true;profileStarted=false;profileHold=new Promise(r=>{releaseProfile=r});await authSignal(1);
+   for(let i=0;i<100&&!profileStarted;i++)await new Promise(r=>setTimeout(r,50));assert.ok(profileStarted);await copies.waitFor({state:'detached'});assert.equal(await page.getByText(/Historical-Fictional-1/).count(),0);releaseProfile();holdSecond=false;
+   await copies.getByText('No electronic signatures recorded for this account.',{exact:true}).waitFor();assert.equal(await page.getByText(/Historical-Fictional-1/).count(),0);assert.ok(receiptReads.some(r=>r.phase==='receipt-switch'&&r.index===1));
+   assert.equal(await page.evaluate(text=>JSON.stringify({...localStorage,...sessionStorage}).includes(text),canary),false);assert.ok(!bodies.some(b=>b.includes(canary)));assert.ok(!requestMetadata.some(m=>m.includes(canary)));assert.ok(signingReads.length>0,'Pending screen must check signing requirements');assert.deepEqual(writes,[],JSON.stringify(diagnostics));assert.deepEqual(errors,[]);assert.ok(external.every(u=>['fonts.googleapis.com','fonts.gstatic.com'].includes(new URL(u).hostname)),JSON.stringify(external));await ctx.close();console.log('PASS',width,'private tutor state account switch, verified/pending recovery, read-only fictional fixture');
   }
  }finally{await browser?.close();server.kill('SIGTERM');}
 })().catch(e=>{console.error(e);process.exitCode=1;});

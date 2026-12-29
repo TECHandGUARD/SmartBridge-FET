@@ -19,6 +19,7 @@ export default function TutorSignedRecords({userId}){
   const receipts=state?.userId===userId?state.receipts:[];
   return <section className="mb-6 rounded-xl border p-4 space-y-3" aria-label="My signed copies">
     <h2 className="text-lg font-semibold">My electronically signed copies</h2>
+    <p className="text-sm text-muted-foreground">These are historical copies of your recorded signatures. A previous signature does not confirm that current signing requirements are satisfied.</p>
     {error?<p role="alert">{error}</p>:!state?<p role="status">Checking your signed copies…</p>:!receipts.length?<p className="text-sm">No electronic signatures recorded for this account.</p>:receipts.map(r=><article key={r.receipt_id} className="rounded-md border p-3">
       <p className="font-semibold">Tutor Participation and Limited Indemnity Form · Version {r.version}</p><p className="text-sm">{new Date(r.signed_at).toLocaleString('en-ZA')}</p>
       <Button type="button" variant="outline" onClick={()=>{const token=generation.current;downloadTutorSignedCopy(r.receipt_id,()=>token===generation.current).catch(e=>{if(token===generation.current)setError(e.message);});}}>Download signed copy</Button>
