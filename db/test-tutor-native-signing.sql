@@ -4,8 +4,20 @@ alter table auth.users add column if not exists email_confirmed_at timestamptz;
 insert into auth.users(id,email,raw_user_meta_data,email_confirmed_at) values
 ('00000000-0000-4000-8000-000000009801','signer@example.invalid','{"full_name":"Example Tutor"}',now()),
 ('00000000-0000-4000-8000-000000009802','other@example.invalid','{"full_name":"Other Tutor"}',now()),
-('00000000-0000-4000-8000-000000009803','reviewer@example.invalid','{"full_name":"Example Reviewer"}',now());
+('00000000-0000-4000-8000-000000009803','reviewer@example.invalid','{"full_name":"Example Reviewer"}',now()),
+('00000000-0000-4000-8000-000000009804','pending@example.invalid','{"full_name":"Pending Tutor"}',now()),
+('00000000-0000-4000-8000-000000009805','approved@example.invalid','{"full_name":"Approved Tutor"}',now());
 update public.users set role='admin',onboarding_complete=true where id='00000000-0000-4000-8000-000000009803';
+-- Cases that were submitted before the cutover remain pending, or approved.
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000009804","role":"authenticated"}',true);
+select public.complete_onboarding('student_tutor','','Synthetic University','PRE-1',true,true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000009805","role":"authenticated"}',true);
+select public.complete_onboarding('student_tutor','','Synthetic University','PRE-2',true,true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000009803","role":"authenticated"}',true);
+select public.approve_account('00000000-0000-4000-8000-000000009805','student_tutor');
+reset role;select set_config('request.jwt.claims','{}',true);
+
 -- Substitute explicit fictional policy and text; never activate actual legal versions.
 update public.legal_documents set version='fixture-only',content='Synthetic test form with a limited-responsibility notice.',is_published=true,audience='tutor',file_path=null,file_sha256=null
 where doc_key='indemnity_tutor';
@@ -13,6 +25,27 @@ insert into smartbridge_private.tutor_signing_policy(singleton,enabled,document_
 select true,true,version,document_sha256,'attributable_typed_name','synthetic only','synthetic only' from public.legal_documents where doc_key='indemnity_tutor';
 select set_config('smartbridge.test_signing_hash',(select document_sha256 from public.legal_documents where doc_key='indemnity_tutor'),true);
 set local role authenticated;
+-- Before approval, the pre-cutover applicant can continue with their stored category only.
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000009803","role":"authenticated"}',true);
+do $$begin
+ begin perform public.approve_account('00000000-0000-4000-8000-000000009804','student_tutor');raise exception 'FAIL unsigned pre-cutover approval';exception when raise_exception then if sqlerrm like 'FAIL%' then raise;end if;end;
+end;$$;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000009804","role":"authenticated"}',true);
+do $$ declare requirements jsonb; rid uuid; begin
+ requirements:=public.tutor_signing_requirements(null);
+ if requirements->>'requested_role'<>'student_tutor' or requirements->>'mode'<>'required' then raise exception 'FAIL pending continuation';end if;
+ begin perform public.tutor_signing_requirements('sace_tutor');raise exception 'FAIL pending cross-role';exception when insufficient_privilege then null;end;
+ rid:=public.tutor_sign_document(null,'indemnity_tutor','fixture-only',current_setting('smartbridge.test_signing_hash'),'Pending Tutor','Cape Town',true,true,true);
+ if rid is null then raise exception 'FAIL pending signing receipt';end if;
+ if not exists(select 1 from public.users where id=auth.uid() and role='tutor_pending' and not is_verified) then raise exception 'FAIL pending autoapproval';end if;
+end;$$;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000009803","role":"authenticated"}',true);
+select public.approve_account('00000000-0000-4000-8000-000000009804','student_tutor');
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000009805","role":"authenticated"}',true);
+do $$begin
+ if not exists(select 1 from public.users where id=auth.uid() and role='student_tutor' and is_verified) then raise exception 'FAIL existing approval changed';end if;
+ begin perform public.tutor_signing_requirements(null);raise exception 'FAIL approved signing continuation';exception when insufficient_privilege then null;end;
+end;$$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000009801","role":"authenticated"}',true);
 do $$ declare doc jsonb;rid uuid; begin
  doc:=public.tutor_signing_requirements('student_tutor');
