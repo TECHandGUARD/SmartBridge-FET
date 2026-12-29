@@ -87,6 +87,8 @@ const readRpcs=new Set(['get_staff_access','my_feature_access','action_notificat
    phase='return-first';await authSignal(0);await page.getByText(/Welcome back, FirstFictional/).waitFor();await blankAll();
    await fillAll();phase='pending-verification';people[0].role='tutor_pending';verified[0]=false;await authSignal(0);await page.getByRole('heading',{name:'Tutor verification pending',exact:true}).waitFor();
    assert.equal(await career.count(),0);assert.equal(await practical.count(),0);assert.equal(await session.count(),0);
+   // The pending branch uses its own authenticated read, not app-wide profile credentials.
+   await page.getByText('Electronic signing is not active. Existing agreement acceptance is separate from a signature.',{exact:true}).waitFor();assert.ok(signingReads.length>0,'Pending screen must check signing requirements before changing role');
    people[0].role='student_tutor';const beforeRetry=verificationReads;await page.getByRole('button',{name:'Check verification'}).click();
    for(let i=0;i<100&&verificationReads===beforeRetry;i++)await new Promise(r=>setTimeout(r,50));assert.ok(verificationReads>beforeRetry);await page.getByRole('heading',{name:'Tutor verification pending',exact:true}).waitFor();assert.equal(await priorities.count(),0);
    phase='reverification';verified[0]=true;await page.getByRole('button',{name:'Check verification'}).click();await priorities.waitFor();await blankAll();
