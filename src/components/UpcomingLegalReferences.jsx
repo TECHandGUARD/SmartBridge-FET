@@ -12,14 +12,17 @@ export default function UpcomingLegalReferences(){
  const scope=JSON.stringify([user?.id,user?.role,user?.is_super_admin,user?.is_active,isLoadingAuth,!!authError]);
  const latest=useRef(scope);latest.current=scope;
  const [snapshot,setSnapshot]=useState(null);
+ const [release,setRelease]=useState(null);
  useEffect(()=>{
   let active=true;
-  setSnapshot(null);
+  setSnapshot(null);setRelease(null);
+  supabase.from('upcoming_legal_reference_release').select('ready').eq('singleton',true).single().then(({data,error})=>{if(active)setRelease({scope,ready:!error&&data?.ready===true});}).catch(()=>{});
   if(!user?.id||isLoadingAuth||authError)return;
   supabase.from('upcoming_restricted_references').select('doc_key,title,version,publication_date').order('title').then(({data,error})=>{if(active)setSnapshot({scope,rows:error?[]:data||[]});}).catch(()=>{if(active)setSnapshot({scope,rows:[]});});
   return()=>{active=false;};
  },[scope]);
  const restricted=snapshot?.scope===scope?snapshot.rows:[];
+ if(release?.scope!==scope||release.ready!==true)return null;
  return <section aria-label="Upcoming legal references" className="mb-8 min-w-0 rounded-2xl border bg-card p-5 space-y-4">
  <h2 className="text-xl font-semibold">Upcoming legal documents · Version 2.2</h2>
  <p>These references are available for review. Viewing or downloading them does not accept a revised agreement. Existing operative documents and prior acceptance records remain unchanged. The effective date and any required new acceptance will be confirmed separately.</p>
