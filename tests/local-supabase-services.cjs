@@ -86,10 +86,13 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
  const upcomingFixture=Buffer.from('%PDF-1.4\nSynthetic reference only\n%%EOF');
  const upcomingKeys=['terms_parent','guardian_consent','indemnity_parent','indemnity_student','indemnity_tutor'];
  const upcomingRows=upcomingKeys.map(doc_key=>({doc_key,version:'2.2',title:'Synthetic upcoming '+doc_key,publication_date:'2026-12-29',pdf_base64:upcomingFixture.toString('base64'),sha256:require('node:crypto').createHash('sha256').update(upcomingFixture).digest('hex')}));
- ok(await admin.from('legal_documents').update({is_published:true}).in('doc_key',upcomingKeys));
+ ok(await admin.from('legal_documents').update({is_published:true}).in('doc_key',[...upcomingKeys,'privacy_student','privacy_service_addendum','terms_service','refund_policy']));
  assert.ok((await admin.from('upcoming_legal_reference_release').update({ready:true}).eq('singleton',true)).error,'Incomplete set must not activate');
  ok(await admin.from('upcoming_restricted_references').insert(upcomingRows));
  assert.deepEqual(ok(await parent.client.from('upcoming_restricted_references').select('doc_key')),[]);
+ ok(await admin.from('legal_documents').update({is_published:false}).eq('doc_key','terms_parent'));
+ assert.ok((await admin.from('upcoming_legal_reference_release').update({ready:true}).eq('singleton',true)).error,'Missing current catalogue publication blocks release');
+ ok(await admin.from('legal_documents').update({is_published:true}).eq('doc_key','terms_parent'));
  ok(await admin.from('upcoming_legal_reference_release').update({ready:true}).eq('singleton',true));
  for(const [client,keys] of [[parent.client,upcomingKeys.slice(0,3)],[student.client,['indemnity_student']],[tutor.client,['indemnity_tutor']]]){
   const refs=ok(await client.from('upcoming_restricted_references').select('doc_key,pdf_base64'));
