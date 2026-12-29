@@ -56,6 +56,8 @@ async function parsePdf(bytes) {
         if(url.pathname==='/auth/v1/user')data=authUser;
         if(url.pathname==='/auth/v1/token')data=session;
         if(url.pathname==='/rest/v1/users')data=one?profile:[profile];
+        if(url.pathname==='/rest/v1/upcoming_legal_reference_release')data={ready:true};
+        if(url.pathname==='/rest/v1/upcoming_restricted_references')data=[];
         if(url.pathname==='/rest/v1/legal_documents'){
           if(req.method()!=='GET'){legalWrites.push(req.method());status=405;data={message:'Fixture read only'};}
           else data=catalogue.filter(d=>d.is_published&&(d.audience==='public'||d.audience===role));
