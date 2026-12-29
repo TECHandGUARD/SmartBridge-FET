@@ -649,7 +649,7 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
  }
  // Assert content and the resolved route; an HTTP 200 SPA shell can still render a 404.
  await page.goto('http://127.0.0.1:5173/TermsOfService');
- await page.getByRole('heading',{name:'Legal documents'}).waitFor();
+ await page.getByRole('heading',{name:'Legal documents',exact:true,level:1}).waitFor();
  assert.equal(new URL(page.url()).pathname,'/terms');
  await page.getByText('SmartBridge FET · TECH AND GUARD (Pty) Ltd',{exact:false}).waitFor();
  // Verify a published document is readable on iPhone/Android-sized screens.
