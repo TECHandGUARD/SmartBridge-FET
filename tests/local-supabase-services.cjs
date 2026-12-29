@@ -12,6 +12,13 @@ function ok(result){if(result.error)throw new Error('Local API request failed: '
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 (async()=>{try{
  fs.cpSync(path.resolve('supabase'),path.join(root,'supabase'),{recursive:true});
+ const fixturePdf=Buffer.from('%PDF-1.4\nSynthetic reference only\n%%EOF');
+ const fixtureHash=require('node:crypto').createHash('sha256').update(fixturePdf).digest('hex');
+ const isolatedMigration=path.join(root,'supabase/migrations/20261229080000_upcoming_restricted_legal_references.sql');
+ const originalMigration=fs.readFileSync(isolatedMigration,'utf8');
+ const manifestHashes=originalMigration.match(/when '[^']+' then '[a-f0-9]{64}'/g);
+ assert.equal(manifestHashes.length,5,'Exact release manifest must have five hashes');
+ fs.writeFileSync(isolatedMigration,originalMigration.replace(/(when '[^']+' then ')[a-f0-9]{64}(')/g,(match,before,after)=>before+fixtureHash+after));
  const config=path.join(root,'supabase/config.toml');
  fs.appendFileSync(config,'\n[db]\nmajor_version = 17\n[auth]\nsite_url = "http://127.0.0.1:5173"\n[auth.email]\nenable_confirmations = false\n[analytics]\nenabled = false\n[studio]\nenabled = false\n');
  await command(['start','--exclude','studio,imgproxy,postgres-meta,logflare,vector,supavisor']);
@@ -76,6 +83,35 @@ const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionIn
    is_enabled:enabled,enabled_for_emails:allow,disabled_for_emails:deny},{onConflict:'feature_key'}).select('id').single());
  const opportunityEnabled=async (account) => ok(await account.client.rpc('my_feature_access'))
   .find(row=>row.feature_key==='opportunities')?.is_enabled;
+ const upcomingFixture=Buffer.from('%PDF-1.4\nSynthetic reference only\n%%EOF');
+ const upcomingKeys=['terms_parent','guardian_consent','indemnity_parent','indemnity_student','indemnity_tutor'];
+ const upcomingRows=upcomingKeys.map(doc_key=>({doc_key,version:'2.2',title:'Synthetic upcoming '+doc_key,publication_date:'2020-01-01',pdf_base64:upcomingFixture.toString('base64'),sha256:require('node:crypto').createHash('sha256').update(upcomingFixture).digest('hex')}));
+ const fixtureCatalogue=[...upcomingKeys,'privacy_student','privacy_service_addendum','terms_service','refund_policy'];
+ const audienceFor=key=>key==='indemnity_tutor'?'tutor':key==='indemnity_student'?'student':upcomingKeys.includes(key)?'parent':'public';
+ const existingFixtureKeys=ok(await admin.from('legal_documents').select('doc_key').in('doc_key',fixtureCatalogue)).map(row=>row.doc_key);
+ const missingFixtureKeys=fixtureCatalogue.filter(key=>!existingFixtureKeys.includes(key));
+ console.log('Disposable upcoming legal catalogue missing seeded keys:',missingFixtureKeys.join(', ')||'none');
+ for(const doc_key of missingFixtureKeys)ok(await admin.from('legal_documents').insert({doc_key,title:'Synthetic blank '+doc_key,content:'Disposable fictional reference only',version:'fixture-1',audience:audienceFor(doc_key),is_published:true,contains_personal_information:false}));
+ for(const doc_key of fixtureCatalogue)ok(await admin.from('legal_documents').update({is_published:true,audience:audienceFor(doc_key),contains_personal_information:false}).eq('doc_key',doc_key));
+ const catalogCheck=ok(await admin.from('legal_documents').select('doc_key,audience,is_published,contains_personal_information').in('doc_key',fixtureCatalogue));
+ assert.equal(catalogCheck.length,9,'Synthetic catalogue must contain nine required rows');
+ assert.ok(catalogCheck.every(d=>d.is_published&&!d.contains_personal_information&&d.audience===audienceFor(d.doc_key)),'Synthetic catalogue must match all audience predicates');
+ assert.ok((await admin.from('upcoming_legal_reference_release').update({ready:true}).eq('singleton',true)).error,'Incomplete set must not activate');
+ ok(await admin.from('upcoming_restricted_references').insert(upcomingRows));
+ assert.deepEqual(ok(await parent.client.from('upcoming_restricted_references').select('doc_key')),[]);
+ ok(await admin.from('legal_documents').update({is_published:false}).eq('doc_key','terms_parent'));
+ assert.ok((await admin.from('upcoming_legal_reference_release').update({ready:true}).eq('singleton',true)).error,'Missing current catalogue publication blocks release');
+ ok(await admin.from('legal_documents').update({is_published:true}).eq('doc_key','terms_parent'));
+ ok(await admin.from('upcoming_legal_reference_release').update({ready:true}).eq('singleton',true));
+ for(const [client,keys] of [[parent.client,upcomingKeys.slice(0,3)],[student.client,['indemnity_student']],[tutor.client,['indemnity_tutor']]]){
+  const refs=ok(await client.from('upcoming_restricted_references').select('doc_key,pdf_base64'));
+  assert.deepEqual(refs.map(r=>r.doc_key).sort(),keys.sort());
+  assert.ok(refs.every(r=>Buffer.from(r.pdf_base64,'base64').equals(upcomingFixture)));
+ }
+ ok(await admin.from('upcoming_restricted_references').delete().eq('doc_key','indemnity_tutor'));
+ assert.equal(ok(await admin.from('upcoming_legal_reference_release').select('ready').single()).ready,false);
+ assert.deepEqual(ok(await tutor.client.from('upcoming_restricted_references').select('doc_key')),[]);
+ ok(await admin.from('upcoming_restricted_references').delete().in('doc_key',upcomingKeys));
  const directory=ok(await admin.from('university_directory')
   .insert({name:'Disposable test university',url:'https://example.invalid',is_active:true}).select('id').single());
  const readDirectory=async (account) => ok(await account.client.from('university_directory').select('id').eq('id',directory.id));
