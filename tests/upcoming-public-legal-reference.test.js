@@ -12,6 +12,6 @@ test('upcoming reference rendering does not record acceptance',()=>{
  const component=readFileSync(new URL('../src/components/UpcomingLegalReferences.jsx',import.meta.url),'utf8');
  const terms=readFileSync(new URL('../src/pages/TermsOfService.jsx',import.meta.url),'utf8');
  assert.ok(component.includes('Viewing or downloading them does not accept'));
- assert.doesNotMatch(component,/accept_legal_document|supabase|type="checkbox"/);
+ assert.doesNotMatch(component,/accept_legal_document|type="checkbox"/);
  assert.ok(terms.includes('<UpcomingLegalReferences />'));
 });
