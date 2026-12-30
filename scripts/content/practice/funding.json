@@ -5,13 +5,20 @@
     "provider": "National Student Financial Aid Scheme",
     "description": "Funding for eligible students at public universities and TVET colleges. Apply for institution admission separately from your funding application.",
     "apply_link": "https://my.nsfas.org.za/",
-    "fields_of_study": ["Approved university and TVET qualifications"],
-    "deadline": "2026-11-18",
+    "fields_of_study": [
+      "Approved university and TVET qualifications"
+    ],
+    "deadline": "2026-10-31",
     "metadata": {
       "opens_on": "2026-09-18",
-      "source_url": "https://www.gov.za/news/speeches/minister-buti-manamela-launch-nsfas-2027-application-cycle-18-sep-2026",
-      "source_title": "Higher Education Minister: launch of the 2027 NSFAS application cycle",
-      "eligibility_note": "Financial and academic rules apply. This listing refers to bursary funding; the separate missing-middle loan scheme is repayable."
+      "source_url": "https://www.nsfas.org.za/content/how-to-apply.html",
+      "source_title": "NSFAS official 2027 application window and instructions",
+      "eligibility_note": "Financial and academic rules apply. This listing refers to bursary funding; the separate missing-middle loan scheme is repayable.",
+      "verified_on": "2026-12-24",
+      "date_basis": "Later provider notice supersedes original launch speech",
+      "previous_announced_deadline": "2026-11-18",
+      "previous_source_url": "https://www.gov.za/news/speeches/minister-buti-manamela-launch-nsfas-2027-application-cycle-18-sep-2026",
+      "application_status": "closed"
     }
   },
   {
@@ -20,7 +27,9 @@
     "provider": "Department of Basic Education",
     "description": "Teacher-training bursary for eligible applicants in the programme's priority areas. New applicants and returning bursars have different closing dates.",
     "apply_link": "https://www.funzalushaka.doe.gov.za/Home/",
-    "fields_of_study": ["Teaching · priority subjects and phases"],
+    "fields_of_study": [
+      "Teaching · priority subjects and phases"
+    ],
     "deadline": "2027-01-31",
     "metadata": {
       "opens_on": "2026-10-01",
@@ -34,30 +43,40 @@
     "key": "saafost-matriculant-2027",
     "name": "SAAFoST Foundation Matriculant Bursary",
     "provider": "SAAFoST Foundation",
-    "description": "For matriculants planning full-time Food Science or Food Technology studies. Submit the provider's application form and required references through its stated application channel.",
+    "description": "For matriculants planning full-time Food Science or Food Technology studies. The published application round closed on 30 October 2026.",
     "apply_link": "https://www.saafost.org.za/mysaafost/bursaries/saafost-matriculant-bursary/",
-    "fields_of_study": ["Food Science", "Food Technology"],
+    "fields_of_study": [
+      "Food Science",
+      "Food Technology"
+    ],
     "covers": "Tuition assistance up to R60 000 per year, subject to the award conditions.",
     "deadline": "2026-10-30",
     "metadata": {
       "source_url": "https://www.saafost.org.za/mysaafost/bursaries/saafost-matriculant-bursary/",
       "source_title": "SAAFoST Foundation Matriculant Bursary and linked application form",
-      "eligibility_note": "Mathematics and Physical Science achievement rating 5 or higher; other citizenship, residence and admission requirements apply. Check the conditions allowing conversion to a loan."
+      "eligibility_note": "Mathematics and Physical Science achievement rating 5 or higher; other citizenship, residence and admission requirements apply. Check the conditions allowing conversion to a loan.",
+      "verified_on": "2026-12-30"
     }
   },
   {
     "key": "saafost-undergraduate-2027",
     "name": "SAAFoST Foundation Undergraduate Bursary · 2027",
     "provider": "SAAFoST Foundation",
-    "description": "A separate route for students already studying Food Science or Food Technology. Current matriculants should use the Matriculant Bursary listing instead.",
+    "description": "A separate route for students already studying Food Science or Food Technology. The provider has suspended applications until further notice. No current closing date is confirmed.",
     "apply_link": "https://www.saafost.org.za/mysaafost/bursaries/saafost-undergraduate-bursary/",
-    "fields_of_study": ["Food Science", "Food Technology"],
+    "fields_of_study": [
+      "Food Science",
+      "Food Technology"
+    ],
     "covers": "Tuition assistance up to R60 000 per year, subject to the award conditions.",
-    "deadline": "2027-01-29",
+    "deadline": null,
     "metadata": {
       "source_url": "https://www.saafost.org.za/mysaafost/bursaries/saafost-undergraduate-bursary/",
-      "source_title": "SAAFoST Undergraduate Bursary · current 2027 call",
-      "eligibility_note": "Full-time study and at least 12 months of prior SAAFoST membership are required. Check citizenship/residence rules and conditions allowing conversion to a loan."
+      "source_title": "SAAFoST Undergraduate Bursary · application suspension notice",
+      "eligibility_note": "Full-time study and at least 12 months of prior SAAFoST membership are required. Check citizenship/residence rules and conditions allowing conversion to a loan.",
+      "application_status": "suspended",
+      "verified_on": "2026-12-30",
+      "date_basis": "Current provider suspension notice supersedes the earlier application date"
     }
   },
   {
@@ -66,7 +85,14 @@
     "provider": "South African National Parks",
     "description": "A bursary round for eligible young people from communities adjacent to national parks, entering post-school studies. The 2027 application window has closed.",
     "apply_link": "https://www.su.ac.za/en/students/undergraduate-bursaries-loans/media/97081",
-    "fields_of_study": ["Environmental Sciences", "Tourism", "Development Studies", "Built Environment", "Technical and artisan trades", "Selected scarce skills"],
+    "fields_of_study": [
+      "Environmental Sciences",
+      "Tourism",
+      "Development Studies",
+      "Built Environment",
+      "Technical and artisan trades",
+      "Selected scarce skills"
+    ],
     "deadline": "2026-08-21",
     "metadata": {
       "opens_on": "2026-07-17",
@@ -81,7 +107,15 @@
     "provider": "Thungela · administered by Career Wise",
     "description": "For qualifying South African students in the engineering and geology fields listed in the 2027 call. This round has closed; retain it for future planning.",
     "apply_link": "https://careerwise.co.za/",
-    "fields_of_study": ["Mechanical Engineering", "Electrical Engineering", "Industrial Engineering", "Mining Engineering", "Metallurgical Engineering", "Chemical Engineering", "Geology"],
+    "fields_of_study": [
+      "Mechanical Engineering",
+      "Electrical Engineering",
+      "Industrial Engineering",
+      "Mining Engineering",
+      "Metallurgical Engineering",
+      "Chemical Engineering",
+      "Geology"
+    ],
     "deadline": "2026-08-31",
     "metadata": {
       "source_url": "https://www.su.ac.za/en/students/undergraduate-bursaries-loans/media/97083",
@@ -95,7 +129,14 @@
     "provider": "Ninety One · administered by Career Wise",
     "description": "A bursary round for eligible matriculants starting university in 2027. It supports several fields and considers financial need and leadership potential. This round has closed.",
     "apply_link": "https://careerwise.co.za/",
-    "fields_of_study": ["Business, Finance and Economics", "Technology and Computer Science", "Engineering", "Selected healthcare fields", "Psychology", "Education"],
+    "fields_of_study": [
+      "Business, Finance and Economics",
+      "Technology and Computer Science",
+      "Engineering",
+      "Selected healthcare fields",
+      "Psychology",
+      "Education"
+    ],
     "covers": "The published package includes tuition, accommodation, meals and learning materials.",
     "deadline": "2026-08-31",
     "metadata": {
@@ -110,7 +151,9 @@
     "provider": "South African Reserve Bank",
     "description": "For prospective undergraduates pursuing studies related to the Reserve Bank's functions. Selection considers academic performance, financial need and provisional university acceptance. The published round is closed.",
     "apply_link": "https://www.resbank.co.za/en/home/publications/publication-detail-pages/bursary/2026/external-2027",
-    "fields_of_study": ["Studies related to SARB functions and activities"],
+    "fields_of_study": [
+      "Studies related to SARB functions and activities"
+    ],
     "deadline": "2026-09-30",
     "metadata": {
       "source_url": "https://www.resbank.co.za/content/dam/sarb/publications/bursary/2026/external-bursary-2027.pdf",
