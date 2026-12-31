@@ -122,7 +122,11 @@
   {
     "subject": "Physical Sciences (2024)",
     "grade": 11,
-    "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=Lm60Fp2hw9Y%3d&tabid=3205&portalid=0&mid=10752"
+    "url": "https://www.education.gov.za/LinkClick.aspx?fileticket=Lm60Fp2hw9Y%3d&tabid=3205&portalid=0&mid=10752",
+    "current_atp_url": "https://www.education.gov.za/Portals/0/Documents/curriculum%20docs/2027%20ATPs/GRADE%2011%20PHYSICAL%20SCIENCES%202027%20National%20ANNUAL%20TEACHING%20PLAN%20GR%2011%20ENG.pdf?ver=2026-12-03-161438-840",
+    "current_curriculum_year": 2027,
+    "revision_circular_url": "https://www.education.gov.za/Portals/0/Documents/curriculum%20docs/2027%20ATPs/S19%20OF%202026.pdf",
+    "current_alignment_status": "New quiz mapping and independent educator review pending; historical 2026 quiz source unchanged"
   },
   {
     "subject": "Tourism",

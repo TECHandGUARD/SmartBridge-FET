@@ -12,8 +12,8 @@ for b in funding:
     b['academic_year'] = 2027
     b['provinces'] = []
     b.setdefault('covers', None)
-    b['metadata']['verified_on'] = '2026-10-21'
-    b['metadata']['date_basis'] = 'Published provider or government notice; no estimated dates'
+    b['metadata'].setdefault('verified_on', '2026-10-21')
+    b['metadata'].setdefault('date_basis', 'Published provider or government notice; no estimated dates')
 columns = ['id', 'name', 'provider', 'description', 'apply_link', 'fields_of_study', 'covers', 'deadline', 'is_active', 'academic_year', 'provinces', 'metadata']
 seed('bursaries', funding, columns, 'bursaries.sql')
 (OUT / 'bursaries.json').write_text(json.dumps(funding, ensure_ascii=False, indent=2) + '\n')
