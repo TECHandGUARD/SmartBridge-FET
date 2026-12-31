@@ -120,7 +120,7 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$APP/Info.plist" | grep -E '^iphonesimulator(27|[3-9][0-9])\.'
           MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")
           test "${MIN_OS%%.*}" -ge 15
-          echo 'Unsigned simulator compilation only; no store archive, installation or runtime proof.'
+          echo 'Unsigned simulator compilation passed; attempting isolated runtime check next.'
           # Use an installed phone simulator only, with the fictional backend above.
           xcrun simctl list devices available -j > "$P/available-simulators.json"
           UDID=$(python3 - "$P/available-simulators.json" <<'PY'
@@ -132,9 +132,10 @@ jobs:
               if re.search(r"\.iOS-(?:27|[3-9][0-9])(?:-|$)", runtime)
               for item in items
               if item.get("isAvailable") and item.get("state") == "Shutdown" and item["name"].startswith("iPhone")
+              and "duo" not in item["name"].lower()
           ]
           if not phones:
-              raise SystemExit("No available iOS 27+ iPhone simulator")
+              raise SystemExit("No available single-screen iOS 27+ iPhone simulator")
           print(sorted(phones)[-1][2])
           PY
           )
