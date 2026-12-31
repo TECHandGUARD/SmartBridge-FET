@@ -121,3 +121,36 @@ jobs:
           MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")
           test "${MIN_OS%%.*}" -ge 15
           echo 'Unsigned simulator compilation only; no store archive, installation or runtime proof.'
+          # Use an installed phone simulator only, with the fictional backend above.
+          xcrun simctl list devices available -j > "$P/available-simulators.json"
+          UDID=$(python3 - "$P/available-simulators.json" <<'PY'
+          import json, re, sys
+          devices = json.load(open(sys.argv[1]))["devices"]
+          phones = [
+              (runtime, item["name"], item["udid"])
+              for runtime, items in devices.items()
+              if re.search(r"\.iOS-(?:27|[3-9][0-9])(?:-|$)", runtime)
+              for item in items
+              if item.get("isAvailable") and item.get("state") == "Shutdown" and item["name"].startswith("iPhone")
+          ]
+          if not phones:
+              raise SystemExit("No available iOS 27+ iPhone simulator")
+          print(sorted(phones)[-1][2])
+          PY
+          )
+          test -n "$UDID"
+          echo "Selected isolated simulator: $UDID"
+          trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; rm -rf "$P"' EXIT
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" za.co.smartbridgefet.review | tee "$P/launch.txt"
+          grep -E '^za\.co\.smartbridgefet\.review: [0-9]+$' "$P/launch.txt"
+          PID=$(awk -F ': ' '/^za\.co\.smartbridgefet\.review: / {print $2}' "$P/launch.txt")
+          sleep 8
+          xcrun simctl spawn "$UDID" launchctl list > "$P/processes.txt"
+          awk -v pid="$PID" '$1 == pid && $3 ~ /za\.co\.smartbridgefet\.review/ { found=1 } END { exit !found }' "$P/processes.txt"
+          xcrun simctl io "$UDID" screenshot "$P/review-launch.png"
+          test -s "$P/review-launch.png"
+          xcrun simctl terminate "$UDID" za.co.smartbridgefet.review
+          echo 'PASS: fictional iOS application installed, launched, stayed running for 8 seconds, and captured local screenshot. Visual usability, navigation and physical-device tests remain unverified.'
