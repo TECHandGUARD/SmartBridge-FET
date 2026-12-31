@@ -125,6 +125,41 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       const setA = quizzes.find(q => q.subject === 'isiZulu HL' && q.grade === 'Grade 12' && q.metadata.term === 3 && q.metadata.set_id === 'A');
       await page.getByText(setA.questions[0].question, { exact: true }).waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      // At the smallest viewport verify actionable remedial feedback, not just full marks.
+      if (width === 320) {
+        const missed = setA.questions[0];
+        const wrongIndex = missed.options.map((option, index) => ({ option, index }))
+          .filter(({ index }) => index !== missed.correct_index)
+          .sort((a, b) => b.option.length - a.option.length)[0].index;
+        for (const [index, question] of setA.questions.entries()) {
+          await page.getByRole('button', { name: question.options[index === 0 ? wrongIndex : question.correct_index], exact: true }).click();
+          await page.getByText(question.explanation, { exact: true }).waitFor();
+          await page.getByRole('button', { name: /Next Question|See Results/ }).click();
+        }
+        await page.getByText(`${setA.questions.length - 1} out of ${setA.questions.length} correct`, { exact: true }).waitFor();
+        await page.getByText('Your next revision step', { exact: true }).waitFor();
+        const revision = page.getByText('Rework the questions you missed before retrying. Write each step and compare your reasoning with the explanation.', { exact: true });
+        const answerReview = page.locator('div.rounded-xl.border.p-4').filter({ has: page.getByText(`1. ${missed.question}`, { exact: true }) });
+        assert.equal(await answerReview.count(), 1);
+        const feedback = answerReview.locator('p').filter({ hasText: 'Your answer:' });
+        assert.ok((await feedback.innerText()).includes(`Your answer: ${missed.options[wrongIndex]}`));
+        assert.ok((await feedback.innerText()).includes(`Correct: ${missed.options[missed.correct_index]}`));
+        const explanation = answerReview.getByText(missed.explanation, { exact: true });
+        const back = page.getByRole('button', { name: 'Back to Quiz Hub', exact: true });
+        for (const target of [revision, feedback, explanation, back]) {
+          await target.scrollIntoViewIfNeeded();
+          assert.ok(await target.isVisible());
+          const box = await target.boundingBox();
+          assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, 'Remedial feedback must fit the viewport');
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.equal(writes[1].quiz_id, setA.id);
+        assert.equal(writes[1].student_id, profile.id);
+        await page.screenshot({ path: '/tmp/quiz-remedial-feedback-320.png', fullPage: true });
+        await back.click();
+        await page.getByRole('heading', { name: 'Practice Quiz', exact: true }).waitFor();
+        console.log('PASS 320px: missed answer, explicit correction, explanation, revision step and return to hub fit the viewport');
+      }
       await page.goto(`${base}/bursaries`);
       await page.getByRole('heading', { name: 'Find funding for your future.' }).waitFor();
       await page.getByRole('heading',{name:'Applied for 2027 funding or study?',exact:true}).waitFor();
