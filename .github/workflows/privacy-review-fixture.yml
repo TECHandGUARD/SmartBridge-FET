@@ -1,0 +1,22 @@
+name: Fictional privacy review checks
+on:
+  pull_request:
+    paths:
+      - 'tests/fixtures/privacy-review/**'
+      - '.github/workflows/privacy-review-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  fictional-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --include=dev
+      - run: node --test tests/fixtures/privacy-review/model.test.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/fixtures/privacy-review/browser.test.cjs
