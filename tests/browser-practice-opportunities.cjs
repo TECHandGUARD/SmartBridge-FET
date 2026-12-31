@@ -18,7 +18,7 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       try { await fetch(base); break; } catch { await new Promise(r => setTimeout(r, 100)); }
     }
     browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}) });
-    for (const width of [390, 1440]) {
+    for (const width of [320, 390, 1440]) {
       const context = await browser.newContext({ viewport: { width, height: 900 } });
       const page = await context.newPage();
       const errors = [], writes = [], queries = [];
@@ -63,6 +63,34 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       await page.getByRole('option', { name: 'isiZulu HL', exact: true }).click();
       await page.getByLabel('Grade *', { exact: true }).click();
       await page.getByRole('option', { name: 'Grade 12', exact: true }).click();
+      // Term 1 must not create a quiz, result, or false success when no set exists.
+      await page.getByLabel('Term *', { exact: true }).click();
+      await page.getByRole('option', { name: 'Term 1', exact: true }).click();
+      await page.getByText('Term 1 practice availability.', { exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Start Quiz', exact: true }).click();
+      await page.getByRole('status').filter({ hasText: 'No published practice quiz is available' }).waitFor();
+      assert.equal(writes.length, 0);
+      assert.equal(await page.getByRole('heading', { name: 'Practice Quiz', exact: true }).count(), 1);
+      assert.equal(JSON.parse(queries.at(-1).searchParams.get('metadata').replace('cs.', '')).term, 1);
+      await page.getByRole('link', { name: 'Browse official curriculum references', exact: true }).waitFor();
+      await page.getByRole('radio', { name: /Set B/ }).check();
+      assert.equal(await page.getByRole('status').filter({ hasText: 'No published practice quiz is available' }).count(), 0);
+      await page.getByRole('button', { name: 'Start Quiz', exact: true }).click();
+      await page.getByRole('status').filter({ hasText: 'No published practice quiz is available' }).waitFor();
+      assert.equal(writes.length, 0);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+      // Updated curriculum link is separate from the historical quiz metadata.
+      await page.getByLabel('Subject *', { exact: true }).click();
+      await page.getByRole('option', { name: 'Physical Sciences', exact: true }).click();
+      await page.getByLabel('Grade *', { exact: true }).click();
+      await page.getByRole('option', { name: 'Grade 11', exact: true }).click();
+      await page.getByText('Grade 11 Physical Sciences: 2027 guidance.', { exact: true }).waitFor();
+      assert.match(await page.getByRole('link', { name: 'Read the current Grade 11 Physical Sciences teaching plan', exact: true }).getAttribute('href'), /2027%20ATPs/);
+      await page.getByLabel('Subject *', { exact: true }).click();
+      await page.getByRole('option', { name: 'isiZulu HL', exact: true }).click();
+      await page.getByLabel('Grade *', { exact: true }).click();
+      await page.getByRole('option', { name: 'Grade 12', exact: true }).click();
       await page.getByLabel('Term *', { exact: true }).click();
       await page.getByRole('option', { name: 'Term 3', exact: true }).click();
       await page.getByRole('radio', { name: /Set B/ }).check();
@@ -97,6 +125,41 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       const setA = quizzes.find(q => q.subject === 'isiZulu HL' && q.grade === 'Grade 12' && q.metadata.term === 3 && q.metadata.set_id === 'A');
       await page.getByText(setA.questions[0].question, { exact: true }).waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      // At the smallest viewport verify actionable remedial feedback, not just full marks.
+      if (width === 320) {
+        const missed = setA.questions[0];
+        const wrongIndex = missed.options.map((option, index) => ({ option, index }))
+          .filter(({ index }) => index !== missed.correct_index)
+          .sort((a, b) => b.option.length - a.option.length)[0].index;
+        for (const [index, question] of setA.questions.entries()) {
+          await page.getByRole('button', { name: question.options[index === 0 ? wrongIndex : question.correct_index], exact: true }).click();
+          await page.getByText(question.explanation, { exact: true }).waitFor();
+          await page.getByRole('button', { name: /Next Question|See Results/ }).click();
+        }
+        await page.getByText(`${setA.questions.length - 1} out of ${setA.questions.length} correct`, { exact: true }).waitFor();
+        await page.getByText('Your next revision step', { exact: true }).waitFor();
+        const revision = page.getByText('Rework the questions you missed before retrying. Write each step and compare your reasoning with the explanation.', { exact: true });
+        const answerReview = page.locator('div.rounded-xl.border.p-4').filter({ has: page.getByText(`1. ${missed.question}`, { exact: true }) });
+        assert.equal(await answerReview.count(), 1);
+        const feedback = answerReview.locator('p').filter({ hasText: 'Your answer:' });
+        assert.ok((await feedback.innerText()).includes(`Your answer: ${missed.options[wrongIndex]}`));
+        assert.ok((await feedback.innerText()).includes(`Correct: ${missed.options[missed.correct_index]}`));
+        const explanation = answerReview.getByText(missed.explanation, { exact: true });
+        const back = page.getByRole('button', { name: 'Back to Quiz Hub', exact: true });
+        for (const target of [revision, feedback, explanation, back]) {
+          await target.scrollIntoViewIfNeeded();
+          assert.ok(await target.isVisible());
+          const box = await target.boundingBox();
+          assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, 'Remedial feedback must fit the viewport');
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.equal(writes[1].quiz_id, setA.id);
+        assert.equal(writes[1].student_id, profile.id);
+        await page.screenshot({ path: '/tmp/quiz-remedial-feedback-320.png', fullPage: true });
+        await back.click();
+        await page.getByRole('heading', { name: 'Practice Quiz', exact: true }).waitFor();
+        console.log('PASS 320px: missed answer, explicit correction, explanation, revision step and return to hub fit the viewport');
+      }
       await page.goto(`${base}/bursaries`);
       await page.getByRole('heading', { name: 'Find funding for your future.' }).waitFor();
       await page.getByRole('heading',{name:'Applied for 2027 funding or study?',exact:true}).waitFor();
@@ -153,7 +216,7 @@ const project = process.env.TEST_SUPABASE_PROJECT || 'smartbridge-test';
       assert.equal(await page.getByRole('button', { name: 'Register Now', exact: true }).count(), 0);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.deepEqual(errors, []);
-      assert.equal(queries.length, 2);
+      assert.equal(queries.length, 4);
       console.log(`PASS ${width}px: exact term and language, explanations, owned result, source link, open/closed funding, official NBT deadlines and honest planner save`);
       await context.close();
     }

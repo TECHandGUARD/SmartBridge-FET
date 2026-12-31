@@ -53,6 +53,9 @@ for source in ['questions.txt', 'nguni.txt']:
             code, grade, term = key.split('/')
             name, source_name, language = SUBJECTS[code]
             source_name = 'IsiZulu HL' if code == 'zuhl' and grade == '12' else source_name
+            # Keep the recorded source for this historical 2026 quiz version.
+            # A newer current_atp_url is guidance for separately reviewed/versioned
+            # content; do not silently relabel or overwrite existing questions.
             atp = next(x['url'] for x in atps if x['grade'] == int(grade) and x['subject'] == source_name)
             ident = str(uuid.uuid5(uuid.NAMESPACE_URL, f'https://smartbridge.fet/practice/{key}'))
             quiz = {
