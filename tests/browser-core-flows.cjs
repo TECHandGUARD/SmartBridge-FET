@@ -579,6 +579,45 @@ Maths example: $x^2 = 4$.`,sources:[{title:'Life Sciences textbook',page:12}],so
    assert.equal(profile.communication_preferences,role==='sace_tutor'?null:'email');
    await page.getByRole('heading',{name:'Tutor verification pending',exact:true}).waitFor();
    await page.getByRole('navigation',{name:'Legal information'}).getByRole('link',{name:'Legal documents'}).waitFor();
+   if(role==='sace_tutor'){
+    // Re-open the same fictional account after an external, simulated reviewer
+    // decision. No live approval, entitlement change or checkout is performed.
+    const submittedId=profile.id;
+    assert.equal(profile.role,'tutor_pending');
+    assert.equal(authUser.user_metadata.tutor_plan_interest,'pro');
+    profile={...profile,role:'sace_tutor'};
+    await page.evaluate(()=> {
+      for (const key of Object.keys(localStorage).filter(k=>k.endsWith('-auth-token'))) localStorage.removeItem(key);
+    });
+    await page.goto('http://127.0.0.1:5173/login');
+    await page.getByRole('button',{name:'Sign In',exact:true}).waitFor();
+    await page.getByPlaceholder('Email address').fill(profile.email);
+    await page.getByPlaceholder('Password',{exact:true}).fill('TestPassword123');
+    await page.getByRole('button',{name:'Sign In',exact:true}).click();
+    await page.waitForURL('**/tutor-dashboard');
+    assert.equal(profile.id,submittedId);
+    await page.goto('http://127.0.0.1:5173/');
+    const quickAccess=page.getByRole('region',{name:'Quick Access'});
+    await quickAccess.getByRole('link',{name:'Business Studio',exact:true}).click();
+    await page.waitForURL('**/tutor-dashboard/business-studio');
+    const interest=page.getByRole('region',{name:'Choose what interests you (optional)'});
+    const proInterest=interest.getByRole('radio',{name:'Tutor Pro',exact:true});
+    await proInterest.waitFor();
+    assert.ok(await proInterest.isChecked(),'Onboarding interest survives mock approval and fresh login');
+    await page.getByText('No active Premium access was reported for your account.',{exact:true}).waitFor();
+    assert.match(await page.getByLabel('Current Tutor Pro catalogue price').innerText(),/150/);
+    assert.deepEqual(planInterestWrites,[{tutor_plan_interest:'pro'}]);
+    await interest.getByRole('radio',{name:'No preference / decide later',exact:true}).check();
+    await interest.getByRole('button',{name:'Save optional plan interest'}).click();
+    await interest.getByText('Plan interest cleared.',{exact:true}).waitFor();
+    assert.deepEqual(planInterestWrites,[{tutor_plan_interest:'pro'},{tutor_plan_interest:null}]);
+    await page.reload();
+    const cleared=interest.getByRole('radio',{name:'No preference / decide later',exact:true});
+    await cleared.waitFor();
+    assert.ok(await cleared.isChecked(),'Cleared preference survives reload');
+    await page.getByText('No active Premium access was reported for your account.',{exact:true}).waitFor();
+    console.log('PASS: same fictional tutor onboarding preference survives mock approval and fresh login without entitlement; clearing persists');
+   }
   }
   console.log('PASS: '+role+' mobile setup, review and role destination');
  }
