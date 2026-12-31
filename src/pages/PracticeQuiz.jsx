@@ -438,12 +438,12 @@ function ResultStage({ answers, questions, quizTitle, metadata, subject, onReset
         })}
       </div>
 
-      <div className="flex gap-3">
-        <Button onClick={onReset} variant="outline" className="flex-1 gap-2">
-          <RotateCcw className="w-4 h-4" /> Try Another
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Button onClick={onReset} variant="outline" className="min-w-0 w-full gap-2">
+          <RotateCcw className="w-4 h-4 shrink-0" /> Try Another
         </Button>
-        <Button onClick={onReset} className="flex-1 gap-2">
-          <BookOpen className="w-4 h-4" /> Back to Quiz Hub
+        <Button onClick={onReset} className="min-w-0 w-full gap-2">
+          <BookOpen className="w-4 h-4 shrink-0" /> Back to Quiz Hub
         </Button>
       </div>
     </div>
