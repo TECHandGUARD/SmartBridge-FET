@@ -9,6 +9,7 @@ import {Button} from '@/components/ui/button';
 const PANELS={
  resources:lazy(()=>import('@/components/admin/StaffResourceReview')),
  assessments:lazy(()=>import('@/components/admin/AssessmentModerationPanel')),
+ forum_moderation:lazy(()=>import('@/pages/CommunityForum').then(module=>({default:module.ForumModerationPanel}))),
  study_moderation:lazy(()=>import('@/components/admin/StudyModerationPanel')),
  announcements:lazy(()=>import('@/components/admin/AnnouncementManager')),
  universities:lazy(()=>import('@/components/admin/UniversityDirectoryAdmin')),
