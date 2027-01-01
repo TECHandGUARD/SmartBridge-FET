@@ -80,7 +80,16 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /dev/kvm
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'emulator' 'platform-tools' "$IMAGE"
           "$EMULATOR" -accel-check
-          printf 'no\n' | "$AVDMANAGER" create avd --name smartbridge-review --package "$IMAGE" --force
+          # Make both tools use the same isolated AVD registry (runner defaults differ).
+          export ANDROID_USER_HOME="$P/.android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_SDK_HOME="$P"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_SDK_HOME"
+          printf 'no\n' | "$AVDMANAGER" create avd --name smartbridge-review --package "$IMAGE" --path "$ANDROID_AVD_HOME/smartbridge-review.avd" --force
+          test -s "$ANDROID_AVD_HOME/smartbridge-review.ini"
+          test -s "$ANDROID_AVD_HOME/smartbridge-review.avd/config.ini"
+          "$EMULATOR" -list-avds | grep -Fx smartbridge-review
           "$ADB" start-server
           "$EMULATOR" -avd smartbridge-review -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -accel on > "$P/emulator.log" 2>&1 &
           EMU_PID=$!
