@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/discovery.mjs",
+    "build:mobile-review": "vite build --mode native-review && node scripts/discovery.mjs && node scripts/check-mobile-review-fonts.mjs",
     "lint": "eslint src --quiet",
     "lint:fix": "eslint src --fix",
     "typecheck": "tsc -p ./jsconfig.json",

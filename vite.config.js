@@ -12,6 +12,8 @@ export default defineConfig(({ command, mode }) => {
     if(errors.length) throw new Error(`Invalid public configuration:\n${errors.join('\n')}`);
   }
 
+  const nativeReview = mode === 'native-review';
+
   return {
     // ============================================================
     // LOGGING
@@ -23,6 +25,18 @@ export default defineConfig(({ command, mode }) => {
     // ============================================================
     plugins: [
       react(), // ✅ React Fast Refresh
+      // Local mobile review bundles use existing system-font fallbacks rather
+      // than fetching a stylesheet during cold start. Web builds stay unchanged.
+      ...(nativeReview ? [{
+        name: 'native-review-system-fonts',
+        enforce: 'pre',
+        transform(code, id) {
+          if (id.split('?')[0] !== path.resolve(__dirname, 'src/index.css')) return;
+          const fontImport = /^@import\s+url\(['"]https:\/\/fonts\.googleapis\.com\/css2\?[^'"\n]+['"]\);\s*$/m;
+          if (!fontImport.test(code)) throw new Error('Native review font import changed; review the offline bundle rule.');
+          return code.replace(fontImport, '');
+        },
+      }] : []),
       // ✅ REMOVED: @base44/vite-plugin (migrated to Supabase)
     ],
 
@@ -50,7 +64,7 @@ export default defineConfig(({ command, mode }) => {
     build: {
       outDir: 'dist',
       sourcemap: mode === 'development',
-      minify: mode === 'production' ? 'esbuild' : false,
+      minify: mode === 'production' || nativeReview ? 'esbuild' : false,
       rollupOptions: {
         output: {
           manualChunks: {

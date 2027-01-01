@@ -1,0 +1,1 @@
+{"name":"smartbridge-native-review","version":"0.0.0","private":true,"dependencies":{"@capacitor/core":"8.7.2","@capacitor/android":"8.7.2","@capacitor/ios":"8.7.2"},"devDependencies":{"@capacitor/cli":"8.7.2"}}
