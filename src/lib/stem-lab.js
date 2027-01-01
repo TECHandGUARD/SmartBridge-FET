@@ -1,6 +1,7 @@
 // Small, source-mapped pilot. Original SmartBridge activities; external sims are linked, not copied.
 export const CAPS_PHYSICAL_SCIENCES_URL = 'https://www.education.gov.za/Portals/0/CD/National%20Curriculum%20Statements%20and%20Vocational/CAPS%20FET%20%20PHYSICAL%20SCIENCE%20WEB.pdf';
 export const CAPS_LIFE_SCIENCES_URL='https://www.education.gov.za/Portals/0/CD/National%20Curriculum%20Statements%20and%20Vocational/CAPS%20FET%20_%20LIFE%20SCIENCES%20_%20GR%2010-12%20Web_2636.pdf?ver=2015-01-27-154429-123';
+export const CAPS_MATHEMATICS_URL='https://www.education.gov.za/Portals/0/CD/National%20Curriculum%20Statements%20and%20Vocational/CAPS%20FET%20_%20MATHEMATICS%20_%20GR%2010-12%20_%20Web_1133.pdf?ver=2015-01-27-154314-253';
 export const PHET_LICENSE_URL = 'https://phet.colorado.edu/en/licensing';
 export const LAB_LIMITATION = 'These activities support learning and preparation. They do not replace prescribed physical practical work or formal school-based assessments. Follow your teacher’s instructions and current school assessment plan.';
 export const STEM_ACTIVITIES = Object.freeze([
@@ -45,7 +46,7 @@ export const STEM_ACTIVITIES = Object.freeze([
     topic:'Cells: movement across membranes and diffusion',capsPage:25,sourceURL:CAPS_LIFE_SCIENCES_URL+'#page=30',minutes:20,simulation:'SmartBridge two-region diffusion model',url:null,
     goal:'Explain how random movement leads to net movement down a concentration gradient and why dynamic balance is not the same as particles stopping.',
     context:'Compare the conceptual behaviour of particles in two equal regions; do not treat this virtual model as a cell membrane experiment.',
-    steps:['Choose a high starting concentration on the left and the same exchange rate for both directions. Predict the direction of net movement.','Reveal the model, record the two regions and compare expected movement in both directions. Increase the number of steps while keeping the initial distribution fixed.','Repeat at equal concentrations. Explain why expected movement continues in both directions but the net change is zero.'],
+    steps:['Choose a high starting concentration on the left and the same exchange rate for both directions. Predict the direction of net movement.','Reveal the model, record the two regions and compare expected movement in both directions. Increase the number of steps while keeping the initial distribution fixed.','Reverse the starting concentrations and compare the direction of net movement. Repeat at equal concentrations. Explain why expected movement continues in both directions but the net change is zero.'],
     record:'Record initial particle distribution, exchange fraction, number of model steps, final totals and net movement. Label these as expected model values, not measured data.',
     questions:['What determines the direction of net movement in this conceptual model?', 'When concentrations become equal, what happens to movement in each direction?'],
     answers:['There is a net transfer from the region with greater concentration to the region with lower concentration.','Particles continue moving randomly in both directions; there is no expected net transfer.'],
@@ -61,6 +62,17 @@ export const STEM_ACTIVITIES = Object.freeze([
     questions:['Why does the resource-limited curve flatten as the population approaches carrying capacity?', 'Why can a real population change differently from these curves?'],
     answers:['Limiting resources reduce the rate of increase as the population grows.','Real populations are affected by changing resources, birth and death rates, migration and other environmental factors.'],
     paper:'Sketch one rising geometric curve and one S-shaped logistic curve with a horizontal carrying-capacity line. Label the axes and identify where growth slows. These are conceptual sketches, not field measurements.'
+  },
+  {
+    id:'grade-10-quadratic-graphs',grade:10,subject:'Mathematics',title:'Explore parabolas',
+    topic:'Functions: effects of a and q on y = ax² + q',sourceURL:CAPS_MATHEMATICS_URL,minutes:20,simulation:'SmartBridge quadratic graph model',url:null,
+    goal:'Connect an equation, graph and table of values to explain a parabola.',
+    context:'Use a shared phone or projector to predict a change in the curve and check it together.',
+    steps:['Start with a = 1 and q = 0. Record the turning point.','Keep a fixed and vary q. Compare the position of the curve.','Keep q fixed and compare positive and negative a. Record the direction, range and intercepts.'],
+    record:'Record a, q, turning point, direction and real x-intercepts. Explain each change in words.',
+    questions:['For y = x² − 4, find the x-intercepts.','What happens to the shape and direction when a changes from 1 to −1 and q is unchanged?'],
+    answers:['x = −2 or x = 2.','The opening changes from upward to downward while the turning point stays fixed.'],
+    paper:'Calculate y at x = −2, −1, 0, 1 and 2 for y = x² − 4. Plot the points and sketch the curve.'
   },
 ]);
 
@@ -80,8 +92,8 @@ export function isPilotSimulationUrl(url) {
 
 export function buildLabWorksheet(activity, notes = '', classroom = false, generatedModelTrials = '') {
   return [
-    'SmartBridge FET • Virtual STEM Lab', `Grade ${activity.grade} • ${activity.subject}`, activity.title,
-    `CAPS topic: ${activity.topic} (printed CAPS p. ${activity.capsPage})`, `Aim: ${activity.goal}`,
+    'SmartBridge FET • SmartBridge Lab', `Grade ${activity.grade} • ${activity.subject}`, activity.title,
+    `CAPS topic: ${activity.topic}${activity.capsPage?' (printed CAPS p. '+activity.capsPage+')':''}`, `Aim: ${activity.goal}`,
     classroom ? 'Classroom mode: predict together, rotate operator/recorder/reporter roles and discuss evidence. One screen is enough.' : 'Independent activity: predict, investigate, record and explain.',
     'INVESTIGATE', ...activity.steps.map((step, index) => `${index + 1}. ${step}`), 'RECORD', activity.record,
     'QUESTIONS', ...activity.questions.map((question, index) => `${index + 1}. ${question}\nAnswer: __________________________`),

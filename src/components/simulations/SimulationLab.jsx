@@ -8,16 +8,18 @@ import SmartBridgePopulationModel from './SmartBridgePopulationModel';
 import {populationWorksheet} from '@/lib/population-model';
 import SmartBridgeDiffusionModel from './SmartBridgeDiffusionModel';
 import {diffusionWorksheet} from '@/lib/diffusion-model';
+import SmartBridgeQuadraticModel from './SmartBridgeQuadraticModel';
+import {quadraticWorksheet} from '@/lib/quadratic-lab';
 import SmartBridgeAcidModel from './SmartBridgeAcidModel';
 import {waveWorksheet,acidWorksheet} from '@/lib/science-models';
 import {circuitWorksheet} from '@/lib/circuit-model';
 import ReleaseGate from '@/components/operations/ReleaseGate';
-import { STEM_ACTIVITIES, CAPS_PHYSICAL_SCIENCES_URL, CAPS_LIFE_SCIENCES_URL, PHET_LICENSE_URL, LAB_LIMITATION, filterStemActivities, buildLabWorksheet, isPilotSimulationUrl } from '@/lib/stem-lab';
+import { STEM_ACTIVITIES, CAPS_PHYSICAL_SCIENCES_URL, CAPS_LIFE_SCIENCES_URL, CAPS_MATHEMATICS_URL, PHET_LICENSE_URL, LAB_LIMITATION, filterStemActivities, buildLabWorksheet, isPilotSimulationUrl } from '@/lib/stem-lab';
 
 function Activity({ activity, classroom }) {
   const [notes, setNotes] = useState('');
   const [modelTrials,setModelTrials]=useState([]);
-  const modelWorksheet=activity.id==='grade-11-ohms-law'?circuitWorksheet(modelTrials):activity.id==='grade-10-transverse-waves'?waveWorksheet(modelTrials):activity.id==='grade-12-acid-strength'?acidWorksheet(modelTrials):activity.id==='grade-10-diffusion'?diffusionWorksheet(modelTrials):activity.id==='grade-11-population-growth'?populationWorksheet(modelTrials):'';
+  const modelWorksheet=activity.id==='grade-11-ohms-law'?circuitWorksheet(modelTrials):activity.id==='grade-10-transverse-waves'?waveWorksheet(modelTrials):activity.id==='grade-12-acid-strength'?acidWorksheet(modelTrials):activity.id==='grade-10-diffusion'?diffusionWorksheet(modelTrials):activity.id==='grade-11-population-growth'?populationWorksheet(modelTrials):activity.id==='grade-10-quadratic-graphs'?quadraticWorksheet(modelTrials):'';
   const downloadWorksheet = () => {
     const blob = new Blob([buildLabWorksheet(activity, notes, classroom, modelWorksheet)], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -31,8 +33,9 @@ function Activity({ activity, classroom }) {
     <div><p className="text-sm text-muted-foreground">Grade {activity.grade} · {activity.minutes} minutes · {activity.subject}</p>
       <h3 id="lab-activity-title" className="text-xl font-bold mt-1">{activity.title}</h3>
       <p className="text-sm mt-2">{activity.goal}</p>
-      <p className="text-xs text-muted-foreground mt-2">CAPS topic: {activity.topic} · printed p. {activity.capsPage}</p></div>
+      <p className="text-xs text-muted-foreground mt-2">CAPS topic: {activity.topic}{activity.capsPage?' · printed p. '+activity.capsPage:''}</p></div>
     {classroom && <aside className="rounded-lg bg-muted p-4 text-sm"><strong>One screen, a whole class</strong><p className="mt-1">Ask learners to predict first. Rotate operator, recorder and reporter roles. Pause to compare explanations; no learner accounts or tutor registration are needed for the class.</p><p className="mt-2">{activity.context}</p></aside>}
+    {activity.id==='grade-10-quadratic-graphs'&&<SmartBridgeQuadraticModel trials={modelTrials} onTrialsChange={setModelTrials}/>}
     {activity.id==='grade-10-transverse-waves'&&<SmartBridgeWaveModel trials={modelTrials} onTrialsChange={setModelTrials}/>}
     {activity.id==='grade-11-ohms-law'&&<SmartBridgeCircuitModel trials={modelTrials} onTrialsChange={setModelTrials}/>}
     {activity.id==='grade-12-acid-strength'&&<SmartBridgeAcidModel trials={modelTrials} onTrialsChange={setModelTrials}/>}
@@ -65,20 +68,20 @@ function SimulationLabImplementation() {
   const activities = useMemo(() => filterStemActivities(grade, query, STEM_ACTIVITIES,subject), [grade, query,subject]);
   const active = activities.find(activity => activity.id === selected) || activities[0];
   return <div className="w-full min-w-0 max-w-6xl mx-auto p-2 sm:p-5 space-y-5">
-    <header className="space-y-3"><h2 className="flex items-center gap-2 text-2xl font-bold"><FlaskConical className="shrink-0 text-primary" /> Virtual STEM Lab</h2>
-      <p className="text-sm text-muted-foreground">Explore original SmartBridge investigations in Physical Sciences and Life Sciences. Each is mapped to a selected CAPS topic for Grades 10–12.</p>
+    <header className="space-y-3"><h2 className="flex items-center gap-2 text-2xl font-bold"><FlaskConical className="shrink-0 text-primary" /> SmartBridge Lab</h2>
+      <p className="text-sm text-muted-foreground">Choose an experiment, explore what happens, then explain what you discovered. Original Mathematics, Physical Sciences and Life Sciences models for selected Grade 10–12 CAPS topics.</p>
       <div className="flex flex-wrap gap-2 text-xs"><span className="rounded-full border border-primary/30 px-3 py-1 font-semibold text-primary">Original local models</span><span className="rounded-full border px-3 py-1">Free pilot · not the full curriculum</span></div>
       <label className="flex gap-3 items-center text-sm font-semibold"><input type="checkbox" checked={classroom} onChange={event => setClassroom(event.target.checked)} /> Classroom mode (teacher-led)</label>
       <p className="text-xs text-muted-foreground">An existing learner, parent or approved tutor account can open a teacher-led investigation; no learner records or premium plan required.</p>
     </header>
     <div className="grid grid-cols-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,2fr)] gap-3 min-w-0 w-full"><div className="min-w-0"><label className="text-sm font-semibold" htmlFor="lab-grade">Grade</label><select id="lab-grade" aria-label="Grade" value={grade} onChange={event => setGrade(event.target.value)} className="block w-full min-w-0 max-w-full min-h-11 mt-1 rounded-lg border bg-background p-2"><option value="all">All grades</option>{[10, 11, 12].map(value => <option key={value} value={value}>Grade {value}</option>)}</select></div>
-      <label className="text-sm font-semibold min-w-0">Subject<select aria-label="Lab subject" value={subject} onChange={e=>setSubject(e.target.value)} className="block w-full min-w-0 max-w-full min-h-11 mt-1 rounded-lg border bg-background p-2"><option value="all">All subjects</option><option>Physical Sciences</option><option>Life Sciences</option></select></label>
-      <label className="text-sm font-semibold min-w-0 col-span-2 md:col-span-1" htmlFor="lab-search">Search topic<input id="lab-search" type="search" value={query} onChange={event => setQuery(event.target.value)} className="block w-full min-w-0 max-w-full mt-1 rounded-lg border bg-background p-2" placeholder="Waves, cells, circuits…" /></label></div>
+      <label className="text-sm font-semibold min-w-0">Subject<select aria-label="Lab subject" value={subject} onChange={e=>setSubject(e.target.value)} className="block w-full min-w-0 max-w-full min-h-11 mt-1 rounded-lg border bg-background p-2"><option value="all">All subjects</option><option>Physical Sciences</option><option>Life Sciences</option><option>Mathematics</option></select></label>
+      <label className="text-sm font-semibold min-w-0 col-span-2 md:col-span-1" htmlFor="lab-search">Search topic<input id="lab-search" type="search" value={query} onChange={event => setQuery(event.target.value)} className="block w-full min-w-0 max-w-full mt-1 rounded-lg border bg-background p-2" placeholder="Graphs, waves, cells, circuits…" /></label></div>
     <p role="status" className="text-sm text-muted-foreground">{activities.length} activit{activities.length === 1 ? 'y' : 'ies'} available</p>
-    <div className="flex flex-wrap gap-2">{activities.map(activity => <Button key={activity.id} type="button" variant={active?.id === activity.id ? 'default' : 'outline'} aria-pressed={active?.id === activity.id} onClick={() => setSelected(activity.id)} className="min-h-11 h-auto max-w-full whitespace-normal break-words text-left py-3">Grade {activity.grade}: {activity.title}</Button>)}</div>
+    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{activities.map(activity => <Button key={activity.id} type="button" variant={active?.id === activity.id ? 'default' : 'outline'} aria-pressed={active?.id === activity.id} onClick={() => setSelected(activity.id)} className="min-h-11 h-auto max-w-full whitespace-normal break-words justify-start text-left py-3">Grade {activity.grade}: {activity.title}</Button>)}</div>
     {active ? <Activity key={active.id} activity={active} classroom={classroom} /> : <div className="border rounded-lg p-6"><p>No activities match these filters.</p><Button className="mt-3" variant="outline" onClick={() => { setGrade('all');setSubject('all'); setQuery(''); }}>Clear filters</Button></div>}
     <footer className="text-xs text-muted-foreground space-y-3 border-t pt-4"><p>{LAB_LIMITATION}</p><p>Original SmartBridge models and worksheets. External simulation names and content belong to their providers. Linking does not imply DBE or PhET endorsement.</p>
-      <div className="flex flex-wrap gap-4"><a className="underline" href={CAPS_PHYSICAL_SCIENCES_URL} target="_blank" rel="noopener noreferrer">DBE Physical Sciences CAPS (PDF)</a><a className="underline" href={CAPS_LIFE_SCIENCES_URL} target="_blank" rel="noopener noreferrer">DBE Life Sciences CAPS (PDF)</a><a className="underline" href={PHET_LICENSE_URL} target="_blank" rel="noopener noreferrer">PhET licensing and attribution</a><a className="underline" href="https://phet.colorado.edu/en/help-center/running-sims" target="_blank" rel="noopener noreferrer">PhET device help</a></div></footer>
+      <div className="flex flex-wrap gap-4"><a className="underline" href={CAPS_PHYSICAL_SCIENCES_URL} target="_blank" rel="noopener noreferrer">DBE Physical Sciences CAPS (PDF)</a><a className="underline" href={CAPS_LIFE_SCIENCES_URL} target="_blank" rel="noopener noreferrer">DBE Life Sciences CAPS (PDF)</a><a className="underline" href={CAPS_MATHEMATICS_URL} target="_blank" rel="noopener noreferrer">DBE Mathematics CAPS (PDF)</a><a className="underline" href={PHET_LICENSE_URL} target="_blank" rel="noopener noreferrer">PhET licensing and attribution</a><a className="underline" href="https://phet.colorado.edu/en/help-center/running-sims" target="_blank" rel="noopener noreferrer">PhET device help</a></div></footer>
   </div>;
 }
 
