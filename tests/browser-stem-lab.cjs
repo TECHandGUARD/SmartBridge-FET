@@ -42,6 +42,8 @@ const assert = require('node:assert/strict');
     await page.getByRole('heading', { name: 'SmartBridge Lab', exact: true }).waitFor({ timeout: 15000 }).catch(error => { console.error('STEM route:', page.url()); throw error; });
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
+      await page.reload();
+      await page.getByRole('heading',{name:'SmartBridge Lab',exact:true}).waitFor();
       if(width===320&&process.env.STEM_WIDE_FONT_TEST==='1')await page.addStyleTag({content:'body, button, select { font-family: Arial, sans-serif !important; letter-spacing: 0.025em !important; }'});
       await page.getByRole('checkbox', { name: 'Classroom mode (teacher-led)' }).check();
       await page.getByText('One screen, a whole class', { exact: true }).waitFor();
@@ -172,12 +174,39 @@ const assert = require('node:assert/strict');
       const mathFile=await mathDownload;const mathStream=await mathFile.createReadStream();const mathChunks=[];for await(const chunk of mathStream)mathChunks.push(chunk);
       assert.match(Buffer.concat(mathChunks).toString('utf8'),/ORIGINAL QUADRATIC MODEL VALUES/);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),'Maths lab overflow at '+width);
+      // Evidence belongs to each experiment, not the currently visible filter.
+      const notesInput=page.getByLabel('My notes (this visit only)');
+      await notesInput.fill('Parabola observation');
+      await page.getByLabel('Search topic').fill('not-a-topic');
+      await page.getByText('No activities match these filters.',{exact:true}).waitFor();
+      await page.getByRole('button',{name:'Clear filters',exact:true}).click();
+      await page.getByLabel('Lab subject',{exact:true}).selectOption('Life Sciences');
+      await page.getByRole('button',{name:'Grade 10: Explore diffusion',exact:true}).click();
+      await diffusion.getByText('Recorded model trials (3/12)',{exact:true}).waitFor();
+      assert.equal(await notesInput.inputValue(),'');
+      await notesInput.fill('Diffusion observation');
+      await page.getByLabel('Lab subject',{exact:true}).selectOption('Mathematics');
+      await maths.getByRole('button',{name:'Record trial (1/12)'}).waitFor();
+      assert.equal(await notesInput.inputValue(),'Parabola observation');
+      await page.getByRole('button',{name:'Clear notes',exact:true}).click();
+      assert.equal(await notesInput.inputValue(),'');
+      await maths.getByRole('button',{name:'Clear trials',exact:true}).click();
+      await maths.getByRole('button',{name:'Record trial (0/12)'}).waitFor();
+      await page.getByLabel('Lab subject',{exact:true}).selectOption('Life Sciences');
+      assert.equal(await notesInput.inputValue(),'Diffusion observation');
+      await diffusion.getByText('Recorded model trials (3/12)',{exact:true}).waitFor();
       await page.getByLabel('Lab subject',{exact:true}).selectOption('all');
       await page.getByRole('button',{name:'Grade 10: Explore transverse waves',exact:true}).click();
 
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal overflow at ' + width);
       await page.screenshot({ path: '/tmp/smartbridge-stem-' + width + '.png', fullPage: true });
     }
+    await page.reload();
+    await page.getByRole('heading',{name:'SmartBridge Lab',exact:true}).waitFor();
+    await page.getByLabel('Lab subject',{exact:true}).selectOption('Life Sciences');
+    await page.getByRole('button',{name:'Grade 10: Explore diffusion',exact:true}).click();
+    assert.equal(await page.getByLabel('My notes (this visit only)').inputValue(),'');
+    await page.getByText('Recorded model trials (0/12)',{exact:true}).waitFor();
     // Read-only classroom mode does not invoke tutor verification or alter roles.
     assert.equal(profile.role, 'student');
     assert.equal(externalRequests, 0, 'No external simulation loaded before explicit launch');

@@ -16,9 +16,10 @@ import {circuitWorksheet} from '@/lib/circuit-model';
 import ReleaseGate from '@/components/operations/ReleaseGate';
 import { STEM_ACTIVITIES, CAPS_PHYSICAL_SCIENCES_URL, CAPS_LIFE_SCIENCES_URL, CAPS_MATHEMATICS_URL, PHET_LICENSE_URL, LAB_LIMITATION, filterStemActivities, buildLabWorksheet, isPilotSimulationUrl } from '@/lib/stem-lab';
 
-function Activity({ activity, classroom }) {
-  const [notes, setNotes] = useState('');
-  const [modelTrials,setModelTrials]=useState([]);
+function Activity({ activity, classroom, evidence, onEvidenceChange }) {
+  const {notes, trials: modelTrials}=evidence;
+  const setNotes=notes=>onEvidenceChange({notes});
+  const setModelTrials=trials=>onEvidenceChange({trials});
   const modelWorksheet=activity.id==='grade-11-ohms-law'?circuitWorksheet(modelTrials):activity.id==='grade-10-transverse-waves'?waveWorksheet(modelTrials):activity.id==='grade-12-acid-strength'?acidWorksheet(modelTrials):activity.id==='grade-10-diffusion'?diffusionWorksheet(modelTrials):activity.id==='grade-11-population-growth'?populationWorksheet(modelTrials):activity.id==='grade-10-quadratic-graphs'?quadraticWorksheet(modelTrials):'';
   const downloadWorksheet = () => {
     const blob = new Blob([buildLabWorksheet(activity, notes, classroom, modelWorksheet)], { type: 'text/plain;charset=utf-8' });
@@ -53,11 +54,12 @@ function Activity({ activity, classroom }) {
       <details className="mt-3 rounded-lg border p-3 text-sm"><summary className="cursor-pointer font-semibold">Show explanation after trying</summary><ol className="list-decimal pl-5 mt-3 space-y-2">{activity.answers.map(answer => <li key={answer}>{answer}</li>)}</ol></details></section>
     <details className="rounded-lg bg-muted p-4"><summary className="font-bold cursor-pointer">Low-data paper activity</summary><p className="text-sm mt-2">{activity.paper}</p></details>
     <label className="block text-sm font-semibold" htmlFor="lab-notes">My notes (this visit only)<textarea id="lab-notes" rows={5} maxLength={10000} value={notes} onChange={event => setNotes(event.target.value)} className="mt-2 block w-full rounded-lg border bg-background p-3 font-normal" placeholder="Write your predictions and observations. Avoid names or personal information." /></label>
-    <p className="text-xs text-muted-foreground">Notes are not sent to a teacher or saved to your account. Switching activities or leaving this page clears them. Download your worksheet to keep them.</p>
+    <p className="text-sm text-muted-foreground">Notes and recorded trials stay with this experiment while you visit the lab. Leaving or refreshing the lab clears them. They are not uploaded or saved to your account. Download your worksheet to keep them.</p>
+    <Button type="button" variant="outline" disabled={!notes} onClick={()=>setNotes('')} className="min-h-11">Clear notes</Button>
     <Button type="button" onClick={downloadWorksheet} className="gap-2 max-w-full whitespace-normal h-auto py-3"><Download className="h-4 w-4 shrink-0" /> Download text worksheet with my notes</Button>
   </article>;
 }
-Activity.propTypes = { activity: PropTypes.object.isRequired, classroom: PropTypes.bool.isRequired };
+Activity.propTypes = { activity: PropTypes.object.isRequired, classroom: PropTypes.bool.isRequired, evidence: PropTypes.object.isRequired, onEvidenceChange: PropTypes.func.isRequired };
 
 function SimulationLabImplementation() {
   const [grade, setGrade] = useState('all');
@@ -65,6 +67,7 @@ function SimulationLabImplementation() {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(STEM_ACTIVITIES[0].id);
   const [classroom, setClassroom] = useState(false);
+  const [evidenceByActivity,setEvidenceByActivity]=useState({});
   const activities = useMemo(() => filterStemActivities(grade, query, STEM_ACTIVITIES,subject), [grade, query,subject]);
   const active = activities.find(activity => activity.id === selected) || activities[0];
   return <div className="w-full min-w-0 max-w-6xl mx-auto p-2 sm:p-5 space-y-5">
@@ -79,7 +82,7 @@ function SimulationLabImplementation() {
       <label className="text-sm font-semibold min-w-0 col-span-2 md:col-span-1" htmlFor="lab-search">Search topic<input id="lab-search" type="search" value={query} onChange={event => setQuery(event.target.value)} className="block w-full min-w-0 max-w-full mt-1 rounded-lg border bg-background p-2" placeholder="Graphs, waves, cells, circuits…" /></label></div>
     <p role="status" className="text-sm text-muted-foreground">{activities.length} activit{activities.length === 1 ? 'y' : 'ies'} available</p>
     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{activities.map(activity => <Button key={activity.id} type="button" variant={active?.id === activity.id ? 'default' : 'outline'} aria-pressed={active?.id === activity.id} onClick={() => setSelected(activity.id)} className="min-h-11 h-auto max-w-full whitespace-normal break-words justify-start text-left py-3">Grade {activity.grade}: {activity.title}</Button>)}</div>
-    {active ? <Activity key={active.id} activity={active} classroom={classroom} /> : <div className="border rounded-lg p-6"><p>No activities match these filters.</p><Button className="mt-3" variant="outline" onClick={() => { setGrade('all');setSubject('all'); setQuery(''); }}>Clear filters</Button></div>}
+    {active ? <Activity key={active.id} activity={active} classroom={classroom} evidence={evidenceByActivity[active.id] || {notes:'',trials:[]}} onEvidenceChange={patch=>setEvidenceByActivity(previous=>({...previous,[active.id]:{notes:'',trials:[],...previous[active.id],...patch}}))} /> : <div className="border rounded-lg p-6"><p>No activities match these filters.</p><Button className="mt-3" variant="outline" onClick={() => { setGrade('all');setSubject('all'); setQuery(''); }}>Clear filters</Button></div>}
     <footer className="text-xs text-muted-foreground space-y-3 border-t pt-4"><p>{LAB_LIMITATION}</p><p>Original SmartBridge models and worksheets. External simulation names and content belong to their providers. Linking does not imply DBE or PhET endorsement.</p>
       <div className="flex flex-wrap gap-4"><a className="underline" href={CAPS_PHYSICAL_SCIENCES_URL} target="_blank" rel="noopener noreferrer">DBE Physical Sciences CAPS (PDF)</a><a className="underline" href={CAPS_LIFE_SCIENCES_URL} target="_blank" rel="noopener noreferrer">DBE Life Sciences CAPS (PDF)</a><a className="underline" href={CAPS_MATHEMATICS_URL} target="_blank" rel="noopener noreferrer">DBE Mathematics CAPS (PDF)</a><a className="underline" href={PHET_LICENSE_URL} target="_blank" rel="noopener noreferrer">PhET licensing and attribution</a><a className="underline" href="https://phet.colorado.edu/en/help-center/running-sims" target="_blank" rel="noopener noreferrer">PhET device help</a></div></footer>
   </div>;
