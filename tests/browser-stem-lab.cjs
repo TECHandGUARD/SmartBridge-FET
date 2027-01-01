@@ -75,10 +75,17 @@ const assert = require('node:assert/strict');
           await page.getByLabel('Resistor arrangement').selectOption('parallel');
           await page.getByRole('button',{name:'Reveal calculated current'}).click();
           assert.match(await page.getByText('Total current:',{exact:false}).innerText(),/16 mA/);
+          const meter=page.getByLabel('Current comparison',{exact:true});
+          await meter.getByText('Current splits between branches. The branch currents add to the total.',{exact:true}).waitFor();
+          assert.equal(await meter.getByText('8 mA',{exact:true}).count(),2);
+          await page.screenshot({path:'/tmp/smartbridge-circuit-'+width+'.png',fullPage:true});
           await page.getByRole('button',{name:'Record model trial'}).click();
           const event=page.waitForEvent('download');await page.getByRole('button',{name:'Download text worksheet with my notes'}).click();const download=await event;const stream=await download.createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);const worksheet=Buffer.concat(chunks).toString('utf8');
           assert.match(worksheet,/ORIGINAL SMARTBRIDGE MODEL TRIALS/);assert.match(worksheet,/GENERATED VALUES, NOT PHYSICAL MEASUREMENTS/);assert.match(worksheet,/0.004/);
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Native model fits '+width);
+          await page.getByLabel('Source voltage: 4 V').selectOption('0');await page.getByRole('button',{name:'Reveal calculated current'}).click();
+          await meter.getByText('No current flows at zero voltage.',{exact:true}).waitFor();
+          assert.equal(await meter.getByText('0 mA',{exact:true}).count(),3);
         }
 
         if(grade==='12'){
@@ -116,6 +123,7 @@ const assert = require('node:assert/strict');
       await diffusion.getByRole('img',{name:'Model step 0: left 90, right 10 expected particles'}).waitFor();
       await diffusion.getByRole('button',{name:'Next step',exact:true}).click();
       await diffusion.getByRole('img',{name:'Model step 1: left 74, right 26 expected particles'}).waitFor();
+      await page.screenshot({path:'/tmp/smartbridge-diffusion-'+width+'.png',fullPage:true});
       await diffusion.getByLabel('Model step',{exact:true}).fill('4');
       await diffusion.getByRole('img',{name:'Model step 4: left 55.184, right 44.816 expected particles'}).waitFor();
       await diffusion.getByText('See final values and data table',{exact:true}).click();
@@ -158,6 +166,7 @@ const assert = require('node:assert/strict');
       await maths.getByRole('img',{name:'Graph opens up; turning point (0, -4); x-intercepts -2, 2'}).waitFor();
       await maths.getByRole('button',{name:'Record trial (0/12)'}).click();
       await maths.getByRole('button',{name:'Record trial (1/12)'}).waitFor();
+      await page.screenshot({path:'/tmp/smartbridge-maths-'+width+'.png',fullPage:true});
       const mathDownload=page.waitForEvent('download');
       await page.getByRole('button',{name:'Download text worksheet with my notes'}).click();
       const mathFile=await mathDownload;const mathStream=await mathFile.createReadStream();const mathChunks=[];for await(const chunk of mathStream)mathChunks.push(chunk);

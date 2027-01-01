@@ -95,7 +95,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: live-space-visual-checks
-          path: /tmp/premium-*.png
+          path: |
+            /tmp/premium-*.png
+            /tmp/smartbridge-circuit-*.png
+            /tmp/smartbridge-diffusion-*.png
+            /tmp/smartbridge-maths-*.png
           if-no-files-found: ignore
           retention-days: 7
   supabase-services:
