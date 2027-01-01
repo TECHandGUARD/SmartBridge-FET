@@ -81,17 +81,32 @@ jobs:
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'emulator' 'platform-tools' "$IMAGE"
           "$EMULATOR" -accel-check
           printf 'no\n' | "$AVDMANAGER" create avd --name smartbridge-review --package "$IMAGE" --force
+          "$ADB" start-server
           "$EMULATOR" -avd smartbridge-review -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -accel on > "$P/emulator.log" 2>&1 &
           EMU_PID=$!
-          trap 'kill "$EMU_PID" 2>/dev/null || true; rm -rf "$P"' EXIT
+          cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "Emulator review failed (exit $status)."
+              tail -n 100 "$P/emulator.log" || true
+              timeout 10 "$ADB" devices -l || true
+            fi
+            kill "$EMU_PID" 2>/dev/null || true
+            rm -rf "$P"
+            return "$status"
+          }
+          trap cleanup EXIT
           export ANDROID_SERIAL=emulator-5554
-          timeout 180 "$ADB" wait-for-device
-          for attempt in $(seq 1 90); do
-            if [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
-            kill -0 "$EMU_PID"
+          ready=0
+          for attempt in $(seq 1 120); do
+            kill -0 "$EMU_PID" || { echo "Emulator exited before boot"; exit 1; }
+            if [ "$(timeout 5 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then
+              ready=1
+              break
+            fi
             sleep 3
           done
-          test "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = 1
+          test "$ready" = 1
           "$ADB" shell input keyevent 82
           "$ADB" install "$DEBUG_APK"
           "$ADB" shell am start -W -n za.co.smartbridgefet.review/.MainActivity | tee "$P/start.txt"
@@ -106,4 +121,5 @@ jobs:
           python -c 'import sys; p=open(sys.argv[1],"rb").read(); assert p.startswith(bytes.fromhex("89504e470d0a1a0a")) and len(p)>100' "$P/review-launch.png"
           "$ADB" shell am force-stop za.co.smartbridgefet.review
           echo 'PASS: isolated Android debug app installed, launched, remained foreground and captured local screenshot; navigation, visual usability, store signing and physical hardware remain unverified.'
+
 
