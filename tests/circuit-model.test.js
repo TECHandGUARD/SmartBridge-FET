@@ -26,3 +26,21 @@ test('all 3900 supported circuit settings preserve current and voltage relations
   if(voltage===0){close(t.current,0);close(t.current1,0);}
  }
 });
+
+test('open switch has zero current and load voltage, source remains live; probes return signed difference',async()=>{
+ const {circuitBench,probeVoltage}=await import('../src/lib/circuit-model.js');
+ for(const voltage of VOLTAGES)for(const resistance1 of RESISTANCES)for(const resistance2 of RESISTANCES)for(const mode of CIRCUIT_MODELS){
+  const model=circuitModel({voltage,resistance1,resistance2,mode}),on=circuitBench(model,true),off=circuitBench(model,false);
+  close(probeVoltage(on,'positive','negative'),voltage);close(probeVoltage(off,'positive','negative'),voltage);
+  close(probeVoltage(on,'r1In','r1Out'),model.voltage1);close(probeVoltage(on,'r1Out','r1In'),-model.voltage1);
+  close(probeVoltage(off,'r1In','r1Out'),0);close(off.current,0);
+  if(mode!=='single'){close(probeVoltage(on,'r2In','r2Out'),model.voltage2);close(probeVoltage(off,'r2In','r2Out'),0);}
+  else assert.equal(probeVoltage(on,'r2In','r2Out'),null);
+ }
+});
+test('resistance slope comparison uses shared axes across recorded series',async()=>{
+ const {circuitGraphScale}=await import('../src/lib/circuit-model.js');
+ const rows=[500,1000].flatMap(resistance1=>[3,6].map(voltage=>circuitModel({voltage,resistance1})));
+ close(circuitGraphScale(rows,rows[0]),circuitGraphScale(rows,rows[2]));
+ close((rows[1].current-rows[0].current)*1000/3,2);close((rows[3].current-rows[2].current)*1000/3,1);
+});

@@ -109,6 +109,20 @@ const assert = require('node:assert/strict');
           await meter.getByText('No current flows at zero voltage.',{exact:true}).waitFor();
           assert.equal(await meter.getByText('0 mA',{exact:true}).count(),3);
           await bench.getByText('0',{exact:true}).waitFor();
+          await page.getByLabel('Source voltage: 0 V').selectOption('6');
+          await page.getByText('Virtual voltmeter · place probes',{exact:true}).click();
+          await page.getByLabel('Red (+) probe',{exact:true}).selectOption('negative');
+          await page.getByLabel('Black (−) probe',{exact:true}).selectOption('positive');
+          await page.getByText('Voltmeter: -6 V',{exact:true}).waitFor();
+          await page.getByRole('button',{name:'Switch: closed · Open circuit'}).click();
+          await page.getByLabel('Red (+) probe',{exact:true}).selectOption('r1In');
+          await page.getByLabel('Black (−) probe',{exact:true}).selectOption('r1Out');
+          await page.getByText('Voltmeter: 0 V',{exact:true}).waitFor();
+          await page.getByRole('button',{name:'Reveal calculated current'}).click();
+          assert.match(await page.getByText('Total current:',{exact:false}).innerText(),/0 mA/);
+          assert.equal(await page.getByRole('button',{name:'Record model trial'}).isEnabled(),false);
+          await page.getByRole('button',{name:'Switch: open · Close circuit'}).click();
+          await page.getByText('Voltmeter: 6 V',{exact:true}).waitFor();
         }
 
         if(grade==='12'){
@@ -118,7 +132,9 @@ const assert = require('node:assert/strict');
           await page.getByRole('img',{name:/Ideal acid model, pH 2.00/}).waitFor();
           await page.getByRole('button',{name:'Record model trial'}).click();await page.getByLabel('Acid strength',{exact:true}).selectOption('weak');
           await page.getByRole('button',{name:'Reveal ionisation and pH'}).click();assert.match(await page.getByText('Model pH:',{exact:false}).innerText(),/3.51/);
-          await page.getByRole('img',{name:/Ideal acid model, pH 3.51/}).screenshot({path:'/tmp/smartbridge-acid-visual-'+width+'.png'});
+          const acidImage=page.getByRole('img',{name:/Ideal acid model, pH 3.51/});
+          await acidImage.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+          await acidImage.screenshot({path:'/tmp/smartbridge-acid-visual-'+width+'.png'});
           await page.getByRole('button',{name:'Record model trial'}).click();assert.equal(await page.locator('table tbody tr').count(),2);
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Acid model fits '+width);
           await page.screenshot({path:'/tmp/smartbridge-native-acid-'+width+'.png',fullPage:true});
