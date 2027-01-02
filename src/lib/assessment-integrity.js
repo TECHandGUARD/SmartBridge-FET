@@ -1,3 +1,4 @@
+import {linkedLabAssignment} from './lab-assignment.js';
 // Canonical receipt comparison is independent of JSON object key order.
 export function assessmentAnswers(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.entries(raw).some(([k,v])=>!/^\d{1,2}$/.test(k)||typeof v!=='string'||v.length>10000))throw Error('Unverified assessment answers');
@@ -16,7 +17,7 @@ export const formatAssessmentDate=value=>{const n=Date.parse(value);return Numbe
 export function learnerAssessmentMetadata(row){
  if(!row||typeof row.id!=='string'||typeof row.title!=='string'||typeof row.subject!=='string'||!Number.isFinite(Date.parse(row.opens_at))||!Number.isFinite(Date.parse(row.due_at))||!Number.isInteger(row.max_marks)||row.max_marks<1||row.max_marks>500||!['published','closed'].includes(row.status))throw Error('Assessment metadata unavailable');
  const {id,title,subject,grade,kind,opens_at,due_at,time_limit_minutes,max_marks,status,submission_status,score,feedback}=row;
- return {id,title,subject,grade,kind,opens_at,due_at,time_limit_minutes,max_marks,status,submission_status,score,feedback:submission_status==='marked'&&typeof feedback==='string'?feedback:''};
+ return {id,title,subject,grade,kind,opens_at,due_at,time_limit_minutes,max_marks,status,submission_status,score,lab:linkedLabAssignment(row),feedback:submission_status==='marked'&&typeof feedback==='string'?feedback:''};
 }
 export function learnerAssessmentDetail(row,expectedId){
  const meta=learnerAssessmentMetadata(row);

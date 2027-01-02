@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Download, ExternalLink, FlaskConical, ArrowRight, ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import {useAuth} from '@/lib/AuthContext';
+import {effectiveHubRole} from '@/lib/hub-access';
 import { Button } from '@/components/ui/button';
 import SmartBridgeCircuitModel from './SmartBridgeCircuitModel';
 import SmartBridgeWaveModel from './SmartBridgeWaveModel';
@@ -78,6 +80,8 @@ function ExperimentArt({id}) {
 ExperimentArt.propTypes={id:PropTypes.string.isRequired};
 function SimulationLabImplementation() {
   const { experimentId }=useParams();
+  const {user}=useAuth();
+  const canAssign=['tutor','sace_tutor','student_tutor'].includes(effectiveHubRole(user));
   const [grade, setGrade] = useState('all');
   const [subject,setSubject]=useState('all');
   const [query, setQuery] = useState('');
@@ -89,6 +93,7 @@ function SimulationLabImplementation() {
   return <div className="w-full min-w-0 max-w-6xl mx-auto p-3 sm:p-6 space-y-5">
     <header className="space-y-2">
      {experimentId ? <Link to="/stem-lab" className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary"><ArrowLeft size={18}/> All experiments</Link> : <><p className="text-sm font-semibold uppercase tracking-wide text-primary">Science &amp; Mathematics</p><h2 id="lab-catalogue-title" data-lab-route-focus tabIndex={-1} className="flex items-center gap-2 text-3xl font-bold scroll-mt-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"><FlaskConical className="shrink-0 text-primary" /> SmartBridge Lab</h2><p className="text-base text-muted-foreground">Explore, predict and discover. Original interactive models for selected Grade 10–12 CAPS topics.</p></>}
+     {canAssign&&<Link to={experimentId&&active?'/assessments?lab='+active.id:'/assessments'} className="inline-flex min-h-11 items-center rounded-lg border px-4 py-2 font-semibold text-primary">{experimentId&&active?'Assign this experiment':'Assign an experiment to a learner'}</Link>}
      <label className="flex min-h-11 gap-3 items-center text-base font-semibold"><input type="checkbox" checked={classroom} onChange={event => setClassroom(event.target.checked)} /> Classroom mode (teacher-led)</label>
     </header>
     {experimentId ? (active ? <Activity key={active.id} activity={active} classroom={classroom} evidence={evidenceByActivity[active.id] || {notes:'',trials:[]}} onEvidenceChange={patch=>setEvidenceByActivity(previous=>({...previous,[active.id]:{notes:'',trials:[],...previous[active.id],...patch}}))}/> : <div className="rounded-xl border p-5"><h2 data-lab-route-focus tabIndex={-1} className="font-bold scroll-mt-20">Experiment not found</h2><p>Return to the catalogue to choose an available experiment.</p></div>) : <>
@@ -96,9 +101,9 @@ function SimulationLabImplementation() {
       <label className="text-sm font-semibold min-w-0">Subject<select aria-label="Lab subject" value={subject} onChange={e=>setSubject(e.target.value)} className="block w-full min-w-0 max-w-full min-h-11 mt-1 rounded-lg border bg-background p-2"><option value="all">All subjects</option><option>Physical Sciences</option><option>Life Sciences</option><option>Mathematics</option></select></label>
       <label className="text-sm font-semibold min-w-0 col-span-2 md:col-span-1" htmlFor="lab-search">Search topic<input id="lab-search" type="search" value={query} onChange={event => setQuery(event.target.value)} className="block w-full min-w-0 max-w-full min-h-11 mt-1 rounded-lg border bg-background p-2" placeholder="Graphs, waves, cells, circuits…" /></label></div>
       <p role="status" className="text-sm text-muted-foreground">{activities.length} activit{activities.length === 1 ? 'y' : 'ies'} available</p>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {activities.map(activity=><article key={activity.id} className="overflow-hidden rounded-2xl border bg-card shadow-sm flex flex-col min-w-0"><ExperimentArt id={activity.id}/><div className="p-4 flex flex-col flex-1 gap-3"><p className="text-sm font-semibold text-primary">{activity.subject} · Grade {activity.grade}</p><h3 className="font-bold text-xl">{activity.title}</h3><p className="text-base text-muted-foreground flex-1">{activity.goal}</p><p className="text-sm">{activity.minutes} min · Interactive</p><Link to={'/stem-lab/'+activity.id} aria-label={'Grade '+activity.grade+': '+activity.title} className="inline-flex bg-primary text-primary-foreground rounded-lg min-h-11 px-4 py-3 items-center justify-between gap-2 font-semibold">Open experiment <ArrowRight size={18}/></Link></div></article>)}
-      </div>{!activities.length&&<div className="border rounded-lg p-6"><p>No activities match these filters.</p><Button className="mt-3" variant="outline" onClick={() => { setGrade('all');setSubject('all'); setQuery(''); }}>Clear filters</Button></div>}
+      {['Physical Sciences','Mathematics','Life Sciences'].map(wing=>{const group=activities.filter(a=>a.subject===wing);return group.length>0&&<section key={wing} aria-label={wing+' laboratory wing'} className="space-y-3"><div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2"><h3 className="text-xl font-bold">{wing}</h3><span className="text-sm text-muted-foreground">{group.length} experiment{group.length===1?'':'s'}</span></div><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {group.map(activity=><article key={activity.id} className="overflow-hidden rounded-2xl border bg-card shadow-sm flex flex-col min-w-0"><ExperimentArt id={activity.id}/><div className="p-4 flex flex-col flex-1 gap-3"><p className="text-sm font-semibold text-primary">{activity.subject} · Grade {activity.grade}</p><h3 className="font-bold text-xl">{activity.title}</h3><p className="text-base text-muted-foreground flex-1">{activity.goal}</p><p className="text-sm">{activity.minutes} min · Interactive</p><Link to={'/stem-lab/'+activity.id} aria-label={'Grade '+activity.grade+': '+activity.title} className="inline-flex bg-primary text-primary-foreground rounded-lg min-h-11 px-4 py-3 items-center justify-between gap-2 font-semibold">Open experiment <ArrowRight size={18}/></Link></div></article>)}
+      </div></section>})}{!activities.length&&<div className="border rounded-lg p-6"><p>No activities match these filters.</p><Button className="mt-3" variant="outline" onClick={() => { setGrade('all');setSubject('all'); setQuery(''); }}>Clear filters</Button></div>}
       <details className="rounded-xl border p-4 text-base"><summary className="font-semibold cursor-pointer min-h-11 content-center">About SmartBridge Lab</summary><p>Free pilot for selected topics, not the full curriculum. Use one screen for a classroom investigation; no individual learner accounts are needed for the class.</p></details>
     </>}
     <footer className="text-xs text-muted-foreground space-y-3 border-t pt-4"><p>{LAB_LIMITATION}</p><p>Original SmartBridge models and worksheets. External simulation names and content belong to their providers. Linking does not imply DBE or PhET endorsement.</p>

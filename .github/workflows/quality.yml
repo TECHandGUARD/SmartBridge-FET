@@ -25,7 +25,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: python tests/test_call_relay.py
-      - run: npm run check:db
+      - run: node scripts/check-db-baseline.cjs --lab-assignment-review
       - run: npm run check:api
       - run: npm run check:edge
       - run: npm run prepare:edge -- /tmp/verified-edge
@@ -47,6 +47,8 @@ jobs:
       - run: npm run test:e2e:payments
       - run: node tests/browser-membership-integrity.cjs
       - run: npm run test:e2e:drafts
+      - run: node tests/browser-tutor-assessment-integrity.cjs
+      - run: node tests/browser-assessment-integrity.cjs
       - run: npm run test:e2e:presentations
       - run: npm run test:e2e:meetings
       - run: npm run test:e2e:booking-classroom
