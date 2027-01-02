@@ -1,0 +1,143 @@
+name: Android emulator startup review
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android-emulator-review.yml'
+permissions:
+  contents: read
+env:
+  VITE_SUPABASE_URL: https://smartbridge-test.invalid
+  VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test
+  VITE_PAYMENTS_API_ENABLED: 'false'
+jobs:
+  android-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --include=dev
+      - run: npm run build:mobile-review
+      - name: Verify or install required Android SDK components
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          if [ ! -s "$SDK_ROOT/platforms/android-36/android.jar" ] || [ ! -x "$SDK_ROOT/build-tools/36.0.0/aapt" ]; then
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" 'platforms;android-36' 'build-tools;36.0.0'
+          fi
+          test -s "$SDK_ROOT/platforms/android-36/android.jar"
+          test -x "$SDK_ROOT/build-tools/36.0.0/aapt"
+          test -x "$SDK_ROOT/build-tools/36.0.0/apksigner"
+          test -x "$SDK_ROOT/build-tools/36.0.0/zipalign"
+      - name: Generate, install and launch isolated Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          P=$(mktemp -d)
+          trap 'rm -rf "$P"' EXIT
+          cp tests/fixtures/native-review/{package.json,package-lock.json,capacitor.config.json} "$P/"
+          cp -R dist "$P/www"
+          cd "$P"
+          npm ci --ignore-scripts --no-audit
+          ./node_modules/.bin/cap add android
+          ./node_modules/.bin/cap sync android
+          grep -Eq 'minSdkVersion *= *24' android/variables.gradle
+          grep -Eq 'targetSdkVersion *= *36' android/variables.gradle
+          grep -Eq 'compileSdkVersion *= *36' android/variables.gradle
+          cmp www/index.html android/app/src/main/assets/public/index.html
+          cd android
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          # Debug signing is local to this disposable runner; never publish a signed artifact.
+          ./gradlew --no-daemon :app:assembleDebug
+          DEBUG_APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$DEBUG_APK"
+          "$BT/apksigner" verify "$DEBUG_APK"
+          "$BT/aapt" dump badging "$DEBUG_APK" > "$P/apk-metadata.txt"
+          grep -F "package: name='za.co.smartbridgefet.review'" "$P/apk-metadata.txt"
+          grep -Fx "targetSdkVersion:'36'" "$P/apk-metadata.txt"
+          unzip -p "$DEBUG_APK" assets/public/index.html | cmp - ../www/index.html
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          EMULATOR="$ANDROID_HOME/emulator/emulator"
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          IMAGE='system-images;android-36;google_apis;x86_64'
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'emulator' 'platform-tools' "$IMAGE"
+          "$EMULATOR" -accel-check
+          # Make both tools use the same isolated AVD registry (runner defaults differ).
+          export ANDROID_USER_HOME="$P/.android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_SDK_HOME="$P"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_SDK_HOME"
+          printf 'no\n' | "$AVDMANAGER" create avd --name smartbridge-review --package "$IMAGE" --path "$ANDROID_AVD_HOME/smartbridge-review.avd" --force
+          test -s "$ANDROID_AVD_HOME/smartbridge-review.ini"
+          test -s "$ANDROID_AVD_HOME/smartbridge-review.avd/config.ini"
+          "$EMULATOR" -list-avds | grep -Fx smartbridge-review
+          "$ADB" start-server
+          "$EMULATOR" -avd smartbridge-review -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -accel on > "$P/emulator.log" 2>&1 &
+          EMU_PID=$!
+          cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "Emulator review failed (exit $status)."
+              tail -n 100 "$P/emulator.log" || true
+              timeout 10 "$ADB" devices -l || true
+            fi
+            kill "$EMU_PID" 2>/dev/null || true
+            for attempt in $(seq 1 20); do
+              kill -0 "$EMU_PID" 2>/dev/null || break
+              sleep 1
+            done
+            if kill -0 "$EMU_PID" 2>/dev/null; then kill -KILL "$EMU_PID" 2>/dev/null || true; fi
+            wait "$EMU_PID" 2>/dev/null || true
+            timeout 10 "$ADB" kill-server || true
+            if ! rm -rf "$P"; then
+              echo "Cleanup warning: disposable runner directory could not be fully removed."
+            fi
+            return "$status"
+          }
+          trap cleanup EXIT
+          export ANDROID_SERIAL=emulator-5554
+          ready=0
+          for attempt in $(seq 1 120); do
+            kill -0 "$EMU_PID" || { echo "Emulator exited before boot"; exit 1; }
+            if [ "$(timeout 5 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then
+              ready=1
+              break
+            fi
+            sleep 3
+          done
+          test "$ready" = 1
+          "$ADB" shell input keyevent 82
+          "$ADB" install "$DEBUG_APK"
+          "$ADB" shell am start -W -n za.co.smartbridgefet.review/.MainActivity | tee "$P/start.txt"
+          grep -F 'Status: ok' "$P/start.txt"
+          PID=$("$ADB" shell pidof za.co.smartbridgefet.review | tr -d '\r')
+          test -n "$PID"
+          sleep 8
+          test "$("$ADB" shell pidof za.co.smartbridgefet.review | tr -d '\r')" = "$PID"
+          "$ADB" shell dumpsys activity activities > "$P/activities.txt"
+          grep -E 'mResumedActivity|topResumedActivity' "$P/activities.txt" | grep -F 'za.co.smartbridgefet.review'
+          "$ADB" exec-out screencap -p > "$P/review-launch.png"
+          python -c 'import sys; p=open(sys.argv[1],"rb").read(); assert p.startswith(bytes.fromhex("89504e470d0a1a0a")) and len(p)>100' "$P/review-launch.png"
+          "$ADB" shell am force-stop za.co.smartbridgefet.review
+          echo 'PASS: isolated Android debug app installed, launched, remained foreground and captured local screenshot; navigation, visual usability, store signing and physical hardware remain unverified.'
+
+

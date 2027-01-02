@@ -52,7 +52,7 @@
   {
     "name": "SAAFoST Foundation Matriculant Bursary",
     "provider": "SAAFoST Foundation",
-    "description": "For matriculants planning full-time Food Science or Food Technology studies. Submit the provider's application form and required references through its stated application channel.",
+    "description": "For matriculants planning full-time Food Science or Food Technology studies. The published application round closed on 30 October 2026.",
     "apply_link": "https://www.saafost.org.za/mysaafost/bursaries/saafost-matriculant-bursary/",
     "fields_of_study": [
       "Food Science",
@@ -64,7 +64,7 @@
       "source_url": "https://www.saafost.org.za/mysaafost/bursaries/saafost-matriculant-bursary/",
       "source_title": "SAAFoST Foundation Matriculant Bursary and linked application form",
       "eligibility_note": "Mathematics and Physical Science achievement rating 5 or higher; other citizenship, residence and admission requirements apply. Check the conditions allowing conversion to a loan.",
-      "verified_on": "2026-10-21",
+      "verified_on": "2026-12-30",
       "date_basis": "Published provider or government notice; no estimated dates"
     },
     "id": "1eb0ae02-bcc3-5345-83ec-433af42f5f77",
@@ -75,20 +75,21 @@
   {
     "name": "SAAFoST Foundation Undergraduate Bursary · 2027",
     "provider": "SAAFoST Foundation",
-    "description": "A separate route for students already studying Food Science or Food Technology. Current matriculants should use the Matriculant Bursary listing instead.",
+    "description": "A separate route for students already studying Food Science or Food Technology. The provider has suspended applications until further notice. No current closing date is confirmed.",
     "apply_link": "https://www.saafost.org.za/mysaafost/bursaries/saafost-undergraduate-bursary/",
     "fields_of_study": [
       "Food Science",
       "Food Technology"
     ],
     "covers": "Tuition assistance up to R60 000 per year, subject to the award conditions.",
-    "deadline": "2027-01-29",
+    "deadline": null,
     "metadata": {
       "source_url": "https://www.saafost.org.za/mysaafost/bursaries/saafost-undergraduate-bursary/",
-      "source_title": "SAAFoST Undergraduate Bursary · current 2027 call",
+      "source_title": "SAAFoST Undergraduate Bursary · application suspension notice",
       "eligibility_note": "Full-time study and at least 12 months of prior SAAFoST membership are required. Check citizenship/residence rules and conditions allowing conversion to a loan.",
-      "verified_on": "2026-10-21",
-      "date_basis": "Published provider or government notice; no estimated dates"
+      "verified_on": "2026-12-30",
+      "date_basis": "Current provider suspension notice supersedes the earlier application date",
+      "application_status": "suspended"
     },
     "id": "0b1de058-e29f-569e-8017-55d6d4f98012",
     "is_active": true,

@@ -48,12 +48,13 @@ test('funding closes at the end of its South African calendar date', () => {
 test('published funding has traceable dates and separates returning applicants', () => {
   const bursaries = read('bursaries.json');
   assert.equal(bursaries.length, 8);
-  assert.equal(bursaries.filter(b => opportunityStatus({...b,metadata:{...b.metadata,application_status:undefined}}, '2026-10-21') === 'Open').length, 4);
-  assert.equal(bursaries.filter(b => opportunityStatus({...b,metadata:{...b.metadata,application_status:undefined}}, '2026-10-21') === 'Closed').length, 4);
+  assert.equal(bursaries.filter(b => opportunityStatus(b, '2026-12-30') === 'Open').length, 1);
+  assert.equal(bursaries.filter(b => opportunityStatus(b, '2026-12-30') === 'Closed').length, 6);
+  assert.equal(bursaries.filter(b => opportunityStatus(b, '2026-12-30') === 'Suspended').length, 1);
   const funza = bursaries.find(b => b.name.startsWith('Funza'));
   assert.equal(funza.deadline, '2027-01-31');
   assert.equal(funza.metadata.returning_deadline, '2026-11-30');
-  assert.ok(bursaries.every(b => b.is_active && b.metadata.source_url.startsWith('https://') && /^2026-(10-21|12-24)$/.test(b.metadata.verified_on)));
+  assert.ok(bursaries.every(b => b.is_active && b.metadata.source_url.startsWith('https://') && /^2026-(10-21|12-24|12-30)$/.test(b.metadata.verified_on)));
   const nsfas=bursaries.find(b=>b.name.startsWith('NSFAS'));assert.equal(nsfas.deadline,'2026-10-31');assert.equal(nsfas.metadata.previous_announced_deadline,'2026-11-18');
 });
 
@@ -67,4 +68,24 @@ test('NBT calendar preserves the January year rollover and independent deadlines
   assert.equal(jan.results_release_date, '2027-02-08');
   assert.equal(dates.filter(d => d.is_remote).length, 3);
   assert.ok(dates.every(d => !d.available_slots && !d.test_time && d.tests_available.join(',') === 'AQL,MAT'));
+});
+
+test('suspended provider status overrides stale closing dates and seed formats agree', () => {
+  const bursaries = read('bursaries.json');
+  const suspended = bursaries.find(b => b.name.includes('SAAFoST Foundation Undergraduate'));
+  assert.equal(suspended.deadline, null);
+  assert.equal(opportunityStatus({...suspended, deadline: '2027-01-29'}, '2026-12-30'), 'Suspended');
+  assert.equal(opportunityStatus(suspended, '2027-01-30'), 'Suspended');
+  assert.equal(opportunityStatus(bursaries.find(b => b.name.includes('SAAFoST Foundation Matriculant')), '2026-12-30'), 'Closed');
+  const source = JSON.parse(readFileSync(new URL('../scripts/content/practice/funding.json', import.meta.url)));
+  for (const row of source) {
+    const {key, metadata, ...fields} = row;
+    const published = bursaries.find(b => b.name === row.name);
+    assert.ok(key && published, row.name);
+    for (const [field, value] of Object.entries(fields)) assert.deepEqual(published[field], value, row.name + ': ' + field);
+    for (const [field, value] of Object.entries(metadata)) assert.deepEqual(published.metadata[field], value, row.name + ': ' + field);
+  }
+  const sql = readFileSync(new URL('../db/seeds/practice-20261021/bursaries.sql', import.meta.url), 'utf8');
+  const payload = sql.split('$smartbridge$')[1];
+  assert.deepEqual(JSON.parse(payload), bursaries);
 });

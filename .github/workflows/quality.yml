@@ -102,6 +102,26 @@ jobs:
             /tmp/smartbridge-maths-*.png
           if-no-files-found: ignore
           retention-days: 7
+  functional-reliability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VITE_SUPABASE_URL: https://smartbridge-test.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test
+      VITE_SUPABASE_ANON_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --include=dev
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/browser-learner-study-retry.cjs
+      - run: node tests/browser-library-reliability.cjs
+      - run: node tests/browser-study-reminder-reliability.cjs
+      - run: node tests/browser-weekly-goal-reliability.cjs
+      - run: node tests/browser-parent-learning-report.cjs
   supabase-services:
     runs-on: ubuntu-latest
     timeout-minutes: 25

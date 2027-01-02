@@ -35,7 +35,7 @@ export default function BursaryFinder() {
       <p className="text-sm text-muted-foreground">Dates use South African time. “Open” means within the published application window; funding and eligibility are decided by the provider. Check its notice before applying.</p>
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1"><Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" /><Input aria-label="Search bursaries" className="pl-10 bg-white" placeholder="Search a subject, funder or bursary" value={query} onChange={e => setQuery(e.target.value)} /></div>
-        <select aria-label="Application status" className="rounded-md border bg-white p-2 text-sm" value={status} onChange={e => setStatus(e.target.value)}>{['all','Open','Closed','Opening soon','Dates unconfirmed'].map(s => <option key={s} value={s}>{s === 'all' ? 'All application windows' : s}</option>)}</select>
+        <select aria-label="Application status" className="rounded-md border bg-white p-2 text-sm" value={status} onChange={e => setStatus(e.target.value)}>{['all','Open','Closed','Suspended','Opening soon','Dates unconfirmed'].map(s => <option key={s} value={s}>{s === 'all' ? 'All application windows' : s}</option>)}</select>
       </div>
       {loading && <p role="status">Loading opportunities…</p>}
       {error && <div role="alert">{error} <Button variant="outline" onClick={load}>Retry</Button></div>}
@@ -46,12 +46,13 @@ export default function BursaryFinder() {
         return <Card key={b.id} className="rounded-2xl border-emerald-900/10 bg-white shadow-sm"><CardContent className="p-5 space-y-4">
           <div className="flex items-start justify-between gap-2"><p className="text-xs font-medium text-muted-foreground">{b.provider} · {b.academic_year || 'See provider'} intake</p><Badge variant={state === 'Open' ? 'default' : 'secondary'}>{state}</Badge></div>
           <h2 className="font-playfair text-xl">{b.name}</h2><p className="text-sm leading-6">{b.description}</p>
-          <div className="bg-emerald-50 rounded-xl p-3 text-sm space-y-1"><p className="flex items-center gap-2"><CalendarDays className="w-4 h-4" /> Opens: {formatOpportunityDate(b.metadata?.opens_on)}</p><p className="font-semibold">Closes: {formatOpportunityDate(b.deadline)}</p>{b.metadata?.returning_deadline && <p>Returning bursars: {formatOpportunityDate(b.metadata.returning_deadline)}</p>}</div>
+          <div className="bg-emerald-50 rounded-xl p-3 text-sm space-y-1"><p className="flex items-center gap-2"><CalendarDays className="w-4 h-4" /> Opens: {formatOpportunityDate(b.metadata?.opens_on)}</p><p className="font-semibold">Closes: {state === 'Suspended' ? 'Not currently accepting applications' : formatOpportunityDate(b.deadline)}</p>{b.metadata?.returning_deadline && <p>Returning bursars: {formatOpportunityDate(b.metadata.returning_deadline)}</p>}</div>
           <div className="flex flex-wrap gap-1">{(b.fields_of_study || []).map(f => <Badge key={f} variant="outline" className="whitespace-normal">{f}</Badge>)}</div>
           {b.covers && <p className="text-sm"><strong>Support:</strong> {b.covers}</p>}
           <p className="text-xs text-muted-foreground">Source checked {formatOpportunityDate(b.metadata?.verified_on)}. {b.metadata?.eligibility_note}</p>{stale&&<p className="text-xs text-amber-800">Source not checked in the last 30 days; confirm the current provider notice.</p>}
           {source&&<a className="inline-flex items-center gap-2 text-sm font-semibold text-primary underline underline-offset-4" href={source} target="_blank" rel="noopener noreferrer">Read official notice <ExternalLink className="w-4 h-4" /></a>}
           {state === 'Open' && apply && <a className="block" href={apply} target="_blank" rel="noopener noreferrer"><Button className="w-full">Apply on the official site <ExternalLink className="ml-2 w-4 h-4" /></Button></a>}
+          {state === 'Suspended' && <p className="text-sm text-muted-foreground">Applications are suspended. Check the provider’s official notice for updates.</p>}
           {state === 'Closed' && <p className="text-xs text-muted-foreground">This application round has closed. Future dates will be listed once officially published.</p>}
         </CardContent></Card>;
       })}</div>
