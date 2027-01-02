@@ -15,10 +15,11 @@ const assert = require('node:assert/strict');
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    const profile = { id: '00000000-0000-4000-8000-000000000101', email: 'teacher@example.test', full_name: 'Classroom Teacher', role: 'student', onboarding_complete: true, is_active: true };
+    const profile = { id: '00000000-0000-4000-8000-000000000101', email: 'independent-learner@example.test', full_name: 'Independent Learner', role: 'student', onboarding_complete: true, is_active: true };
     const authUser = { id: profile.id, email: profile.email, user_metadata:{learner_study_profile:{grade:'Grade 11',subjects:['math']},full_name: profile.full_name }, aud: 'authenticated', role: 'authenticated' };
     const session = { access_token: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAxMDEiLCJleHAiOjQxMDI0NDQ4MDAsInJvbGUiOiJhdXRoZW50aWNhdGVkIn0.test', refresh_token: 'test-refresh', expires_at: 4102444800, expires_in: 3600, token_type: 'bearer', user: authUser };
     let externalRequests = 0;
+    const assessmentWrites = [];
     await context.route('**/*', route => {
       const host = new URL(route.request().url()).hostname;
       if (host === '127.0.0.1' || host === 'smartbridge-test.supabase.co') return route.continue();
@@ -27,6 +28,12 @@ const assert = require('node:assert/strict');
     });
     await context.route('https://smartbridge-test.supabase.co/**', async route => {
       const req = route.request(); const url = new URL(req.url()); let data = [];
+      // This fictional learner has no bookings or assigned assessments. All those reads return [].
+      // Reject any attempt to transmit a lab trial/notes via assessment mutation.
+      if (/\/rest\/v1\/(?:rpc\/(?:start|save|submit|mark)_tutor_assessment[^/]*|tutor_assessment(?:s|_submissions))$/.test(url.pathname) && !['GET','HEAD','OPTIONS'].includes(req.method())) {
+        assessmentWrites.push(url.pathname);
+        return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({message:'Independent lab practice must not submit assessment data'}) });
+      }
       if (url.pathname === '/auth/v1/user') data = authUser;
       if (url.pathname === '/auth/v1/token') data = session;
       if (url.pathname === '/rest/v1/users') data = req.headers().accept?.includes('vnd.pgrst.object') ? profile : [profile];
@@ -271,6 +278,7 @@ const assert = require('node:assert/strict');
     await page.getByText('Recorded model trials (0/12)',{exact:true}).waitFor();
     // Read-only classroom mode does not invoke tutor verification or alter roles.
     assert.equal(profile.role, 'student');
+    assert.deepEqual(assessmentWrites, [], 'Independent practice, trial recording and note downloads do not submit assessment data');
     assert.equal(externalRequests, 0, 'No external simulation loaded before explicit launch');
     assert.deepEqual(errors, []);
     await page.goto(base + '/student-dashboard?section=simulations');
@@ -279,6 +287,6 @@ const assert = require('node:assert/strict');
     await page.waitForURL('**/stem-lab');
     await page.goto(base+'/stem-lab/invalid-experiment');
     await page.getByRole('heading',{name:'Experiment not found'}).waitFor();
-    console.log('STEM lab: auth redirect, non-tutor classroom mode, three grades, filters, worksheet download, notes, explanations, dashboard access and mobile/desktop verified.');
+    console.log('STEM lab: independent learner with no assignments or bookings, no assessment writes, auth redirect, non-tutor classroom mode, three grades, filters, worksheet download, notes, explanations, dashboard access and mobile/desktop verified.');
   } finally { if (browser) await browser.close(); server.kill('SIGTERM'); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
