@@ -46,7 +46,15 @@ const assert = require('node:assert/strict');
       await page.getByRole('heading',{name:'SmartBridge Lab',exact:true}).waitFor();
       if(width===320&&process.env.STEM_WIDE_FONT_TEST==='1')await page.addStyleTag({content:'body, button, select { font-family: Arial, sans-serif !important; letter-spacing: 0.025em !important; }'});
       await page.getByRole('checkbox', { name: 'Classroom mode (teacher-led)' }).check();
-      await page.getByText('One screen, a whole class', { exact: true }).waitFor();
+      const teacherGuide=page.getByText('One screen, a whole class',{exact:true});
+      await teacherGuide.waitFor();
+      assert.equal(await teacherGuide.locator('..').getAttribute('open'),null);
+      await teacherGuide.click();
+      await page.getByText('Ask learners to predict first.',{exact:false}).waitFor();
+      await teacherGuide.click();
+      await page.getByRole('button',{name:'Go to experiment',exact:true}).click();
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'lab-activity-title');
+      await page.waitForFunction(()=>document.activeElement.getBoundingClientRect().top>=0&&document.activeElement.getBoundingClientRect().top<innerHeight/2);
       for (const grade of ['10', '11', '12']) {
         await page.getByLabel('Grade', { exact: true }).selectOption(grade);
         await page.getByRole('status').filter({ hasText: grade==='12'?'1 activity available':grade==='10'?'3 activities available':'2 activities available' }).waitFor();
