@@ -1,0 +1,157 @@
+name: Unsigned native compilation review
+on:
+  pull_request:
+    paths:
+      - 'tests/fixtures/native-review/**'
+      - '.github/workflows/native-review-build.yml'
+      - 'vite.config.js'
+      - 'package.json'
+      - 'scripts/check-mobile-review-fonts.mjs'
+permissions:
+  contents: read
+env:
+  VITE_SUPABASE_URL: https://smartbridge-test.invalid
+  VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test
+  VITE_PAYMENTS_API_ENABLED: 'false'
+jobs:
+  android-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --include=dev
+      - run: npm run build:mobile-review
+      - name: Verify or install required Android SDK components
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          if [ ! -s "$SDK_ROOT/platforms/android-36/android.jar" ] || [ ! -x "$SDK_ROOT/build-tools/36.0.0/aapt" ]; then
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" 'platforms;android-36' 'build-tools;36.0.0'
+          fi
+          test -s "$SDK_ROOT/platforms/android-36/android.jar"
+          test -x "$SDK_ROOT/build-tools/36.0.0/aapt"
+          test -x "$SDK_ROOT/build-tools/36.0.0/apksigner"
+          test -x "$SDK_ROOT/build-tools/36.0.0/zipalign"
+      - name: Generate and compile isolated Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          P=$(mktemp -d)
+          trap 'rm -rf "$P"' EXIT
+          cp tests/fixtures/native-review/{package.json,package-lock.json,capacitor.config.json} "$P/"
+          cp -R dist "$P/www"
+          cd "$P"
+          npm ci --ignore-scripts --no-audit
+          ./node_modules/.bin/cap add android
+          ./node_modules/.bin/cap sync android
+          grep -Eq 'minSdkVersion *= *24' android/variables.gradle
+          grep -Eq 'targetSdkVersion *= *36' android/variables.gradle
+          grep -Eq 'compileSdkVersion *= *36' android/variables.gradle
+          cmp www/index.html android/app/src/main/assets/public/index.html
+          cd android
+          ./gradlew --no-daemon :app:assembleRelease
+          APK=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$APK"
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          "$BT/aapt" dump badging "$APK" > "$P/apk-metadata.txt"
+          grep -F "package: name='za.co.smartbridgefet.review'" "$P/apk-metadata.txt"
+          grep -Fx "sdkVersion:'24'" "$P/apk-metadata.txt"
+          grep -Fx "targetSdkVersion:'36'" "$P/apk-metadata.txt"
+          if "$BT/apksigner" verify "$APK"; then echo 'Unexpected signed APK' >&2; exit 1; fi
+          "$BT/zipalign" -c -P 16 4 "$APK"
+          unzip -p "$APK" assets/public/index.html | cmp - ../www/index.html
+          unzip -Z1 "$APK" | grep -E '^lib/.*\.so$' || true
+          echo 'Unsigned compilation only; 16KB ELF/runtime and physical-device checks remain unverified.'
+  ios-review:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --include=dev
+      - run: npm run build:mobile-review
+      - name: Generate and compile isolated iOS simulator project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          XCODE_VERSION=$(xcodebuild -version | awk '/^Xcode /{print $2}')
+          test "${XCODE_VERSION%%.*}" -ge 27
+          SDK_VERSION=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          test "${SDK_VERSION%%.*}" -ge 27
+          P=$(mktemp -d)
+          trap 'rm -rf "$P"' EXIT
+          cp tests/fixtures/native-review/{package.json,package-lock.json,capacitor.config.json} "$P/"
+          cp -R dist "$P/www"
+          cd "$P"
+          npm ci --ignore-scripts --no-audit
+          ./node_modules/.bin/cap add ios --packagemanager SPM
+          ./node_modules/.bin/cap sync ios
+          test -f ios/App/App/SceneDelegate.swift
+          /usr/libexec/PlistBuddy -c 'Print :UIApplicationSceneManifest' ios/App/App/Info.plist
+          grep -F 'exact: "8.7.2"' ios/App/CapApp-SPM/Package.swift
+          cmp www/index.html ios/App/App/public/index.html
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$P/derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          APP="$P/derived/Build/Products/Debug-iphonesimulator/App.app"
+          test -f "$APP/App"
+          cmp www/index.html "$APP/public/index.html"
+          /usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$APP/Info.plist" | grep -E '^iphonesimulator(27|[3-9][0-9])\.'
+          MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")
+          test "${MIN_OS%%.*}" -ge 15
+          echo 'Unsigned simulator compilation passed; attempting isolated runtime check next.'
+          # Use an installed phone simulator only, with the fictional backend above.
+          xcrun simctl list devices available -j > "$P/available-simulators.json"
+          UDID=$(python3 - "$P/available-simulators.json" <<'PY'
+          import json, re, sys
+          devices = json.load(open(sys.argv[1]))["devices"]
+          phones = [
+              (runtime, item["name"], item["udid"])
+              for runtime, items in devices.items()
+              if re.search(r"\.iOS-(?:27|[3-9][0-9])(?:-|$)", runtime)
+              for item in items
+              if item.get("isAvailable") and item.get("state") == "Shutdown" and item["name"].startswith("iPhone")
+              and "duo" not in item["name"].lower()
+          ]
+          if not phones:
+              raise SystemExit("No available single-screen iOS 27+ iPhone simulator")
+          print(sorted(phones)[-1][2])
+          PY
+          )
+          test -n "$UDID"
+          echo "Selected isolated simulator: $UDID"
+          trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; rm -rf "$P"' EXIT
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" za.co.smartbridgefet.review | tee "$P/launch.txt"
+          grep -E '^za\.co\.smartbridgefet\.review: [0-9]+$' "$P/launch.txt"
+          PID=$(awk -F ': ' '/^za\.co\.smartbridgefet\.review: / {print $2}' "$P/launch.txt")
+          sleep 8
+          xcrun simctl spawn "$UDID" launchctl list > "$P/processes.txt"
+          awk -v pid="$PID" '$1 == pid && $3 ~ /za\.co\.smartbridgefet\.review/ { found=1 } END { exit !found }' "$P/processes.txt"
+          xcrun simctl io "$UDID" screenshot "$P/review-launch.png"
+          test -s "$P/review-launch.png"
+          xcrun simctl terminate "$UDID" za.co.smartbridgefet.review
+          echo 'PASS: fictional iOS application installed, launched, stayed running for 8 seconds, and captured local screenshot. Visual usability, navigation and physical-device tests remain unverified.'

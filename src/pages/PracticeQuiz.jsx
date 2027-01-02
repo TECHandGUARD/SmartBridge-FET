@@ -1,4 +1,5 @@
 import {safeLessonReference,safeAtpReference} from '@/lib/learning-reference-safety';
+import curriculumReferences from '@/data/dbe-curriculum-references.json';
 import { useAuth } from '@/lib/AuthContext';
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
@@ -34,6 +35,8 @@ export default function PracticeQuiz() {
   const [quizTitle, setQuizTitle] = useState('');
   const [quizId, setQuizId] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [unavailableSelection, setUnavailableSelection] = useState(null);
+  const selectionKey = JSON.stringify([subject, grade, term, quizSet]);
 
   const loadPastResults = useCallback(async () => {
     if (!user?.email) return;
@@ -63,6 +66,7 @@ export default function PracticeQuiz() {
       return;
     }
 
+    setUnavailableSelection(null);
     setLoading(true);
     try {
       // Try to find a published quiz for this subject
@@ -86,7 +90,7 @@ export default function PracticeQuiz() {
         qId = data[0].id;
         setQuizMetadata(data[0].metadata || {});
       } else {
-        toast.info('No published practice quiz is available for this subject, grade, term and set yet.');
+        setUnavailableSelection(selectionKey);
         return;
       }
 
@@ -176,14 +180,18 @@ export default function PracticeQuiz() {
     setQuestions([]);
     setAnswers([]);
     setSelected(null);
+    setUnavailableSelection(null);
   };
 
-  if (stage === 'select') return <SelectStage subject={subject} setSubject={setSubject} grade={grade} setGrade={setGrade} term={term} setTerm={setTerm} quizSet={quizSet} setQuizSet={setQuizSet} onStart={startQuiz} pastResults={pastResults} loading={loading} />;
+  if (stage === 'select') return <SelectStage subject={subject} setSubject={setSubject} grade={grade} setGrade={setGrade} term={term} setTerm={setTerm} quizSet={quizSet} setQuizSet={setQuizSet} onStart={startQuiz} pastResults={pastResults} loading={loading} unavailable={unavailableSelection === selectionKey} />;
   if (stage === 'quiz') return <QuizStage questions={questions} currentQ={currentQ} selected={selected} showExplanation={showExplanation} quizTitle={quizTitle} metadata={quizMetadata} subject={subject} onAnswer={handleAnswer} onNext={handleNext} saving={loading} />;
   if (stage === 'result') return <ResultStage answers={answers} questions={questions} quizTitle={quizTitle} metadata={quizMetadata} subject={subject} onReset={resetQuiz} />;
 }
 
-function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quizSet, setQuizSet, onStart, pastResults, loading }) {
+function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quizSet, setQuizSet, onStart, pastResults, loading, unavailable }) {
+  const subjectCode = SUBJECT_REGISTRY.find(item => item.name === subject)?.code;
+  const currentAtp = safeAtpReference(curriculumReferences.find(item => item.kind === 'ATP' && item.code === subjectCode && item.grades.includes(Number(grade.replace('Grade ', ''))))?.url);
+  const revisedPhysicalSciences = subjectCode === 'phsc' && grade === 'Grade 11';
   const bySubject = pastResults.reduce((acc, r) => {
     if (!acc[r.subject]) acc[r.subject] = [];
     acc[r.subject].push(r.percentage);
@@ -204,7 +212,7 @@ function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quiz
         <CardContent className="p-6 space-y-4">
           <div>
             <label htmlFor="quiz-subject" className="text-sm font-medium mb-1.5 block">Subject *</label>
-            <Select value={subject} onValueChange={setSubject}>
+            <Select value={subject} onValueChange={setSubject} disabled={loading}>
               <SelectTrigger id="quiz-subject"><SelectValue placeholder="Choose a subject…" /></SelectTrigger>
               <SelectContent>
                 {SUBJECTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
@@ -213,7 +221,7 @@ function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quiz
           </div>
           <div>
             <label htmlFor="quiz-grade" className="text-sm font-medium mb-1.5 block">Grade *</label>
-            <Select value={grade} onValueChange={setGrade}>
+            <Select value={grade} onValueChange={setGrade} disabled={loading}>
               <SelectTrigger id="quiz-grade"><SelectValue placeholder="Choose your grade" /></SelectTrigger>
               <SelectContent>
                 {GRADES.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
@@ -222,16 +230,25 @@ function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quiz
           </div>
           <div>
             <label htmlFor="quiz-term" className="text-sm font-medium mb-1.5 block">Term *</label>
-            <Select value={term} onValueChange={setTerm}>
+            <Select value={term} onValueChange={setTerm} disabled={loading}>
               <SelectTrigger id="quiz-term"><SelectValue /></SelectTrigger>
-              <SelectContent>{['2', '3', '4'].map(t => <SelectItem key={t} value={t}>Term {t}{t === '4' ? ' · Year-end practice' : ''}</SelectItem>)}</SelectContent>
+              <SelectContent>{['1', '2', '3', '4'].map(t => <SelectItem key={t} value={t}>Term {t}{t === '4' ? ' · Year-end practice' : ''}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          <fieldset className="space-y-3">
+          {term === '1' && <aside className="rounded-xl border bg-muted/40 p-4 text-sm space-y-2">
+            <p><strong>Term 1 practice availability.</strong> The existing practice catalogue covers selected Term 2–4 topics. Term 1 sets are only available when published for the chosen subject, grade and set.</p>
+            <Link to="/resources-library" className="block text-primary underline">Find official CAPS and teaching plans</Link>
+          </aside>}
+          {revisedPhysicalSciences && <aside className="rounded-xl border bg-muted/40 p-4 text-sm space-y-2">
+            <p><strong>Grade 11 Physical Sciences: 2027 guidance.</strong> The DBE amended the timing of selected topics: electricity revision including Ohm’s law and circuits precedes internal resistance in Term 2, and pH calculations now fall in Term 3. Existing quizzes are samples from the earlier catalogue, not proof of updated coverage or educator review.</p>
+            {currentAtp && <a href={currentAtp} target="_blank" rel="noopener noreferrer" className="block text-primary underline">Read the current Grade 11 Physical Sciences teaching plan</a>}
+            <a href="https://www.education.gov.za/Portals/0/Documents/curriculum%20docs/2027%20ATPs/S19%20OF%202026.pdf" target="_blank" rel="noopener noreferrer" className="block text-primary underline">Read DBE Circular S19 of 2026</a>
+          </aside>}
+          <fieldset className="space-y-3" disabled={loading}>
             <legend className="text-sm font-medium mb-2">Choose your quiz set</legend>
             {[
               { id: 'A', title: 'Term-focused practice', detail: 'Five questions on selected topics in your chosen term.' },
-              { id: 'B', title: 'Mixed grade revision', detail: 'Five different questions from the other two terms, including later-term topics.' },
+              { id: 'B', title: 'Mixed grade revision', detail: term === '1' ? 'Mixed revision is available only when a published set exists; it may include later-term topics.' : 'Five different questions from the other two terms, including later-term topics.' },
             ].map(set => (
               <label key={set.id} className={`flex items-start gap-3 cursor-pointer rounded-2xl border p-4 transition-colors ${quizSet === set.id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/40'}`}>
                 <input type="radio" name="quiz-set" value={set.id} checked={quizSet === set.id} onChange={() => setQuizSet(set.id)} className="mt-1 accent-primary" />
@@ -241,6 +258,12 @@ function SelectStage({ subject, setSubject, grade, setGrade, term, setTerm, quiz
           </fieldset>
           <p className="text-xs leading-5 text-muted-foreground">Each set includes different cognitive demands using the subject’s CAPS framework. Mixed revision deliberately revisits questions from term practice; the two sets within a selection have no questions in common.</p>
           <p className="text-xs leading-5 text-muted-foreground">Original formative practice mapped to selected DBE CAPS/ATP topics. These short quizzes sample skills; they are not full examination papers. Term 4 includes revision where the ATP specifies it. Language questions use original passages rather than prescribed set works.</p>
+          {unavailable && <div role="status" className="rounded-xl border bg-muted/40 p-4 text-sm space-y-2">
+            <p className="font-semibold">No published practice quiz is available for this subject, grade, term and set yet.</p>
+            <p>Choose a different set or term, or use the official references while the practice catalogue is developed.</p>
+            {currentAtp && <a href={currentAtp} target="_blank" rel="noopener noreferrer" className="block text-primary underline">View the current official teaching plan</a>}
+            <Link to="/resources-library" className="block text-primary underline">Browse official curriculum references</Link>
+          </div>}
           <Button onClick={onStart} className="w-full gap-2 mt-2" size="lg" disabled={loading || !subject || !grade || !term}>
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChevronRight className="w-4 h-4" />}
             {loading ? 'Loading...' : 'Start Quiz'}
@@ -394,6 +417,7 @@ function ResultStage({ answers, questions, quizTitle, metadata, subject, onReset
         <p>{score === questions.length ? 'Explain your reasoning without the options, then try a longer written problem.' : 'Rework the questions you missed before retrying. Write each step and compare your reasoning with the explanation.'}</p>
         {safeLessonReference(metadata.lesson_path) && <Link to={safeLessonReference(metadata.lesson_path)} className="block text-primary underline">Review the illustrated {subject} lesson</Link>}
         {safeAtpReference(metadata.atp_url) && <a href={safeAtpReference(metadata.atp_url)} target="_blank" rel="noopener noreferrer" className="block text-primary underline">View the official grade ATP</a>}
+        <p className="text-xs text-muted-foreground">The linked ATP is the source recorded for this quiz version{metadata.curriculum_year ? ` (${metadata.curriculum_year})` : ''}; it may not be the current plan. <Link to="/resources-library" className="text-primary underline">Find current official teaching plans</Link>.</p>
         <p className="text-xs text-muted-foreground">Curriculum mapping checked against DBE sources. Independent teacher and language moderation is pending.</p>
       </div>
       <h3 className="font-semibold mb-3">Answer Review</h3>
@@ -414,12 +438,12 @@ function ResultStage({ answers, questions, quizTitle, metadata, subject, onReset
         })}
       </div>
 
-      <div className="flex gap-3">
-        <Button onClick={onReset} variant="outline" className="flex-1 gap-2">
-          <RotateCcw className="w-4 h-4" /> Try Another
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Button onClick={onReset} variant="outline" className="min-w-0 w-full gap-2">
+          <RotateCcw className="w-4 h-4 shrink-0" /> Try Another
         </Button>
-        <Button onClick={onReset} className="flex-1 gap-2">
-          <BookOpen className="w-4 h-4" /> Back to Quiz Hub
+        <Button onClick={onReset} className="min-w-0 w-full gap-2">
+          <BookOpen className="w-4 h-4 shrink-0" /> Back to Quiz Hub
         </Button>
       </div>
     </div>

@@ -40,7 +40,7 @@ import TutorNameSetup from '@/components/tutor/TutorNameSetup';
 import {splitTutorName} from '@/lib/tutor-application';
 import TutorEmailPreferences from '@/components/tutor/TutorEmailPreferences';
 import TutorVerificationBadge from '@/components/tutor/TutorVerificationBadge';
-import SimulationLab from '@/components/simulations/SimulationLab';
+import ReleaseGate from '@/components/operations/ReleaseGate';
 import QuizBuilder from '@/components/quiz/QuizBuilder';
 import LessonPlanner from '@/components/tutor/LessonPlanner';
 import { TutorSkillsLab, TutorCareerStudio } from '@/components/tutor/TutorProfessionalWorkspace';
@@ -418,7 +418,7 @@ function TutorWorkspace({user,checkUser}) {
         )}
         {activeSection === 'stem-simulations' && (
             <section id="tutor-stem-simulations" aria-label="STEM simulations" tabIndex={-1} className="scroll-mt-24">
-              <SimulationLab isTutor={true} />
+              <ReleaseGate feature="simulations"><div className="rounded-xl border bg-card p-5"><h2 className="text-2xl font-bold">SmartBridge Lab</h2><p className="my-3">Choose an interactive investigation for your next lesson.</p><Link className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-3 font-semibold text-primary-foreground" to="/stem-lab">Open SmartBridge Lab</Link></div></ReleaseGate>
             </section>
         )}
         {activeSection === 'quiz-builder' && (

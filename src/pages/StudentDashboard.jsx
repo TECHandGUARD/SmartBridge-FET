@@ -22,7 +22,7 @@ import DashboardPremiumGate from '@/components/ui/DashboardPremiumGate';
 import GradeProgressTracker from '@/components/student/GradeProgressTracker';
 import StudyReminderManager from '@/components/student/StudyReminderManager';
 import ProgressCharts from '@/components/student/ProgressCharts';
-import SimulationLab from '@/components/simulations/SimulationLab';
+
 import ResourceBookmarks from '@/components/student/ResourceBookmarks';
 import MilestoneBadges from '@/components/student/MilestoneBadges';
 import StudyHeatmap from '@/components/student/StudyHeatmap';
@@ -226,7 +226,7 @@ function StudentWorkspace({user}) {
         {/* Science Lab — free for all */}
         {activeSection === 'simulations' && (
           <div className="mb-6">
-            <SimulationLab isTutor={false} />
+            <ReleaseGate feature="simulations"><div className="rounded-xl border bg-card p-5"><h2 className="text-2xl font-bold">SmartBridge Lab</h2><p className="my-3">Explore interactive science and mathematics experiments.</p><Link className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-3 font-semibold text-primary-foreground" to="/stem-lab">Open SmartBridge Lab</Link></div></ReleaseGate>
           </div>
         )}
 

@@ -1,0 +1,28 @@
+name: Mobile review bundle
+on:
+  pull_request:
+    paths:
+      - 'vite.config.js'
+      - 'package.json'
+      - 'scripts/check-mobile-review-fonts.mjs'
+      - '.github/workflows/mobile-review-bundle.yml'
+permissions:
+  contents: read
+jobs:
+  web-and-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VITE_SUPABASE_URL: https://smartbridge-test.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --include=dev
+      - run: npm run build
+      - run: grep -l 'fonts.googleapis.com' dist/assets/*.css
+      - run: npm run build:mobile-review
+      - run: npm run check:mobile

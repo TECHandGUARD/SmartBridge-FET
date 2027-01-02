@@ -6,11 +6,12 @@ function WaveGraph({model,step}){
  const x=v=>38+v/8*254,y=v=>104-v/0.6*65;
  const samples=Array.from({length:401},(_,i)=>i*8/400);
  const path=samples.map((v,i)=>(i?'L':'M')+x(v)+' '+y(waveDisplacement(model,v,t))).join(' ');
- return <svg viewBox="0 0 324 210" role="img" aria-label={`Ideal transverse wave snapshot at ${scienceNumber(t)} seconds; amplitude ${model.amplitude} metres, wavelength ${scienceNumber(model.wavelength)} metres; equilibrium at zero displacement and wave moves toward increasing distance.`} className="w-full max-w-lg border rounded mx-auto bg-background">
+ return <svg viewBox="0 0 324 210" style={{color:'#e2e8f0'}} role="img" aria-label={`Ideal transverse wave snapshot at ${scienceNumber(t)} seconds; amplitude ${model.amplitude} metres, wavelength ${scienceNumber(model.wavelength)} metres; equilibrium at zero displacement and wave moves toward increasing distance.`} className="w-full max-w-lg rounded-xl mx-auto  bg-[#172e3d]">
+ <rect width="324" height="210" rx="12" fill="#172e3d"/><rect x="38" y="30" width="260" height="139" fill="#263f50" rx="5"/>{Array.from({length:13},(_,i)=><line key={i} x1={38+i*260/12} y1="30" x2={38+i*260/12} y2="169" stroke="#acc9d9" opacity=".12"/>)}{Array.from({length:7},(_,i)=><line key={i} y1={30+i*139/6} x1="38" y2={30+i*139/6} x2="298" stroke="#acc9d9" opacity=".12"/>)}
  <path d="M38 30V169H298M38 104H298" stroke="currentColor" fill="none"/>
  {[-.5,0,.5].map(v=><g key={v}><path d={`M34 ${y(v)}H38`} stroke="currentColor"/><text x="31" y={y(v)+3} fontSize="9" textAnchor="end" fill="currentColor">{v}</text></g>)}
  {[0,2,4,6,8].map(v=><g key={v}><path d={`M${x(v)} 169v4`} stroke="currentColor"/><text x={x(v)} y="184" fontSize="10" textAnchor="middle" fill="currentColor">{v}</text></g>)}
- <path d={path} fill="none" className="stroke-primary" strokeWidth="2.5"/>
+ <path d={path} fill="none" stroke="#0b1a24" strokeWidth="5" strokeLinecap="round"/><path d={path} fill="none" stroke="#7ce1d2" strokeWidth="2.5" strokeLinecap="round"/>
  <path d={`M${x(crest)} 25V${y(model.amplitude)}M${x(next)} 25V${y(model.amplitude)}M${x(crest)} 25H${x(next)}`} stroke="currentColor" strokeDasharray="3 2" fill="none"/>
  <text x={(x(crest)+x(next))/2} y="19" textAnchor="middle" fontSize="10" fill="currentColor">λ</text>
  <path d={`M${x(crest)} ${y(model.amplitude)}V104`} stroke="currentColor" strokeDasharray="2 2"/>
