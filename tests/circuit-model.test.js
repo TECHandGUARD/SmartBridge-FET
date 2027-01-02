@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {circuitModel,appendCircuitTrial,comparableTrialSeries,circuitWorksheet} from '../src/lib/circuit-model.js';
+import {circuitModel,RESISTANCES,VOLTAGES,CIRCUIT_MODELS,appendCircuitTrial,comparableTrialSeries,circuitWorksheet} from '../src/lib/circuit-model.js';
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
 test('ideal Ohm law, zero voltage and controlled variables',()=>{
  const a=circuitModel({voltage:6,resistance1:500});close(a.current,.012);close(a.equivalent,500);close(a.voltage1,6);
@@ -15,4 +15,14 @@ test('series and parallel obey equivalent resistance and Kirchhoff conservation'
 test('comparison isolates arrangement and resistance, bounded trials, worksheet labels model not measurement',()=>{
  const a=circuitModel({voltage:2,resistance1:500}),b=circuitModel({voltage:4,resistance1:500}),c=circuitModel({voltage:4,resistance1:400});
  let trials=appendCircuitTrial([],a);assert.equal(appendCircuitTrial(trials,a),trials);trials=appendCircuitTrial(appendCircuitTrial(trials,c),b);assert.deepEqual(comparableTrialSeries(trials,a),[a,b]);assert.match(circuitWorksheet(trials),/GENERATED VALUES, NOT PHYSICAL MEASUREMENTS/);assert.match(circuitWorksheet(trials),/0.004/);
+});
+
+test('all 3900 supported circuit settings preserve current and voltage relationships',()=>{
+ for(const voltage of VOLTAGES)for(const resistance1 of RESISTANCES)for(const resistance2 of RESISTANCES)for(const mode of CIRCUIT_MODELS){
+  const t=circuitModel({voltage,resistance1,resistance2,mode});close(t.current*t.equivalent,voltage);
+  assert.ok(t.current>=0&&t.current1>=0&&t.current1<=t.current+1e-10);
+  if(mode==='series'){close(t.current1,t.current2);close(t.voltage1+t.voltage2,voltage);}
+  if(mode==='parallel'){close(t.current1+t.current2,t.current);close(t.voltage1,voltage);close(t.voltage2,voltage);}
+  if(voltage===0){close(t.current,0);close(t.current1,0);}
+ }
 });
