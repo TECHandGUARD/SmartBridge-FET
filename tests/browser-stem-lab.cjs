@@ -75,6 +75,7 @@ const assert = require('node:assert/strict');
           await page.getByRole('button',{name:'Record model trial'}).click();
           await page.getByLabel('Frequency (Hz)',{exact:true}).selectOption('4');await page.getByRole('button',{name:'Reveal wavelength and period'}).click();assert.match(await page.getByText('Wavelength:',{exact:false}).innerText(),/0.75 m/);
           await page.getByRole('button',{name:'Advance ¼ period'}).click();await page.getByText('t = 0.0625 s',{exact:true}).waitFor();
+          await page.getByRole('img',{name:/Ideal transverse wave snapshot/}).screenshot({path:'/tmp/smartbridge-wave-visual-'+width+'.png'});
           await page.getByRole('button',{name:'Record model trial'}).click();assert.equal(await page.locator('table tbody tr').count(),2);
           const waveFit=await page.evaluate(()=>({fit:document.documentElement.scrollWidth<=innerWidth,viewport:innerWidth,scroll:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&!e.closest('div.overflow-x-auto')).slice(0,8).map(e=>({tag:e.tagName,classes:String(e.className).slice(0,160),right:Math.round(e.getBoundingClientRect().right)}))}));assert.ok(waveFit.fit,'Wave model fits '+width+' '+JSON.stringify(waveFit));
         }
@@ -96,6 +97,9 @@ const assert = require('node:assert/strict');
           const meter=page.getByLabel('Current comparison',{exact:true});
           await meter.getByText('Current splits between branches. The branch currents add to the total.',{exact:true}).waitFor();
           assert.equal(await meter.getByText('8 mA',{exact:true}).count(),2);
+          const bench=page.getByRole('img',{name:/Circuit diagram: ideal voltage source/});
+          await bench.getByText('16',{exact:true}).waitFor();
+          await bench.screenshot({path:'/tmp/smartbridge-circuit-visual-'+width+'.png'});
           await page.screenshot({path:'/tmp/smartbridge-circuit-'+width+'.png',fullPage:true});
           await page.getByRole('button',{name:'Record model trial'}).click();
           const event=page.waitForEvent('download');await page.getByRole('button',{name:'Download text worksheet with my notes'}).click();const download=await event;const stream=await download.createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);const worksheet=Buffer.concat(chunks).toString('utf8');
@@ -104,13 +108,17 @@ const assert = require('node:assert/strict');
           await page.getByLabel('Source voltage: 4 V').selectOption('0');await page.getByRole('button',{name:'Reveal calculated current'}).click();
           await meter.getByText('No current flows at zero voltage.',{exact:true}).waitFor();
           assert.equal(await meter.getByText('0 mA',{exact:true}).count(),3);
+          await bench.getByText('0',{exact:true}).waitFor();
         }
 
         if(grade==='12'){
           await page.getByRole('heading',{name:'Interactive acid strength model'}).waitFor();
+          await page.getByRole('img',{name:/Virtual beaker and pH meter/}).waitFor();
           await page.getByRole('button',{name:'Reveal ionisation and pH'}).click();assert.match(await page.getByText('Model pH:',{exact:false}).innerText(),/2.00/);
+          await page.getByRole('img',{name:/Ideal acid model, pH 2.00/}).waitFor();
           await page.getByRole('button',{name:'Record model trial'}).click();await page.getByLabel('Acid strength',{exact:true}).selectOption('weak');
           await page.getByRole('button',{name:'Reveal ionisation and pH'}).click();assert.match(await page.getByText('Model pH:',{exact:false}).innerText(),/3.51/);
+          await page.getByRole('img',{name:/Ideal acid model, pH 3.51/}).screenshot({path:'/tmp/smartbridge-acid-visual-'+width+'.png'});
           await page.getByRole('button',{name:'Record model trial'}).click();assert.equal(await page.locator('table tbody tr').count(),2);
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Acid model fits '+width);
           await page.screenshot({path:'/tmp/smartbridge-native-acid-'+width+'.png',fullPage:true});

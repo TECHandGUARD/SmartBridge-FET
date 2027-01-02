@@ -101,6 +101,8 @@ jobs:
             /tmp/smartbridge-diffusion-*.png
             /tmp/smartbridge-maths-*.png
             /tmp/smartbridge-catalogue-*.png
+            /tmp/smartbridge-wave-visual-*.png
+            /tmp/smartbridge-acid-visual-*.png
           if-no-files-found: ignore
           retention-days: 7
   functional-reliability:
