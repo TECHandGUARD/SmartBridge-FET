@@ -100,6 +100,7 @@ jobs:
             /tmp/smartbridge-circuit-*.png
             /tmp/smartbridge-diffusion-*.png
             /tmp/smartbridge-maths-*.png
+            /tmp/smartbridge-catalogue-*.png
           if-no-files-found: ignore
           retention-days: 7
   functional-reliability:

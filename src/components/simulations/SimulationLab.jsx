@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Download, ExternalLink, FlaskConical } from 'lucide-react';
+import { Download, ExternalLink, FlaskConical, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import SmartBridgeCircuitModel from './SmartBridgeCircuitModel';
 import SmartBridgeWaveModel from './SmartBridgeWaveModel';
@@ -61,34 +62,51 @@ function Activity({ activity, classroom, evidence, onEvidenceChange }) {
 }
 Activity.propTypes = { activity: PropTypes.object.isRequired, classroom: PropTypes.bool.isRequired, evidence: PropTypes.object.isRequired, onEvidenceChange: PropTypes.func.isRequired };
 
+// Original, lightweight illustrations: no remote assets or live models on catalogue cards.
+function ExperimentArt({id}) {
+ return <svg viewBox="0 0 320 150" aria-hidden="true" className="w-full h-40 bg-primary/5 text-primary">
+   <g fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+   {id.includes('waves')?<><path d="M20 75H300" strokeDasharray="5 7" opacity=".4"/><path d="M20 75C43 5 67 5 90 75S137 145 160 75 207 5 230 75 277 145 300 75"/><path d="M90 18H230M90 12V24M230 12V24" opacity=".65"/></>:
+   id.includes('ohms')?<><path d="M56 40H128L139 27 151 53 164 27 176 53 188 40H265V112H56V86M56 40V66M38 66H74M45 86H67"/><circle cx="265" cy="76" r="18" fill="white"/><path d="M255 81L265 65 275 81M258 76H272"/></>:
+   id.includes('acid')?<><path d="M108 24V116Q108 127 120 127H200Q212 127 212 116V24M98 24H222"/><path d="M109 68H211V116Q211 126 200 126H120Q109 126 109 116Z" fill="#99d8bf" stroke="none"/><path d="M127 44H145M127 58H140M127 83H145M127 101H140"/><circle cx="178" cy="85" r="7" fill="white"/><circle cx="163" cy="111" r="4" fill="white"/></>:
+   id.includes('diffusion')?<><rect x="26" y="25" width="130" height="100" rx="12"/><rect x="164" y="25" width="130" height="100" rx="12"/>{Array.from({length:18},(_,i)=><circle key={i} cx={43+(i%5)*23} cy={40+Math.floor(i/5)*23} r="4" fill="currentColor"/>)}{[0,1,2,3,4].map(i=><circle key={i} cx={181+(i%3)*37} cy={45+Math.floor(i/3)*45} r="4" fill="currentColor"/>)}</>:
+   id.includes('population')?<><path d="M45 20V125H295M50 50H295" strokeDasharray="4 6"/><path d="M48 118C90 117 105 112 130 92S157 58 190 52 250 50 295 50"/><path d="M48 118C180 114 226 85 270 15" opacity=".55"/></>:
+   <><path d="M20 76H300M160 15V135" opacity=".5"/><path d="M65 15Q160 235 255 15"/><circle cx="160" cy="125" r="4" fill="currentColor"/></>}
+   </g>
+ </svg>;
+}
+ExperimentArt.propTypes={id:PropTypes.string.isRequired};
 function SimulationLabImplementation() {
+  const { experimentId }=useParams();
   const [grade, setGrade] = useState('all');
   const [subject,setSubject]=useState('all');
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState(STEM_ACTIVITIES[0].id);
   const [classroom, setClassroom] = useState(false);
   const [evidenceByActivity,setEvidenceByActivity]=useState({});
   const activities = useMemo(() => filterStemActivities(grade, query, STEM_ACTIVITIES,subject), [grade, query,subject]);
-  const active = activities.find(activity => activity.id === selected) || activities[0];
-  return <div className="w-full min-w-0 max-w-6xl mx-auto p-2 sm:p-5 space-y-3">
-    <header className="space-y-2"><h2 className="flex items-center gap-2 text-2xl font-bold"><FlaskConical className="shrink-0 text-primary" /> SmartBridge Lab</h2>
-      <p className="text-sm text-muted-foreground">Choose an experiment. Predict, explore, explain. Selected Grade 10–12 CAPS topics.</p>
-      <p className="text-sm font-medium text-primary">Original simulations · Free pilot</p>
-      <label className="flex gap-3 items-center text-sm font-semibold"><input type="checkbox" checked={classroom} onChange={event => setClassroom(event.target.checked)} /> Classroom mode (teacher-led)</label>
-      <details className="text-sm text-muted-foreground"><summary className="cursor-pointer min-h-11 content-center font-semibold">About this lab</summary><p className="mt-1">Mathematics, Physical Sciences and Life Sciences. Selected topics, not the full curriculum. An existing learner, parent or approved tutor account can open a teacher-led investigation; no learner records or premium plan required.</p><p className="mt-2">{LAB_LIMITATION}</p></details>
+  const active = STEM_ACTIVITIES.find(activity => activity.id === experimentId);
+  useEffect(()=>{if(experimentId){const title=document.getElementById('lab-activity-title');title?.focus();title?.scrollIntoView({block:'start'});}else window.scrollTo(0,0);},[experimentId]);
+  return <div className="w-full min-w-0 max-w-6xl mx-auto p-3 sm:p-6 space-y-5">
+    <header className="space-y-2">
+     {experimentId ? <Link to="/stem-lab" className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary"><ArrowLeft size={18}/> All experiments</Link> : <><p className="text-sm font-semibold uppercase tracking-wide text-primary">Science &amp; Mathematics</p><h2 className="flex items-center gap-2 text-3xl font-bold"><FlaskConical className="shrink-0 text-primary" /> SmartBridge Lab</h2><p className="text-base text-muted-foreground">Explore, predict and discover. Original interactive models for selected Grade 10–12 CAPS topics.</p></>}
+     <label className="flex min-h-11 gap-3 items-center text-base font-semibold"><input type="checkbox" checked={classroom} onChange={event => setClassroom(event.target.checked)} /> Classroom mode (teacher-led)</label>
     </header>
-    <div className="grid grid-cols-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,2fr)] gap-3 min-w-0 w-full"><div className="min-w-0"><label className="text-sm font-semibold" htmlFor="lab-grade">Grade</label><select id="lab-grade" aria-label="Grade" value={grade} onChange={event => setGrade(event.target.value)} className="block w-full min-w-0 max-w-full min-h-11 mt-1 rounded-lg border bg-background p-2"><option value="all">All grades</option>{[10, 11, 12].map(value => <option key={value} value={value}>Grade {value}</option>)}</select></div>
+    {experimentId ? (active ? <Activity key={active.id} activity={active} classroom={classroom} evidence={evidenceByActivity[active.id] || {notes:'',trials:[]}} onEvidenceChange={patch=>setEvidenceByActivity(previous=>({...previous,[active.id]:{notes:'',trials:[],...previous[active.id],...patch}}))}/> : <div className="rounded-xl border p-5"><h2 className="font-bold">Experiment not found</h2><p>Return to the catalogue to choose an available experiment.</p></div>) : <>
+      <div className="grid grid-cols-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,2fr)] gap-3 min-w-0 w-full"><div className="min-w-0"><label className="text-sm font-semibold" htmlFor="lab-grade">Grade</label><select id="lab-grade" aria-label="Grade" value={grade} onChange={event => setGrade(event.target.value)} className="block w-full min-w-0 max-w-full min-h-11 mt-1 rounded-lg border bg-background p-2"><option value="all">All grades</option>{[10, 11, 12].map(value => <option key={value} value={value}>Grade {value}</option>)}</select></div>
       <label className="text-sm font-semibold min-w-0">Subject<select aria-label="Lab subject" value={subject} onChange={e=>setSubject(e.target.value)} className="block w-full min-w-0 max-w-full min-h-11 mt-1 rounded-lg border bg-background p-2"><option value="all">All subjects</option><option>Physical Sciences</option><option>Life Sciences</option><option>Mathematics</option></select></label>
       <label className="text-sm font-semibold min-w-0 col-span-2 md:col-span-1" htmlFor="lab-search">Search topic<input id="lab-search" type="search" value={query} onChange={event => setQuery(event.target.value)} className="block w-full min-w-0 max-w-full min-h-11 mt-1 rounded-lg border bg-background p-2" placeholder="Graphs, waves, cells, circuits…" /></label></div>
-    <div className="flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-sm text-muted-foreground">{activities.length} activit{activities.length === 1 ? 'y' : 'ies'} available</p>{active && <Button variant="outline" className="min-h-11" type="button" onClick={()=>{const title=document.getElementById('lab-activity-title');title?.focus();title?.scrollIntoView({block:'start'});}}>Go to experiment</Button>}</div>
-    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{activities.map(activity => <Button key={activity.id} type="button" variant={active?.id === activity.id ? 'default' : 'outline'} aria-pressed={active?.id === activity.id} onClick={() => setSelected(activity.id)} className="min-h-11 h-auto max-w-full whitespace-normal break-words justify-start text-left py-3">Grade {activity.grade}: {activity.title}</Button>)}</div>
-    {active ? <Activity key={active.id} activity={active} classroom={classroom} evidence={evidenceByActivity[active.id] || {notes:'',trials:[]}} onEvidenceChange={patch=>setEvidenceByActivity(previous=>({...previous,[active.id]:{notes:'',trials:[],...previous[active.id],...patch}}))} /> : <div className="border rounded-lg p-6"><p>No activities match these filters.</p><Button className="mt-3" variant="outline" onClick={() => { setGrade('all');setSubject('all'); setQuery(''); }}>Clear filters</Button></div>}
+      <p role="status" className="text-sm text-muted-foreground">{activities.length} activit{activities.length === 1 ? 'y' : 'ies'} available</p>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {activities.map(activity=><article key={activity.id} className="overflow-hidden rounded-2xl border bg-card shadow-sm flex flex-col min-w-0"><ExperimentArt id={activity.id}/><div className="p-4 flex flex-col flex-1 gap-3"><p className="text-sm font-semibold text-primary">{activity.subject} · Grade {activity.grade}</p><h3 className="font-bold text-xl">{activity.title}</h3><p className="text-base text-muted-foreground flex-1">{activity.goal}</p><p className="text-sm">{activity.minutes} min · Interactive</p><Link to={'/stem-lab/'+activity.id} aria-label={'Grade '+activity.grade+': '+activity.title} className="inline-flex bg-primary text-primary-foreground rounded-lg min-h-11 px-4 py-3 items-center justify-between gap-2 font-semibold">Open experiment <ArrowRight size={18}/></Link></div></article>)}
+      </div>{!activities.length&&<div className="border rounded-lg p-6"><p>No activities match these filters.</p><Button className="mt-3" variant="outline" onClick={() => { setGrade('all');setSubject('all'); setQuery(''); }}>Clear filters</Button></div>}
+      <details className="rounded-xl border p-4 text-base"><summary className="font-semibold cursor-pointer min-h-11 content-center">About SmartBridge Lab</summary><p>Free pilot for selected topics, not the full curriculum. Use one screen for a classroom investigation; no individual learner accounts are needed for the class.</p></details>
+    </>}
     <footer className="text-xs text-muted-foreground space-y-3 border-t pt-4"><p>{LAB_LIMITATION}</p><p>Original SmartBridge models and worksheets. External simulation names and content belong to their providers. Linking does not imply DBE or PhET endorsement.</p>
       <div className="flex flex-wrap gap-4"><a className="underline" href={CAPS_PHYSICAL_SCIENCES_URL} target="_blank" rel="noopener noreferrer">DBE Physical Sciences CAPS (PDF)</a><a className="underline" href={CAPS_LIFE_SCIENCES_URL} target="_blank" rel="noopener noreferrer">DBE Life Sciences CAPS (PDF)</a><a className="underline" href={CAPS_MATHEMATICS_URL} target="_blank" rel="noopener noreferrer">DBE Mathematics CAPS (PDF)</a><a className="underline" href={PHET_LICENSE_URL} target="_blank" rel="noopener noreferrer">PhET licensing and attribution</a><a className="underline" href="https://phet.colorado.edu/en/help-center/running-sims" target="_blank" rel="noopener noreferrer">PhET device help</a></div></footer>
   </div>;
 }
 
-/** @param {{ isTutor?: boolean, user?: object }} _props */
-export default function SimulationLab(_props = {}) {
+/** Standalone lab route. Dashboard sections link here rather than embedding the lab. */
+export default function SimulationLab() {
   return <ReleaseGate feature="simulations"><SimulationLabImplementation /></ReleaseGate>;
 }
