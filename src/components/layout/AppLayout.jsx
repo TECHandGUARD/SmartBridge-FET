@@ -32,6 +32,7 @@ export default function AppLayout() {
   const main = useRef(null);
   const shell = useRef(null);
   const location = useLocation();
+  const withinLab=/^\/stem-lab(?:\/[^/]+)?\/?$/.test(location.pathname);
   const withinTutorWorkspace=/^\/tutor-dashboard(?:\/|$)/.test(location.pathname);
   const tutorWorkspaceAllowed=!isAdmin&&canUseTutorProfessional(user)&&tutorVerified===true;
   const readableTutorChrome=withinTutorWorkspace&&tutorWorkspaceAllowed;
@@ -49,9 +50,11 @@ export default function AppLayout() {
   }, [tutorScope,verificationAttempt,user?.id,user?.role]);
 
   useEffect(() => {
+    // The lab owns its focus when an actual catalogue/experiment heading is present.
+    if(withinLab && main.current?.querySelector('[data-lab-route-focus]')) return;
     window.scrollTo({ top: 0, behavior: 'instant' });
     main.current?.focus({ preventScroll: true });
-  }, [location.pathname]);
+  }, [location.pathname,withinLab]);
 
   useEffect(() => {
     if (!readableTutorChrome || !shell.current) return;
@@ -76,7 +79,7 @@ export default function AppLayout() {
     if (tutorVerified === null) return <div className="p-8 text-center" role="status">Checking tutor verification…</div>;
     if (!tutorVerified) return <TutorPendingScreen onRefresh={retryTutorVerification} />;
   }
-  const routeContent=<motion.div className="min-w-0" key={location.pathname} initial={{ opacity: reducedMotion ? 1 : 0 }} animate={{ opacity: 1 }} transition={{ duration: reducedMotion ? 0 : 0.15 }}><Outlet context={{ user, tutorWorkspaceAllowed }} /></motion.div>;
+  const routeContent=<motion.div className="min-w-0" key={withinLab?'/stem-lab':location.pathname} initial={{ opacity: reducedMotion ? 1 : 0 }} animate={{ opacity: 1 }} transition={{ duration: reducedMotion ? 0 : 0.15 }}><Outlet context={{ user, tutorWorkspaceAllowed }} /></motion.div>;
   const professionalScope=withinTutorWorkspace&&canUseTutorProfessional(user)&&tutorVerified===true;
   return <div ref={shell} className={`mobile-app-shell flex min-h-screen min-w-0 flex-col bg-background ${readableTutorChrome?'tutor-readable-chrome':''}`}>
     <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-primary focus:p-3 focus:text-primary-foreground">Skip to content</a>
